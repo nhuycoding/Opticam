@@ -91,6 +91,8 @@ export default function App() {
   const [catalogGroup, setCatalogGroup] = useState<'all' | FixtureGroup>('all');
   const [showCustomBuilder, setShowCustomBuilder] = useState(false);
   const [builderTourOnOpen, setBuilderTourOnOpen] = useState(false);
+  const [underlayUrl, setUnderlayUrl] = useState<string | null>(null);
+  const [showUnderlay, setShowUnderlay] = useState(true);
   const [showTutorial, setShowTutorial] = useState<boolean>(shouldAutoOpenTutorial);
   const handleTutorialFocus = useCallback((tourStep: TutorialStep) => {
     setStep('plan');
@@ -341,7 +343,7 @@ export default function App() {
       flash((error as Error).message, 'error');
     }
   };
-  const editObstacle = (id: string, pt: Partial<Pick<Obstacle, 'label' | 'elev' | 'w' | 'h' | 'riskCategory' | 'riskWmax' | 'riskR0' | 'riskR' | 'fixture' | 'tiers'>>) => {
+  const editObstacle = (id: string, pt: Partial<Pick<Obstacle, 'label' | 'elev' | 'w' | 'h' | 'angle' | 'riskCategory' | 'riskWmax' | 'riskR0' | 'riskR' | 'fixture' | 'tiers'>>) => {
     const l = layoutRef.current;
     const o = l.obstacles.find((x) => x.id === id);
     if (!o) return;
@@ -766,6 +768,7 @@ export default function App() {
             <div className="menu-popover">
               <button onClick={() => download('opticam_layout.json', exportBundle({ ...layout, people }, score))}><FileJson size={14} /> Lưu dự án JSON</button>
               <button onClick={() => savePng().catch(() => flash('Không thể xuất ảnh PNG.', 'error'))}><ImageDown size={14} /> Xuất bản vẽ PNG</button>
+              <button onClick={() => setBom(true)}><Download size={14} /> Bảng lắp đặt &amp; dây cáp (CSV)</button>
               <label className="btn"><FolderOpen size={14} /> Mở dự án JSON<input type="file" accept=".json" hidden onChange={openProject} /></label>
             </div>
           </details>
@@ -792,6 +795,7 @@ export default function App() {
               </div>
               <button className={grid ? 'on' : ''} onClick={() => setGrid(!grid)} aria-pressed={grid} title={view === 'risk' ? 'Ranh giới mức ưu tiên' : 'Bật / tắt lưới'} aria-label="Bật tắt lưới"><Grid2X2 size={16} /></button>
               <button className={anchors ? 'on' : ''} onClick={() => setAnchors(!anchors)} aria-pressed={anchors} title="Điểm gắn camera trên tường" aria-label="Bật tắt điểm neo"><Crosshair size={16} /></button>
+              {underlayUrl && <button className={showUnderlay ? 'on' : ''} onClick={() => setShowUnderlay(!showUnderlay)} aria-pressed={showUnderlay} title="Hiện / ẩn bản vẽ nền đối chiếu" aria-label="Hiện ẩn bản vẽ nền"><ImageDown size={16} /></button>}
             </div>
           </div>
           <div className="drawing-area">
@@ -812,6 +816,7 @@ export default function App() {
                 onAutoPlace={() => { if (placing) addObs(placing.type, placing.fixture); }}
                 onRotatePlacing={(dir) => setPlacing((cur) => cur && cur.type !== 'entrance' ? { ...cur, angle: snapAngle(cur.angle + dir * 15) } : cur)}
                 onBuildWall={buildWallSegment} onCompletePolygon={completePolygon} onExitTool={() => setTool('select')}
+                underlayUrl={showUnderlay ? underlayUrl : null}
                 onRiskFilter={setRiskFilter} onAddPerson={addPerson} onPerson={updatePerson} onInvalidPerson={() => flash('Không thể đặt người sát tường hoặc chồng lên vật cản')} showGrid={grid} showAnchors={anchors} measure={measure} stageRef={stageRef} drawMsRef={drawMsRef}
                 onCamera={updateCamera} onObstacle={updateObstacle} onPaint={paint} onSelect={select} onRotate={rotate} onMeasure={setMeasure} />
               {isPlanning && <CameraSchedule cameras={displayedLayout.cameras} selected={sel} onSelect={select} />}
@@ -856,6 +861,22 @@ export default function App() {
                       <ChevronRight size={14} className="accordion-chevron" aria-hidden="true" />
                     </summary>
                     <div className="accordion-body fixture-catalog-body">
+                      <button
+                        type="button"
+                        className={`fixture-card-btn${tool === 'wall' ? ' on' : ''}`}
+                        style={{ width: '100%', marginBottom: 8 }}
+                        onClick={() => {
+                          setPlacing(null);
+                          setTool(tool === 'wall' ? 'select' : 'wall');
+                          if (tool !== 'wall') flash('Đã bật Dựng tường (W) — chấm 2 điểm ở mọi góc để dựng tường.');
+                        }}
+                        title="Vẽ tường phòng ở mọi góc độ (phím W)"
+                      >
+                        <span className="fixture-card-top">
+                          <Plus size={12} className="fixture-card-plus" />
+                          <strong>Vẽ tường / Vách phòng (mọi góc)</strong>
+                        </span>
+                      </button>
                       <div className="fixture-group-tabs" role="tablist" aria-label="Nhóm nội thất">
                         <button type="button" role="tab" aria-selected={catalogGroup === 'all'} className={`fixture-group-tab${catalogGroup === 'all' ? ' active' : ''}`} onClick={() => setCatalogGroup('all')}>
                           Tất cả
@@ -980,7 +1001,6 @@ export default function App() {
                   setFocusCell(riskMetrics.firstUncovered ? { ...riskMetrics.firstUncovered } : null);
                 }}><Crosshair size={15} /> Xem vùng chưa phủ</button>}
                 <button onClick={runUnweighted} disabled={optimizing}>So sánh không trọng số</button>
-                <button onClick={() => setBom(true)}><Download size={15} /> Vật tư & chi phí</button>
               </section>
             </>}
           </div>
@@ -1025,6 +1045,8 @@ export default function App() {
           onCreate={(built) => {
             setShowCustomBuilder(false);
             setBuilderTourOnOpen(false);
+            setUnderlayUrl(built.underlayDataUrl ?? null);
+            setShowUnderlay(Boolean(built.underlayDataUrl));
             loadLayout({ ...built.layout, people: built.people }, true);
           }}
         />

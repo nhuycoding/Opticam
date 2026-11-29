@@ -44,6 +44,21 @@ export function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors }: { l
         for (let j = 0; j <= Math.floor(L.heightM / L.gridM); j++) { ctx.moveTo(0, j * g); ctx.lineTo(W, j * g); }
         ctx.setAttr('strokeStyle', 'rgba(104,115,89,.13)'); ctx.setAttr('lineWidth', 0.5); ctx.stroke();
       }} />}
+      {showGrid && L.obstacles.length > 0 && <Shape sceneFunc={(ctx) => {
+        const sub = L.gridM / 2;
+        if (sub * ppm < 6) return;
+        ctx.beginPath();
+        for (const o of L.obstacles) {
+          if (o.type === 'entrance') continue;
+          const x0 = Math.max(0, Math.floor((o.x - sub) / sub) * sub);
+          const x1 = Math.min(L.widthM, Math.ceil((o.x + o.w + sub) / sub) * sub);
+          const y0 = Math.max(0, Math.floor((o.y - sub) / sub) * sub);
+          const y1 = Math.min(L.heightM, Math.ceil((o.y + o.h + sub) / sub) * sub);
+          for (let x = x0; x <= x1 + 1e-6; x += sub) { ctx.moveTo(px(x), px(y0)); ctx.lineTo(px(x), px(y1)); }
+          for (let y = y0; y <= y1 + 1e-6; y += sub) { ctx.moveTo(px(x0), px(y)); ctx.lineTo(px(x1), px(y)); }
+        }
+        ctx.setAttr('strokeStyle', 'rgba(118,93,66,.12)'); ctx.setAttr('lineWidth', 0.45); ctx.stroke();
+      }} />}
       {showGrid && <Shape sceneFunc={(ctx) => {
         ctx.beginPath();
         for (let x = 1; x < L.widthM; x++) { ctx.moveTo(px(x), 0); ctx.lineTo(px(x), H); }

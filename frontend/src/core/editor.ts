@@ -2,7 +2,7 @@ import { cameraMount } from './camera';
 import { placeEditedCamera } from './cameraEditing';
 import { applyTiersToObstacle, defaultTiersForObstacle } from './craved';
 import { FIXTURE_SPECS } from './fixtures';
-import { footprintFits, floorOutline, placeWallFixture, validateFloorPolygon } from './footprint';
+import { footprintFits, floorOutline, placeWallFixture, pointInFloor, validateFloorPolygon } from './footprint';
 import type { Camera, Fixture, Layout, Obstacle, ObsType, Person } from '../types';
 import { clamp, obstacleFitsRoom, obsPoly, placeObstacle, rad, round2, satCollide, snap, snapAngle, snapToWall, type Pt } from './geometry';
 
@@ -28,9 +28,10 @@ function staysWallAligned(layout: PlacementLayout, obstacle: Obstacle): boolean 
 /** Shared placement for plan and 3D dragging. Existing intersections can be moved apart. */
 export function placeMovedObstacle(layout: PlacementLayout, obstacle: Obstacle, centerX: number, centerY: number): Obstacle | null {
   if (!Number.isFinite(centerX) || !Number.isFinite(centerY)) return null;
+  const subGrid = Math.min(layout.gridM, 0.05);
   const next = staysWallAligned(layout, obstacle) || (obstacle.type === 'entrance' && layout.floorPolygon)
     ? placeWallFixture(obstacle, [centerX, centerY], floorOutline(layout))
-    : placeObstacle(obstacle, centerX, centerY, layout.widthM, layout.heightM, layout.gridM);
+    : placeObstacle(obstacle, centerX, centerY, layout.widthM, layout.heightM, subGrid);
   if (!next || !fitsFloor(layout, next)) return null;
   const originalPolygon = obsPoly(obstacle), nextPolygon = obsPoly(next);
   const newCollision = layout.obstacles.some(other => other.id !== obstacle.id &&
@@ -371,26 +372,87 @@ export function buildWallObstacle(
   let idx = layout.obstacles.filter((o) => o.fixture === 'partition').length + 1;
   while (layout.obstacles.some((o) => o.id === `wall_${idx}`)) idx++;
 
+  const ux = length > 1e-6 ? dx / length : 1;
+  const uy = length > 1e-6 ? dy / length : 0;
+  const nx = -uy * (h / 2);
+  const ny = ux * (h / 2);
+
+  // Miter wall corners flush against outer room walls AND existing placed partition walls
+  const outline = floorOutline(layout);
+  const jointSegments: [Pt, Pt][] = outline.map((pt, i) => [pt, outline[(i + 1) % outline.length]]);
+  for (const pw of layout.obstacles) {
+    if (pw.fixture !== 'partition') continue;
+    const pPoly = obsPoly(pw);
+    for (let i = 0; i < pPoly.length; i++) {
+      jointSegments.push([pPoly[i], pPoly[(i + 1) % pPoly.length]]);
+    }
+  }
+  const clampToRoom = (p: Pt, toward: Pt): Pt => {
+    let cx = p[0], cy = p[1];
+    const dirX = toward[0] - p[0], dirY = toward[1] - p[1];
+    let bestT = 0;
+    for (const [e1, e2] of jointSegments) {
+      const sx = e2[0] - e1[0], sy = e2[1] - e1[1];
+      const denom = dirX * sy - dirY * sx;
+      if (Math.abs(denom) < 1e-9) continue;
+      const t = ((e1[0] - p[0]) * sy - (e1[1] - p[1]) * sx) / denom;
+      const u = ((e1[0] - p[0]) * dirY - (e1[1] - p[1]) * dirX) / denom;
+      if (t > 1e-4 && t <= 0.45 && u >= -0.02 && u <= 1.02 && t > bestT) {
+        bestT = t;
+      }
+    }
+    if (bestT > 0) {
+      cx += bestT * dirX;
+      cy += bestT * dirY;
+    }
+    return [clamp(cx, 0, layout.widthM), clamp(cy, 0, layout.heightM)];
+  };
+  const cornersWorld: Pt[] = [
+    clampToRoom([a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny]),
+    clampToRoom([b[0] + nx, b[1] + ny], [a[0] + nx, a[1] + ny]),
+    clampToRoom([b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]),
+    clampToRoom([a[0] - nx, a[1] - ny], [b[0] - nx, b[1] - ny]),
+  ];
+  const minX = round2(Math.min(...cornersWorld.map((c) => c[0])));
+  const minY = round2(Math.min(...cornersWorld.map((c) => c[1])));
+  const maxX = round2(Math.max(...cornersWorld.map((c) => c[0])));
+  const maxY = round2(Math.max(...cornersWorld.map((c) => c[1])));
+  const isMitered = cornersWorld.some((c, i) => {
+    const rawC: Pt = i === 0 ? [a[0] + nx, a[1] + ny] : i === 1 ? [b[0] + nx, b[1] + ny] : i === 2 ? [b[0] - nx, b[1] - ny] : [a[0] - nx, a[1] - ny];
+    return Math.hypot(c[0] - rawC[0], c[1] - rawC[1]) > 0.015;
+  });
+
   const obstacle: Obstacle = {
     id: `wall_${idx}`,
     type: 'shelf',
     fixture: 'partition',
     label: options.label ?? `Tường vách ${idx}`,
-    x: round2(mx - w / 2),
-    y: round2(my - h / 2),
-    w,
-    h,
+    x: isMitered ? minX : round2(mx - w / 2),
+    y: isMitered ? minY : round2(my - h / 2),
+    w: isMitered ? round2(Math.max(0.15, maxX - minX)) : w,
+    h: isMitered ? round2(Math.max(0.15, maxY - minY)) : h,
+    ...(isMitered ? { polygon: cornersWorld.map(([px, py]) => [round2(px - minX), round2(py - minY)] as [number, number]) } : {}),
     elev,
-    angle,
+    angle: isMitered ? 0 : angle,
     riskCategory: 'bulky',
     riskWmax: 1.0,
     riskR0: 0.2,
     riskR: 0.5,
   };
 
+  const mid: Pt = [mx, my];
+  const polyFitOk = !layout.floorPolygon || (
+    (pointInFloor(mid, layout.floorPolygon))
+    && cornersWorld.every((c) => pointInFloor(c, layout.floorPolygon!) || outline.some((e1, i) => {
+      const e2 = outline[(i + 1) % outline.length];
+      const vx = e2[0] - e1[0], vy = e2[1] - e1[1], l2 = vx * vx + vy * vy;
+      const t = l2 > 1e-9 ? clamp(((c[0] - e1[0]) * vx + (c[1] - e1[1]) * vy) / l2, 0, 1) : 0;
+      return Math.hypot(c[0] - (e1[0] + t * vx), c[1] - (e1[1] + t * vy)) <= 0.03;
+    }))
+  );
   const valid = length >= 0.3
     && obstacleFitsRoom(obstacle, layout.widthM, layout.heightM)
-    && footprintFits(obstacle, layout.floorPolygon)
+    && polyFitOk
     && !layout.obstacles.some((other) => other.fixture !== 'partition' && satCollide(obsPoly(obstacle), obsPoly(other)));
 
   return { obstacle, length: round2(length), angle, valid };

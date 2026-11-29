@@ -56,7 +56,7 @@ export function BomModal({ layout, onClose }: { layout: Layout; onClose: () => v
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id="bom-title">Bảng dự toán vật tư & lắp đặt (BOM)</h2>
+        <h2 id="bom-title">Bảng thông số lắp đặt &amp; dây cáp</h2>
         <p id="bom-description" className="muted">{layout.name} · tiêu chuẩn IEC 62676-4 DORI</p>
         <div className="scroll-x">
           <table aria-label="Danh sách thiết bị và thông số lắp đặt">
@@ -66,7 +66,7 @@ export function BomModal({ layout, onClose }: { layout: Layout; onClose: () => v
             ))}</tbody>
           </table>
         </div>
-        <p><b>{b.totalCameras}</b> camera IP PoE · <b>{b.totalCableM} m</b> cáp · dự toán phần cứng <b>~{b.totalCostVnd.toLocaleString('vi-VN')} VNĐ</b></p>
+        <p><b>{b.totalCameras}</b> camera IP PoE · <b>{b.totalCableM} m</b> cáp ước tính (Manhattan +10%)</p>
         <div className="row">
           <button onClick={() => download('opticam_bom.csv', bomToCsv(layout), 'text/csv;charset=utf-8')}>Tải CSV</button>
           <button ref={closeButton} onClick={onClose}>Đóng</button>

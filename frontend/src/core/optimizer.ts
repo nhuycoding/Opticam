@@ -72,6 +72,7 @@ export function buildCandidates(l: Layout, free: Zone[], opts: CandOpts = {}): C
     const add = (x: number, y: number, mount: 'wall' | 'ceiling', tilts: number[]) => {
       const defaults = makeCamera('', x, y, 0);
       const height = mount === 'ceiling' ? ceilingCameraHeight(l, drop) : Math.min(profile?.height ?? defaults.height, ceilingHeight - 0.3);
+      if (l.rooms?.some((rm) => !rm.monitor && pointInFloor([x, y], rm.polygon))) return;
       if (mount === 'ceiling' ? !canPlaceCeilingCamera({ ...defaults, x, y, height }, l) : obstacles.some(o => o.elev >= height - 0.08 && distToObs(x, y, o) < 0.12)) return;
       for (const tilt of tilts) for (let pan = 0; pan < 360; pan += angleStep) {
         result.push({ ...defaults, ...profileOnly(profile), x, y, pan, mount, height, tilt, ...(mount === 'ceiling' ? { ceilingDrop: drop } : {}) });

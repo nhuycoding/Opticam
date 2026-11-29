@@ -408,4 +408,14 @@ describe('Studio workflow', () => {
     await act(async () => { wallTool.props.onClick(); });
     expect(canvas().tool).toBe('wall');
   });
+
+  it('switches between shapes, blueprint import, and photo reconstruction tabs in CustomLayoutModal', async () => {
+    const newBtn = renderer.root.findByProps({ 'aria-label': 'Tự tạo layout mới' });
+    await act(async () => { newBtn.props.onClick(); });
+    await click('Từ Bản vẽ (PNG/PDF/DXF)');
+    expect(button('Phân tích bản vẽ').props.disabled).toBe(true);
+    await click('Từ Ảnh chụp cửa hàng');
+    expect(button('Tái tạo mô hình từ ảnh').props.disabled).toBe(true);
+    await click('Hủy');
+  });
 });

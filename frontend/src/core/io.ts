@@ -144,8 +144,21 @@ export function normalizeLayout(raw: any): Layout {
       !Number.isFinite(bg.widthM) || bg.widthM <= 0 || !Number.isFinite(bg.opacity))) {
     throw new Error('Ảnh nền trong file không hợp lệ.');
   }
+  const rooms = Array.isArray(L.rooms)
+    ? L.rooms
+      .filter((r: any) => r && typeof r.name === 'string' && Array.isArray(r.polygon) && r.polygon.length >= 3)
+      .map((r: any, idx: number) => ({
+        id: String(r.id || `ROOM-${idx + 1}`),
+        name: String(r.name).slice(0, 40),
+        kind: (['retail', 'restroom', 'storage', 'office', 'other'].includes(r.kind) ? r.kind : 'retail') as any,
+        polygon: r.polygon.map((p: any) => [clamp(num(p[0], 0), 0, widthM), clamp(num(p[1], 0), 0, heightM)] as [number, number]),
+        monitor: r.monitor !== false,
+        ...(Number.isFinite(r.areaM2) ? { areaM2: Number(r.areaM2) } : {}),
+      }))
+    : undefined;
   return {
     floorPolygon,
+    ...(rooms?.length ? { rooms } : {}),
     ceilingHeight,
     optimization: {
       algorithm: L.optimization?.algorithm === 'greedy' ? 'greedy' : L.optimization?.algorithm === 'hybrid' ? 'hybrid' : 'kpi_hybrid',

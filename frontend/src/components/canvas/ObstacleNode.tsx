@@ -34,11 +34,12 @@ export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScal
     : (o.x < roomW / 2 ? -1 : 1);
   const doorHingeX = Math.min(5, wPx / 3), doorHingeY = hPx / 2;
   const doorLeafLength = Math.max(0, wPx - doorHingeX - 4);
-  const labelY = isPos ? hPx * .55 : Math.max(0, hPx / 2 - 15);
-  const labelHeight = isPos ? Math.max(12, hPx * .42) : Math.min(30, hPx);
-  const labelFontSize = Math.min(10, Math.max(7, Math.min(wPx / 5.4, labelHeight / 2.4)));
-  const verticalLabel = hPx > wPx * 1.7 && wPx >= 18 && hPx >= 64;
-  const showLabel = !isEntrance && !verticalLabel && wPx >= 54 && labelHeight >= (isPos ? 16 : 22);
+  const isPoly = Boolean(o.polygon && o.polygon.length >= 3);
+  const labelY = isPoly ? Math.max(4, hPx / 2 - 9) : isPos ? hPx * .55 : Math.max(0, hPx / 2 - 15);
+  const labelHeight = isPoly ? 18 : isPos ? Math.max(12, hPx * .42) : Math.min(30, hPx);
+  const labelFontSize = isPoly ? 9 : Math.min(10, Math.max(7, Math.min(wPx / 5.4, labelHeight / 2.4)));
+  const verticalLabel = !isPoly && hPx > wPx * 1.7 && wPx >= 18 && hPx >= 64;
+  const showLabel = !isEntrance && o.fixture !== 'partition' && !verticalLabel && wPx >= 54 && labelHeight >= (isPos && !isPoly ? 16 : 18);
   const normAngle = ((o.angle % 360) + 360) % 360;
   const flipText = normAngle > 90 && normAngle <= 270;
   const labelW = wPx - (isPos ? 4 : 0);
@@ -72,9 +73,53 @@ export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScal
         onObstacle(n); e.target.position({ x: (n.x + n.w / 2) * ppm, y: (n.y + n.h / 2) * ppm }); e.target.rotation(n.angle);
       }}>
       {isEntrance && <Rect x={0} y={-11} width={wPx} height={hPx+22} fill="#fafbf6" listening={false} />}
-      <Rect width={wPx} height={hPx} fill={OBS_FILL[o.type]} cornerRadius={2} shadowColor="#38412c" shadowBlur={3} shadowOffsetX={2} shadowOffsetY={3} shadowOpacity={.09} stroke={border} strokeWidth={selected ? 2 : 1} />
-      {o.fixture && o.fixture !== 'gondola' && o.type !== 'pos' && <FixtureArt obstacle={o} width={wPx} height={hPx} ppm={ppm} roomW={roomW} roomH={roomH} />}
-      {isShelf && wPx > 12 && hPx > 12 && <>
+      {o.polygon && o.polygon.length >= 3 ? (
+        <>
+          <Line
+            points={o.polygon.flatMap(([px, py]) => [px * ppm, py * ppm])}
+            closed
+            fill={o.fixture === 'partition' ? '#c3c6b7' : OBS_FILL[o.type]}
+            stroke={o.fixture === 'partition' ? (selected ? '#92704b' : '#647156') : border}
+            strokeWidth={selected ? 2 : (o.fixture === 'partition' ? 1.4 : 1)}
+            shadowColor="#38412c"
+            shadowBlur={3}
+            shadowOffsetX={2}
+            shadowOffsetY={3}
+            shadowOpacity={0.09}
+          />
+          {o.fixture === 'partition' && (
+            <Shape
+              listening={false}
+              sceneFunc={(ctx) => {
+                const pts = o.polygon!;
+                ctx.save();
+                ctx.beginPath();
+                pts.forEach(([px, py], i) => {
+                  if (i === 0) ctx.moveTo(px * ppm, py * ppm);
+                  else ctx.lineTo(px * ppm, py * ppm);
+                });
+                ctx.closePath();
+                ctx.clip();
+                ctx.beginPath();
+                for (let d = -hPx; d < wPx + hPx; d += 10) {
+                  ctx.moveTo(d, 0);
+                  ctx.lineTo(d + hPx, hPx);
+                }
+                ctx.setAttr('strokeStyle', 'rgba(100,113,86,0.35)');
+                ctx.setAttr('lineWidth', 0.8);
+                ctx.stroke();
+                ctx.restore();
+              }}
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <Rect width={wPx} height={hPx} fill={OBS_FILL[o.type]} cornerRadius={2} shadowColor="#38412c" shadowBlur={3} shadowOffsetX={2} shadowOffsetY={3} shadowOpacity={.09} stroke={border} strokeWidth={selected ? 2 : 1} />
+          {o.fixture && o.fixture !== 'gondola' && o.type !== 'pos' && <FixtureArt obstacle={o} width={wPx} height={hPx} ppm={ppm} roomW={roomW} roomH={roomH} />}
+        </>
+      )}
+      {!o.polygon?.length && isShelf && wPx > 12 && hPx > 12 && <>
         <Rect x={4} y={4} width={wPx - 8} height={hPx - 8} fill="#f3f2e9" cornerRadius={2} stroke="#bec4ad" strokeWidth={0.7} />
         {Array.from({ length: shelfSections }, (_, i) => {
           const start = i * shelfLength / shelfSections + 8;
@@ -121,7 +166,7 @@ export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScal
             <Line points={[5, hPx * 0.72, wPx - 5, hPx * 0.72]} stroke="#bdc4ad" strokeWidth={0.7} listening={false} />
           </>}
       </>}
-      {isPos && <>
+      {!o.polygon?.length && isPos && <>
         <Rect x={4} y={hPx * 0.7} width={Math.max(0, wPx - 8)} height={Math.max(0, hPx * 0.25 - 4)} fill="#b99b70" cornerRadius={2} listening={false} />
         <Line points={[4, hPx * 0.7, wPx - 4, hPx * 0.7]} stroke="#987b56" strokeWidth={1} listening={false} />
         {wPx >= 70 && hPx >= 35 && <>
@@ -146,7 +191,9 @@ export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScal
           ctx.stroke();
         }} />
       </>}
-      {selected && <>
+      {selected && (isPoly ? (
+        <Line points={o.polygon!.flatMap(([px, py]) => [px * ppm, py * ppm])} closed stroke="#92704b" strokeWidth={1.2} dash={[4, 3]} listening={false} />
+      ) : <>
         <Rect x={-5} y={-5} width={wPx+10} height={hPx+10} stroke="#92704b" strokeWidth={.7} dash={[3,3]} listening={false} />
         {[[0,0],[wPx,0],[0,hPx]].map(([x,y],i) => <Rect key={i} x={x-2} y={y-2} width={4} height={4} fill="#fffef8" stroke="#92704b" strokeWidth={.8} listening={false} />)}
         <Circle
@@ -182,7 +229,7 @@ export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScal
             e.target.position({ x: wPx, y: hPx });
           }}
         />
-      </>}
+      </>)}
       {verticalLabel && !isEntrance && <Group x={wPx/2} y={hPx/2} rotation={-90} listening={false}>
         <Rect x={-Math.min(150,hPx-8)/2} y={-11} width={Math.min(150,hPx-8)} height={22} fill="#f7f6ee" opacity={.94} cornerRadius={2}/>
         <Text x={-Math.min(150,hPx-8)/2} y={-8} width={Math.min(150,hPx-8)} height={18} text={o.label} fontSize={9} fill="#536047" align="center" verticalAlign="middle"/>

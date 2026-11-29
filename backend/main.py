@@ -13,20 +13,58 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
-from pydantic import BaseModel, Field, root_validator, validator, conint
+try:
+    from pydantic.v1 import BaseModel, Field, root_validator, validator, conint
+except ImportError:
+    from pydantic import BaseModel, Field, root_validator, validator, conint
 
 if __package__:
     from .footprint import validate_polygon, boundary_anchors, point_in_floor
     from .greedy_optimizer import OptiCamGreedy, camera_ppm, _distance_to_obstacle
+    from .importers import import_blueprint_bytes, import_photos_bytes
 else:
     from footprint import validate_polygon, boundary_anchors, point_in_floor
     from greedy_optimizer import OptiCamGreedy, camera_ppm, _distance_to_obstacle
+    from importers import import_blueprint_bytes, import_photos_bytes
+
+
+def _load_local_env() -> None:
+    env_path = Path(__file__).resolve().parent / ".env"
+    if not env_path.is_file():
+        return
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip())
+
+
+_load_local_env()
 
 app = FastAPI(title="OptiCam Backend API", version="1.0")
+
+
+@app.on_event("startup")
+def _warmup_importers_bg() -> None:
+    def _warm():
+        try:
+            if __package__:
+                from .importers.dl_models import _load_wall_model, _load_door_model
+                from .importers.blueprint import _get_ocr
+            else:
+                from importers.dl_models import _load_wall_model, _load_door_model
+                from importers.blueprint import _get_ocr
+            _get_ocr()
+            _load_wall_model()
+            _load_door_model()
+        except Exception:
+            pass
+    threading.Thread(target=_warm, daemon=True).start()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -139,6 +177,15 @@ class OptimizationSettings(FiniteModel):
     dualHeight: bool = False
 
 
+class RoomZone(FiniteModel):
+    id: str = ""
+    name: str = "Room"
+    kind: Literal["retail", "restroom", "storage", "office", "other"] = "retail"
+    polygon: list[tuple[float, float]] = Field(min_items=3, max_items=32)
+    monitor: bool = True
+    areaM2: float | None = Field(default=None, gt=0)
+
+
 class LayoutData(FiniteModel):
     version: str = "1.0"
     name: str = "Layout"
@@ -146,6 +193,7 @@ class LayoutData(FiniteModel):
     heightM: float = Field(gt=0, le=40)
     gridM: float = Field(default=0.5, ge=0.1, le=2)
     floorPolygon: list[tuple[float, float]] | None = Field(default=None, min_items=3, max_items=32)
+    rooms: list[RoomZone] | None = Field(default=None, max_items=32)
     targetHeight: float = Field(default=1.6, ge=0.5, le=2)
     ceilingHeight: float = Field(default=3.2, ge=2.4, le=6)
     optimization: OptimizationSettings = Field(default_factory=OptimizationSettings)
@@ -269,6 +317,8 @@ def _camera_configurations(layout, profile, spacing):
     wall_tilts = list(dict.fromkeys([wall_tilt, max(0, wall_tilt - 15), min(90, wall_tilt + 15)]))
     ceiling_tilts = list(dict.fromkeys([35, 55, 75, 90] + ([profile["tilt"]] if "tilt" in profile else [])))
     def add(x, y, mount, tilts):
+        if layout.rooms and any((not rm.monitor) and point_in_floor((x, y), rm.polygon) for rm in layout.rooms):
+            return
         drop = min(profile.get("ceilingDrop", 0.15), layout.ceilingHeight - 1.8)
         height = layout.ceilingHeight - drop if mount == "ceiling" else min(profile["height"], layout.ceilingHeight - 0.3)
         if any(o.type != "entrance" and o.elev >= height - 0.08 and _distance_to_obstacle((x, y), o) < 0.12 for o in layout.obstacles):
@@ -582,3 +632,80 @@ async def import_project(file: UploadFile = File(...)) -> dict[str, Any]:
         "message": "Đã khôi phục layout OptiCam.",
         "project_bundle": bundle,
     }
+
+
+MAX_MEDIA_UPLOAD_BYTES = 20 * 1024 * 1024
+
+
+@app.post("/api/v1/import/blueprint")
+async def import_blueprint_endpoint(
+    file: UploadFile = File(...),
+    widthM: float | None = Form(default=None),
+    heightM: float | None = Form(default=None),
+    ceilingHeight: float = Form(default=3.2),
+    calibrationLine: str | None = Form(default=None),
+    preferOffline: bool = Form(default=False),
+) -> dict[str, Any]:
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Thiếu tên file bản vẽ.")
+    raw = await file.read(MAX_MEDIA_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_MEDIA_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File bản vẽ vượt quá giới hạn 20 MB.")
+    cal_obj = None
+    if calibrationLine:
+        try:
+            cal_obj = json.loads(calibrationLine)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=422, detail="calibrationLine JSON không hợp lệ.") from exc
+    try:
+        result = import_blueprint_bytes(
+            file.filename,
+            raw,
+            width_m=widthM,
+            height_m=heightM,
+            ceiling_height=ceilingHeight,
+            calibration_line=cal_obj,
+            prefer_offline=preferOffline,
+        )
+        LayoutData.parse_obj(result["layout"])
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/v1/import/photos")
+async def import_photos_endpoint(
+    files: list[UploadFile] = File(...),
+    widthM: float | None = Form(default=None),
+    heightM: float | None = Form(default=None),
+    ceilingHeight: float = Form(default=3.2),
+    photoScaleLine: str | None = Form(default=None),
+    preferOffline: bool = Form(default=False),
+) -> dict[str, Any]:
+    if not files:
+        raise HTTPException(status_code=400, detail="Cần ít nhất 1 ảnh chụp.")
+    loaded: list[tuple[str, bytes]] = []
+    for f in files[:20]:
+        raw = await f.read(MAX_MEDIA_UPLOAD_BYTES + 1)
+        if len(raw) > MAX_MEDIA_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail=f"Ảnh {f.filename} vượt quá 20 MB.")
+        loaded.append((f.filename or "photo.jpg", raw))
+    scale_obj = None
+    if photoScaleLine:
+        try:
+            scale_obj = json.loads(photoScaleLine)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=422, detail="photoScaleLine JSON không hợp lệ.") from exc
+    try:
+        result = import_photos_bytes(
+            loaded,
+            width_m=widthM,
+            height_m=heightM,
+            ceiling_height=ceilingHeight,
+            photo_scale_line=scale_obj,
+            prefer_offline=preferOffline,
+        )
+        LayoutData.parse_obj(result["layout"])
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

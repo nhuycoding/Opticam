@@ -16,7 +16,7 @@ export function toApiPayload(l: Layout, zones: Zone[], cameraBudgetK: number, ca
   return {
     cameraBudgetK,
     cameraProfiles: cameraProfiles?.map(({ fov, res, range, height, model, tilt, vfov, ceilingDrop }) => ({ fov, res, range, height, model, tilt, vfov, ceilingDrop })),
-    layout: { version: l.version, name: l.name, widthM: l.widthM, heightM: l.heightM, gridM: l.gridM, targetHeight: l.targetHeight, ceilingHeight: l.ceilingHeight, optimization: l.optimization, floorPolygon: l.floorPolygon, obstacles: l.obstacles },
+    layout: { version: l.version, name: l.name, widthM: l.widthM, heightM: l.heightM, gridM: l.gridM, targetHeight: l.targetHeight, ceilingHeight: l.ceilingHeight, optimization: l.optimization, floorPolygon: l.floorPolygon, ...(l.rooms?.length ? { rooms: l.rooms } : {}), obstacles: l.obstacles },
     grid: { rows, cols, cellSizeM: l.gridM },
     riskMatrix,      // [row][col] ∈ [1, 5], continuous weights including manual strokes
     blockedMatrix    // [row][col] ∈ {0, 1}     (1 = ô bị kệ/POS chiếm)
@@ -70,4 +70,45 @@ export async function requestOptimize(l: Layout, zones: Zone[], K = 3, cameraPro
   }
   const result = await solveLocally({ layout: l, zones, count: K, profiles: cameraProfiles ?? [], mode: 'positions' }, signal);
   return { cameras: result.cameras, source: 'client', diagnostics: result.diagnostics };
+}
+
+export interface ImportedLayoutResponse {
+  layout: Layout;
+  meta: {
+    mode: string;
+    confidence: number;
+    warnings: string[];
+    underlayDataUrl?: string;
+  };
+}
+
+async function postImportForm(endpoint: string, formData: FormData, timeoutMs: number, signal?: AbortSignal): Promise<ImportedLayoutResponse> {
+  if (signal?.aborted) throw new DOMException('Đã hủy nhập dữ liệu.', 'AbortError');
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(new Error(`Quá thời gian xử lý (${Math.round(timeoutMs / 1000)} giây). Vui lòng thử lại.`)), timeoutMs);
+  const abort = () => ctl.abort(signal?.reason ?? new DOMException('Đã hủy nhập dữ liệu.', 'AbortError'));
+  signal?.addEventListener('abort', abort, { once: true });
+  try {
+    const res = await fetch(endpoint, { method: 'POST', body: formData, signal: ctl.signal });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(body?.detail || `Lỗi máy chủ (${res.status}).`);
+    }
+    if (!body?.layout) throw new Error('Phản hồi máy chủ không chứa layout hợp lệ.');
+    return body as ImportedLayoutResponse;
+  } catch (err: any) {
+    if (err instanceof Error && err.message && !err.message.includes('aborted')) throw err;
+    throw new Error(ctl.signal.reason instanceof Error ? ctl.signal.reason.message : 'Kết nối tới máy chủ bị ngắt hoặc quá thời gian.');
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+export function importBlueprintLayout(formData: FormData, signal?: AbortSignal): Promise<ImportedLayoutResponse> {
+  return postImportForm('/api/v1/import/blueprint', formData, 90000, signal);
+}
+
+export function importPhotosLayout(formData: FormData, signal?: AbortSignal): Promise<ImportedLayoutResponse> {
+  return postImportForm('/api/v1/import/photos', formData, 120000, signal);
 }

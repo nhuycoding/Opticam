@@ -1,6 +1,6 @@
 import { floorOutline, pointInFloor } from '../../core/footprint';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Circle, Group, Layer, Line, Rect, Stage, Text } from 'react-konva';
+import { Circle, Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text } from 'react-konva';
 import type Konva from 'konva';
 import type { Camera, Cell, Layout, Obstacle, Person, RiskStroke, Weight } from '../../types';
 import { buildObstacleFromDraft, buildWallObstacle, type PlacementDraft } from '../../core/editor';
@@ -34,6 +34,7 @@ export interface CanvasProps {
   onBuildWall?: (obstacle: Obstacle) => void;
   onCompletePolygon?: (points: Pt[]) => void;
   onExitTool?: () => void;
+  underlayUrl?: string | null;
 }
 
 /** Ghép 4 Konva Layer + công cụ cọ rủi ro, đo khoảng cách, tooltip PPM. */
@@ -55,11 +56,25 @@ export function OptiCamCanvas(p: CanvasProps) {
   const [wallStart, setWallStart] = useState<Pt | null>(null);
   const [wallCursor, setWallCursor] = useState<Pt | null>(null);
   const [wallHeight, setWallHeight] = useState<number>(() => ceilingHeightFor(L));
-  const [wallOrtho, setWallOrtho] = useState(true);
+  const [wallOrtho, setWallOrtho] = useState(false);
   const [wallChain, setWallChain] = useState(true);
   const [polyPts, setPolyPts] = useState<Pt[]>([]);
   const [polyCursor, setPolyCursor] = useState<Pt | null>(null);
+  const [underlayImg, setUnderlayImg] = useState<HTMLImageElement | null>(null);
   const ceilingH = ceilingHeightFor(L);
+
+  useEffect(() => {
+    if (!p.underlayUrl || typeof window === 'undefined') {
+      setUnderlayImg(null);
+      return;
+    }
+    let active = true;
+    const img = new window.Image();
+    img.onload = () => { if (active) setUnderlayImg(img); };
+    img.onerror = () => { if (active) setUnderlayImg(null); };
+    img.src = p.underlayUrl;
+    return () => { active = false; };
+  }, [p.underlayUrl]);
 
   useEffect(() => { if (!p.placing) setPlaceCursor(null); }, [p.placing]);
   useEffect(() => {
@@ -70,18 +85,22 @@ export function OptiCamCanvas(p: CanvasProps) {
     if (p.tool !== 'polygon') { setPolyPts([]); setPolyCursor(null); }
   }, [p.tool]);
 
-  const snapEndpoints = useMemo(() => {
-    const pts: Pt[] = [...floorOutline(L)];
+  const { snapEndpoints, snapSegments } = useMemo(() => {
+    const outline = floorOutline(L);
+    const pts: Pt[] = [...outline];
+    const segs: [Pt, Pt][] = outline.map((pt, i) => [pt, outline[(i + 1) % outline.length]]);
     for (const obs of L.obstacles) {
       if (obs.fixture !== 'partition') continue;
       const radAngle = (obs.angle * Math.PI) / 180;
       const cx = obs.x + obs.w / 2;
       const cy = obs.y + obs.h / 2;
       const half = obs.w / 2;
-      pts.push([cx - half * Math.cos(radAngle), cy - half * Math.sin(radAngle)]);
-      pts.push([cx + half * Math.cos(radAngle), cy + half * Math.sin(radAngle)]);
+      const p1: Pt = [cx - half * Math.cos(radAngle), cy - half * Math.sin(radAngle)];
+      const p2: Pt = [cx + half * Math.cos(radAngle), cy + half * Math.sin(radAngle)];
+      pts.push(p1, p2);
+      segs.push([p1, p2]);
     }
-    return pts;
+    return { snapEndpoints: pts, snapSegments: segs };
   }, [L]);
 
   const snapWallPoint = useCallback((raw: Pt, anchor: Pt | null): Pt => {
@@ -98,16 +117,34 @@ export function OptiCamCanvas(p: CanvasProps) {
       }
     }
     let bestDist = 0.24;
+    let snappedToEndpoint = false;
     for (const pt of snapEndpoints) {
       const d = Math.hypot(x - pt[0], y - pt[1]);
       if (d < bestDist) {
         bestDist = d;
         x = round2(pt[0]);
         y = round2(pt[1]);
+        snappedToEndpoint = true;
+      }
+    }
+    if (!snappedToEndpoint) {
+      let bestSegDist = 0.28;
+      for (const [sa, sb] of snapSegments) {
+        const vx = sb[0] - sa[0], vy = sb[1] - sa[1];
+        const len2 = vx * vx + vy * vy;
+        if (len2 < 1e-9) continue;
+        const t = clamp(((raw[0] - sa[0]) * vx + (raw[1] - sa[1]) * vy) / len2, 0, 1);
+        const px = sa[0] + t * vx, py = sa[1] + t * vy;
+        const d = Math.hypot(raw[0] - px, raw[1] - py);
+        if (d < bestSegDist) {
+          bestSegDist = d;
+          x = round2(px);
+          y = round2(py);
+        }
       }
     }
     return [x, y];
-  }, [L.widthM, L.heightM, snapEndpoints, wallOrtho]);
+  }, [L.widthM, L.heightM, snapEndpoints, snapSegments, wallOrtho]);
 
   const snapPolyPoint = useCallback((raw: Pt): Pt => {
     const step = Math.max(0.25, Math.min(L.gridM, 0.5));
@@ -430,7 +467,37 @@ export function OptiCamCanvas(p: CanvasProps) {
             zoomAt(e.evt.deltaY < 0 ? 1.1 : 0.9, pointer ?? undefined);
           }
         }}>
-        <Layer listening={false}><Rect width={worldWidth} height={worldHeight} fill="#fafbf6" /></Layer>
+        <Layer listening={false}>
+          <Rect width={worldWidth} height={worldHeight} fill="#fafbf6" />
+          {underlayImg && <KonvaImage x={PAD} y={PAD} width={L.widthM * ppm} height={L.heightM * ppm} image={underlayImg} opacity={0.35} />}
+          {L.rooms?.map((rm) => {
+            const pts = rm.polygon.flatMap(([rx, ry]) => [PAD + rx * ppm, PAD + ry * ppm]);
+            const cx = rm.polygon.reduce((s, p) => s + p[0], 0) / rm.polygon.length;
+            const cy = rm.polygon.reduce((s, p) => s + p[1], 0) / rm.polygon.length;
+            return (
+              <Group key={rm.id}>
+                <Line
+                  points={pts}
+                  closed
+                  fill={rm.monitor ? 'rgba(130, 160, 110, 0.04)' : 'rgba(120, 120, 120, 0.14)'}
+                  stroke={rm.monitor ? 'rgba(100, 113, 86, 0.32)' : 'rgba(120, 90, 60, 0.45)'}
+                  strokeWidth={1.2}
+                  dash={rm.monitor ? undefined : [6, 4]}
+                />
+                <Text
+                  x={PAD + cx * ppm - 55}
+                  y={PAD + cy * ppm - 8}
+                  width={110}
+                  align="center"
+                  text={rm.monitor ? rm.name : `${rm.name} (Không cam)`}
+                  fontSize={Math.max(10, 11 / labelScale)}
+                  fontStyle="bold"
+                  fill={rm.monitor ? '#5b6650' : '#7b5e42'}
+                />
+              </Group>
+            );
+          })}
+        </Layer>
         <BaseGridLayer layout={L} showGrid={p.showGrid && p.view !== 'risk'} showAnchors={p.showAnchors} anchors={anchors} />
         <HeatmapLayer layout={L} cells={p.cells} cellPx={cellPx} view={p.view} drawMsRef={p.drawMsRef}
           riskFilter={p.riskFilter}
@@ -500,14 +567,25 @@ export function OptiCamCanvas(p: CanvasProps) {
                 offsetY={(wallPreview.obstacle.h * ppm) / 2}
                 rotation={wallPreview.obstacle.angle}
               >
-                <Rect
-                  width={wallPreview.obstacle.w * ppm}
-                  height={wallPreview.obstacle.h * ppm}
-                  fill={wallPreview.valid ? 'rgba(53,109,80,0.28)' : 'rgba(199,71,71,0.28)'}
-                  stroke={wallPreview.valid ? '#356d50' : '#c74747'}
-                  strokeWidth={2}
-                  dash={[5, 3]}
-                />
+                {wallPreview.obstacle.polygon && wallPreview.obstacle.polygon.length >= 3 ? (
+                  <Line
+                    points={wallPreview.obstacle.polygon.flatMap(([px, py]) => [px * ppm, py * ppm])}
+                    closed
+                    fill={wallPreview.valid ? 'rgba(53,109,80,0.28)' : 'rgba(199,71,71,0.28)'}
+                    stroke={wallPreview.valid ? '#356d50' : '#c74747'}
+                    strokeWidth={2}
+                    dash={[5, 3]}
+                  />
+                ) : (
+                  <Rect
+                    width={wallPreview.obstacle.w * ppm}
+                    height={wallPreview.obstacle.h * ppm}
+                    fill={wallPreview.valid ? 'rgba(53,109,80,0.28)' : 'rgba(199,71,71,0.28)'}
+                    stroke={wallPreview.valid ? '#356d50' : '#c74747'}
+                    strokeWidth={2}
+                    dash={[5, 3]}
+                  />
+                )}
               </Group>
               <Circle x={wallStart[0] * ppm} y={wallStart[1] * ppm} radius={4.5} fill="#356d50" stroke="#fffefb" strokeWidth={1.5} />
               {wallCursor && (

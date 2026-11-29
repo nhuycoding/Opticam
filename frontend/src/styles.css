@@ -683,3 +683,32 @@ kbd { padding: 1px 3px; border: 1px solid var(--line); border-radius: 4px; font:
 .tour-footer .field-check { font-size: 12px; font-weight: 600; color: #363c34; }
 .tour-nav-actions { display: inline-flex; align-items: center; gap: 7px; }
 .tour-nav-actions button { min-height: 34px; padding: 5px 13px; font-size: 12px; font-weight: 600; border-radius: 7px; }
+
+/* Blueprint & Photo Importers inside CustomLayoutModal */
+.import-mode-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.import-mode-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.import-mode-tab.active { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px #0001; }
+.import-dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px 12px; border: 1.5px dashed #8a9480; border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 12.5px; font-weight: 600; text-align: center; cursor: pointer; }
+.import-dropzone:hover, .import-dropzone.dragging { border-color: var(--accent); background: #e9f2eb; }
+.import-cal-wrap { display: grid; gap: 6px; }
+.import-cal-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.import-cal-head input { width: 64px; min-height: 28px; padding: 2px 6px; }
+.import-unit-pills { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.import-unit-pills button { min-height: 24px; padding: 2px 7px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.import-unit-pills button.active { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px #0001; }
+.import-cal-canvas { position: relative; width: fit-content; max-width: 100%; margin-inline: auto; max-height: 190px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: crosshair; background: #f8f8f4; }
+.import-cal-canvas img { display: block; width: auto; max-width: 100%; max-height: 190px; }
+.import-cal-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.import-thumbs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.import-thumbs button { padding: 2px; border: 2px solid transparent; border-radius: 6px; background: transparent; cursor: pointer; }
+.import-thumbs button.active { border-color: var(--accent); }
+.import-thumbs img { display: block; width: 48px; height: 36px; object-fit: cover; border-radius: 4px; }
+.import-mode-badge { padding: 2px 8px; border-radius: 999px; background: #e8efe6; color: #264d36; font-size: 11px; font-weight: 600; }
+.import-warn { margin: 4px 0 0; font-size: 12px; color: #8a5a18; line-height: 1.4; }
+.import-error { margin: 4px 0 0; font-size: 12.5px; color: #a82d22; font-weight: 600; }
+.import-underlay-check { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink); margin-top: 4px; cursor: pointer; }
+.import-rooms-list { display: grid; gap: 6px; margin-top: 8px; }
+.import-rooms-title { font-size: 11.5px; font-weight: 700; color: var(--ink-muted); }
+.import-rooms-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.import-room-pill { padding: 4px 10px; border-radius: 999px; border: 1px solid #d5d0c3; background: #f2efe7; color: #6f6657; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.import-room-pill.active { background: #e8efe2; border-color: #6f845e; color: #3d5230; }

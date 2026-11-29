@@ -94,7 +94,7 @@ interface Props {
   mode: 'room' | 'risk' | 'camera';
   layout: Layout; sel: Selection;
   onSelect: (selection: Selection) => void;
-  onObs: (id: string, patch: Partial<Pick<Obstacle, 'label' | 'elev' | 'w' | 'h' | 'riskCategory' | 'riskWmax' | 'riskR0' | 'riskR' | 'fixture' | 'tiers'>>) => void;
+  onObs: (id: string, patch: Partial<Pick<Obstacle, 'label' | 'elev' | 'w' | 'h' | 'angle' | 'riskCategory' | 'riskWmax' | 'riskR0' | 'riskR' | 'fixture' | 'tiers'>>) => void;
   onCam: (id: string, patch: Partial<Camera>) => void;
 }
 export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam }: Props) {
@@ -251,6 +251,9 @@ export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam }: Prop
               <LiveDimensionControl label="Dài (m)" value={obs.w} min={0.2} max={L.widthM} sliderMax={Math.min(L.widthM, 6)} step={0.05} buttonStep={0.1} onChange={(v) => onObs(obs.id, { w: v })} />
               <LiveDimensionControl label="Rộng (m)" value={obs.h} min={0.2} max={L.heightM} sliderMax={Math.min(L.heightM, 3)} step={0.05} buttonStep={0.1} onChange={(v) => onObs(obs.id, { h: v })} />
               <LiveDimensionControl label="Cao (m)" value={obs.elev} min={0.1} max={ceilingH} sliderMax={ceilingH} step={0.05} buttonStep={0.1} onChange={(v) => onObs(obs.id, { elev: v })} />
+              {obs.type !== 'entrance' && (
+                <LiveDimensionControl label="Góc xoay (°)" value={Math.round(((obs.angle % 360) + 360) % 360 * 10) / 10} min={0} max={359} sliderMax={359} step={1} buttonStep={5} onChange={(v) => onObs(obs.id, { angle: v })} />
+              )}
             </div>
           </div>
         )}

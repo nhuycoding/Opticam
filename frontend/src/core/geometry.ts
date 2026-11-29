@@ -39,15 +39,61 @@ export function satCollide(a: Pt[], b: Pt[]): boolean {
 }
 
 /** Khoảng cách từ điểm tới hình chữ nhật xoay (0 nếu nằm trong). */
+function pointInPolyLocal(px: number, py: number, poly: Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (((yi > py) !== (yj > py)) && px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-12) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function worldObsPoly(o: Obstacle): Pt[] {
+  const [cx, cy] = center(o), r = rad(o.angle), cosR = Math.cos(r), sinR = Math.sin(r);
+  return (o.polygon ?? []).map(([px, py]) => {
+    const dx = o.x + px - cx, dy = o.y + py - cy;
+    return [cx + dx * cosR - dy * sinR, cy + dx * sinR + dy * cosR];
+  });
+}
+
 export function distToObs(px: number, py: number, o: Obstacle): number {
+  if (o.polygon && o.polygon.length >= 3) {
+    const poly = worldObsPoly(o);
+    if (pointInPolyLocal(px, py, poly)) return 0;
+    let best = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
+      const vx = bx - ax, vy = by - ay, len2 = vx * vx + vy * vy;
+      const t = len2 > 1e-12 ? clamp(((px - ax) * vx + (py - ay) * vy) / len2, 0, 1) : 0;
+      best = Math.min(best, Math.hypot(px - (ax + t * vx), py - (ay + t * vy)));
+    }
+    return best;
+  }
   const [cx, cy] = center(o);
   const r = rad(-o.angle), dx = px - cx, dy = py - cy;
   const lx = dx * Math.cos(r) - dy * Math.sin(r), ly = dx * Math.sin(r) + dy * Math.cos(r);
   return Math.hypot(Math.max(0, Math.abs(lx) - o.w / 2), Math.max(0, Math.abs(ly) - o.h / 2));
 }
 
-/** Returns the segment interval that crosses a rotated obstacle rectangle. */
+/** Returns the segment interval that crosses a rotated obstacle rectangle or custom polygon. */
 export function segmentRectInterval(a: Pt, b: Pt, o: Obstacle): [number, number] | null {
+  if (o.polygon && o.polygon.length >= 3) {
+    const poly = worldObsPoly(o);
+    const ts: number[] = [];
+    if (pointInPolyLocal(a[0], a[1], poly)) ts.push(0);
+    if (pointInPolyLocal(b[0], b[1], poly)) ts.push(1);
+    const rx = b[0] - a[0], ry = b[1] - a[1];
+    for (let i = 0; i < poly.length; i++) {
+      const [cx, cy] = poly[i], [dx, dy] = poly[(i + 1) % poly.length];
+      const sx = dx - cx, sy = dy - cy;
+      const denom = rx * sy - ry * sx;
+      if (Math.abs(denom) < 1e-12) continue;
+      const t = ((cx - a[0]) * sy - (cy - a[1]) * sx) / denom;
+      const u = ((cx - a[0]) * ry - (cy - a[1]) * rx) / denom;
+      if (t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9) ts.push(clamp(t, 0, 1));
+    }
+    return ts.length ? [Math.min(...ts), Math.max(...ts)] : null;
+  }
   const [cx, cy] = center(o), r = rad(-o.angle);
   const local = ([x, y]: Pt): Pt => {
     const dx = x - cx, dy = y - cy;

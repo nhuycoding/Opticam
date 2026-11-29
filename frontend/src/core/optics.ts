@@ -70,9 +70,11 @@ export const SHELF_RISK_PROFILES: Record<ShelfRiskCategory, { wmax: number; labe
 };
 
 export const obstacleRiskWmax = (obstacle: Obstacle): number =>
-  obstacle.riskWmax ?? (obstacle.type === 'shelf'
-    ? SHELF_RISK_PROFILES[obstacle.riskCategory ?? 'standard'].wmax
-    : RISK_DEFAULTS[obstacle.type].wmax);
+  obstacle.riskWmax ?? (obstacle.fixture === 'partition' || obstacle.fixture === 'column'
+    ? 1
+    : obstacle.type === 'shelf'
+      ? SHELF_RISK_PROFILES[obstacle.riskCategory ?? 'standard'].wmax
+      : RISK_DEFAULTS[obstacle.type].wmax);
 
 export const riskBand = (weight: number): 'red' | 'yellow' | 'green' =>
   weight >= RISK_RED_THRESHOLD ? 'red' : weight >= RISK_YELLOW_THRESHOLD ? 'yellow' : 'green';
@@ -159,8 +161,30 @@ export function buildZones(l: Layout): Zone[] {
   const cols = Math.round(l.widthM / l.gridM), rows = Math.round(l.heightM / l.gridM);
   const zones: Zone[] = [];
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const cx = (c + 0.5) * l.gridM, cy = (r + 0.5) * l.gridM;
-    const solid = (l.floorPolygon && !pointInFloor([cx, cy], l.floorPolygon)) || l.obstacles.some((o) => o.type !== 'entrance' && distToObs(cx, cy, o) < 1e-9);
+    let cx = (c + 0.5) * l.gridM, cy = (r + 0.5) * l.gridM;
+    const inUnmonitoredRoom = Boolean(l.rooms?.some((rm) => !rm.monitor && pointInFloor([cx, cy], rm.polygon)));
+    const outFloor = Boolean(l.floorPolygon && !pointInFloor([cx, cy], l.floorPolygon));
+    let solid = inUnmonitoredRoom || outFloor;
+    if (!solid) {
+      const nearObs = l.obstacles.filter((o) => o.type !== 'entrance' && distToObs(cx, cy, o) <= l.gridM * 0.85);
+      if (nearObs.length > 0) {
+        // Sub-grid 3x3 refinement around furniture so off-grid furniture doesn't block partially-free aisle cells
+        let freeX = 0, freeY = 0, freeCount = 0;
+        for (let sr = 0; sr < 3; sr++) for (let sc = 0; sc < 3; sc++) {
+          const sx = (c + (sc + 0.5) / 3) * l.gridM;
+          const sy = (r + (sr + 0.5) / 3) * l.gridM;
+          if (l.floorPolygon && !pointInFloor([sx, sy], l.floorPolygon)) continue;
+          if (nearObs.some((o) => distToObs(sx, sy, o) < 1e-9)) continue;
+          freeX += sx; freeY += sy; freeCount++;
+        }
+        if (freeCount === 0) {
+          solid = true;
+        } else if (freeCount < 9) {
+          cx = freeX / freeCount;
+          cy = freeY / freeCount;
+        }
+      }
+    }
     let w: Weight = 1;
     for (const obstacle of l.obstacles) {
       const defaults = RISK_DEFAULTS[obstacle.type];

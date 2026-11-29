@@ -35,6 +35,7 @@ export type TargetHeight = typeof PERSON_TARGETS[number]['height'];
 export interface Obstacle {
   id: string; type: ObsType; label: string;
   x: number; y: number; w: number; h: number;
+  polygon?: [number, number][]; // optional custom polygon points relative to (x, y) in meters
   fixture?: Fixture;
   elev: number;   // cao độ (m): kệ 1.8, POS 1.1, cửa 2.4
   angle: number;  // độ, bước 15
@@ -80,6 +81,16 @@ export interface RiskStroke {
 }
 
 export type OptimizationAlgorithm = 'greedy' | 'hybrid' | 'kpi_hybrid';
+export type RoomKind = 'retail' | 'restroom' | 'storage' | 'office' | 'other';
+
+export interface RoomZone {
+  id: string;
+  name: string;
+  kind?: RoomKind;
+  polygon: [number, number][];
+  monitor: boolean;
+  areaM2?: number;
+}
 
 export interface Layout {
   version: string; name: string;
@@ -88,6 +99,7 @@ export interface Layout {
   ceilingHeight?: number;
   optimization?: { algorithm: OptimizationAlgorithm; mounts: 'wall' | 'mixed' | 'ceiling'; dualHeight?: boolean };
   floorPolygon?: [number, number][];
+  rooms?: RoomZone[];
   description?: string;
   designNotes?: string[];
   walkways?: { label: string; points: [number, number][] }[];

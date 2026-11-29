@@ -1,4 +1,5 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
+import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import type { Obstacle, ShelfTier } from '../../types';
 import type { Selection } from '../canvas/shared';
@@ -132,10 +133,30 @@ export const Fixture3D = memo(function Fixture3D({ obstacle: o, selected, onSele
     if (event.delta > 5) return;
     event.stopPropagation(); onSelect({ kind: 'obs', id: o.id });
   };
-  const alignLongSide = o.fixture !== 'column' && o.fixture !== 'partition' && o.h > o.w;
+  const alignLongSide = o.fixture !== 'column' && o.fixture === 'partition' ? false : (!o.polygon?.length && o.fixture !== 'column' && o.h > o.w);
   const w = alignLongSide ? o.h : o.w, d = alignLongSide ? o.w : o.h, h = Math.max(0.03, o.elev);
+  const polyGeo = useMemo(() => {
+    if (!o.polygon || o.polygon.length < 3) return null;
+    const shape = new THREE.Shape();
+    o.polygon.forEach(([px, py], idx) => {
+      const sx = px - o.w / 2;
+      const sy = -(py - o.h / 2);
+      if (idx === 0) shape.moveTo(sx, sy);
+      else shape.lineTo(sx, sy);
+    });
+    shape.closePath();
+    const geom = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+    geom.rotateX(-Math.PI / 2);
+    return geom;
+  }, [o.polygon, o.w, o.h, h]);
   let body: ReactNode;
-  if (o.type === 'entrance') body = <Entrance w={w} d={d} h={h} />;
+  if (polyGeo) {
+    body = (
+      <mesh geometry={polyGeo} castShadow receiveShadow>
+        <meshStandardMaterial color={o.type === 'pos' ? '#c8b28e' : '#e6e2d6'} roughness={0.78} />
+      </mesh>
+    );
+  } else if (o.type === 'entrance') body = <Entrance w={w} d={d} h={h} />;
   else if (o.type === 'pos' || o.fixture === 'food-counter') body = <Counter w={w} d={d} h={h} pos={o.type === 'pos'} />;
   else if (o.fixture === 'fridge' || o.fixture === 'freezer') body = <Cabinet w={w} d={d} h={h} freezer={o.fixture === 'freezer'} />;
   else if (o.fixture === 'locked-cabinet') body = <LockedCabinet w={w} d={d} h={h} productLimit={productLimit} tiers={o.tiers} />;
@@ -148,7 +169,7 @@ export const Fixture3D = memo(function Fixture3D({ obstacle: o, selected, onSele
   else if (o.fixture === 'partition' || o.fixture === 'column') body = <Block size={[w, h, d]} at={[0, h / 2, 0]} color="#d5d1c5" />;
   else body = <Shelving w={w} d={d} h={h} oneSided={o.fixture === 'wall-shelf' || o.fixture === 'endcap' || o.fixture === 'checkout-rack'} productLimit={productLimit} tiers={o.tiers} />;
   return <group position={[o.x + o.w / 2, 0, o.y + o.h / 2]} rotation={[0, -o.angle * Math.PI / 180, 0]} onClick={click}>
-    <group rotation={[0, fixtureBodyRotation(o, outline), 0]}>{body}</group>
+    <group rotation={[0, o.polygon?.length ? 0 : fixtureBodyRotation(o, outline), 0]}>{body}</group>
     {selected && <mesh position={[0, h / 2, 0]} raycast={() => {}}>
       <boxGeometry args={[o.w + 0.06, h + 0.045, o.h + 0.06]} />
       <meshBasicMaterial color="#aa6c3f" wireframe transparent opacity={0.85} />

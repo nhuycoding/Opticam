@@ -35,6 +35,7 @@ export interface CanvasProps {
   onCompletePolygon?: (points: Pt[]) => void;
   onExitTool?: () => void;
   underlayUrl?: string | null;
+  highlightedRoomId?: string | null;
 }
 
 /** Ghép 4 Konva Layer + công cụ cọ rủi ro, đo khoảng cách, tooltip PPM. */
@@ -469,36 +470,48 @@ export function OptiCamCanvas(p: CanvasProps) {
         }}>
         <Layer listening={false}>
           <Rect width={worldWidth} height={worldHeight} fill="#fafbf6" />
-          {underlayImg && <KonvaImage x={PAD} y={PAD} width={L.widthM * ppm} height={L.heightM * ppm} image={underlayImg} opacity={0.35} />}
-          {L.rooms?.map((rm) => {
-            const pts = rm.polygon.flatMap(([rx, ry]) => [PAD + rx * ppm, PAD + ry * ppm]);
-            const cx = rm.polygon.reduce((s, p) => s + p[0], 0) / rm.polygon.length;
-            const cy = rm.polygon.reduce((s, p) => s + p[1], 0) / rm.polygon.length;
-            return (
-              <Group key={rm.id}>
-                <Line
-                  points={pts}
-                  closed
-                  fill={rm.monitor ? 'rgba(130, 160, 110, 0.04)' : 'rgba(120, 120, 120, 0.14)'}
-                  stroke={rm.monitor ? 'rgba(100, 113, 86, 0.32)' : 'rgba(120, 90, 60, 0.45)'}
-                  strokeWidth={1.2}
-                  dash={rm.monitor ? undefined : [6, 4]}
-                />
-                <Text
-                  x={PAD + cx * ppm - 55}
-                  y={PAD + cy * ppm - 8}
-                  width={110}
-                  align="center"
-                  text={rm.monitor ? rm.name : `${rm.name} (Không cam)`}
-                  fontSize={Math.max(10, 11 / labelScale)}
-                  fontStyle="bold"
-                  fill={rm.monitor ? '#5b6650' : '#7b5e42'}
-                />
-              </Group>
-            );
-          })}
+          {underlayImg && <KonvaImage x={PAD} y={PAD} width={L.widthM * ppm} height={L.heightM * ppm} image={underlayImg} opacity={0.55} />}
         </Layer>
-        <BaseGridLayer layout={L} showGrid={p.showGrid && p.view !== 'risk'} showAnchors={p.showAnchors} anchors={anchors} />
+        <BaseGridLayer layout={L} showGrid={p.showGrid && p.view !== 'risk'} showAnchors={p.showAnchors} anchors={anchors} hasUnderlay={Boolean(underlayImg)} />
+        {L.rooms && L.rooms.length > 0 && (
+          <Layer listening={false}>
+            {L.rooms.map((rm) => {
+              const pts = rm.polygon.flatMap(([rx, ry]) => [PAD + rx * ppm, PAD + ry * ppm]);
+              const cx = rm.polygon.reduce((s, pt) => s + pt[0], 0) / rm.polygon.length;
+              const cy = rm.polygon.reduce((s, pt) => s + pt[1], 0) / rm.polygon.length;
+              const highlighted = Boolean(p.highlightedRoomId && p.highlightedRoomId === rm.id);
+              const w = rm.monitor && rm.riskWeight != null ? rm.riskWeight : null;
+              return (
+                <Group key={rm.id}>
+                  <Line
+                    points={pts}
+                    closed
+                    fill={
+                      highlighted
+                        ? 'rgba(185, 72, 40, 0.16)'
+                        : rm.monitor
+                          ? 'rgba(130, 160, 110, 0.04)'
+                          : 'rgba(120, 120, 120, 0.14)'
+                    }
+                    stroke={highlighted ? '#b94828' : rm.monitor ? 'rgba(100, 113, 86, 0.34)' : 'rgba(120, 90, 60, 0.45)'}
+                    strokeWidth={highlighted ? 2.4 : 1.2}
+                    dash={rm.monitor ? undefined : [6, 4]}
+                  />
+                  <Text
+                    x={PAD + cx * ppm - 64}
+                    y={PAD + cy * ppm - 8}
+                    width={128}
+                    align="center"
+                    text={rm.monitor ? (w && w > 1 ? `${rm.name} · W${w.toFixed(1)}` : rm.name) : `${rm.name} (Không cam)`}
+                    fontSize={Math.max(10, 11 / labelScale)}
+                    fontStyle="bold"
+                    fill={highlighted ? '#9c3416' : rm.monitor ? '#5b6650' : '#7b5e42'}
+                  />
+                </Group>
+              );
+            })}
+          </Layer>
+        )}
         <HeatmapLayer layout={L} cells={p.cells} cellPx={cellPx} view={p.view} drawMsRef={p.drawMsRef}
           riskFilter={p.riskFilter}
           hoveredCell={hover ? { r: hover.cell.r, c: hover.cell.c } : null} focusCell={p.focusCell} showBoundaries={p.showGrid} zoom={zoom} numberMasks={numberMasks} />

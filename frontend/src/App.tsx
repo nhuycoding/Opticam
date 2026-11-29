@@ -44,7 +44,7 @@ import { cameraNumber, cameraMount, ceilingHeightFor, normalizeCameraPlacement }
 import { canPlaceCeilingCamera, ceilingInsertionPoint, placeEditedCamera } from './core/cameraEditing';
 import { PlanningSettings } from './components/PlanningSettings';
 import { CAMERA_OPTIMIZATION_FORM, CameraCountOptimizer } from './components/CameraCountOptimizer';
-import type { Camera, Fixture, Layout, Obstacle, ObsType, Person, RiskStroke, Score, ShelfRiskCategory, Weight } from './types';
+import type { Camera, Fixture, Layout, Obstacle, ObsType, Person, RiskStroke, RoomZone, Score, ShelfRiskCategory, Weight } from './types';
 
 const MAX_CAMS = 20;
 const Store3D = lazy(() => import('./components/three/Store3D'));
@@ -128,6 +128,8 @@ export default function App() {
   const [optimizing, setOptimizing] = useState(false);
   const [undoReady, setUndoReady] = useState(false), [redoReady, setRedoReady] = useState(false);
   const [tool, setTool] = useState<Tool>('select'), [measure, setMeasure] = useState<Segment>(null);
+  const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
   const stageRef = useRef<Konva.Stage>(null), drawMsRef = useRef(0);
   const messageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const snapshot = useMemo(() => ({ layout, people }), [layout, people]);
@@ -174,7 +176,7 @@ export default function App() {
     if (messageTimer.current !== null) clearTimeout(messageTimer.current);
   }, []);
 
-  const zones = useMemo(() => buildZones(layout), [layout.obstacles, layout.risk, layout.riskStrokes, layout.widthM, layout.heightM, layout.gridM, layout.floorPolygon]);
+  const zones = useMemo(() => buildZones(layout), [layout.obstacles, layout.rooms, layout.risk, layout.riskStrokes, layout.widthM, layout.heightM, layout.gridM, layout.floorPolygon]);
   const { cells, score } = useMemo(() => evaluate(layout, zones), [layout.cameras, zones, layout.obstacles, layout.targetHeight, layout.floorPolygon]);
   const manual = useMemo(() => evaluate({ ...layout, cameras: manualFourCorners(layout) }, zones).score, [zones, layout.obstacles, layout.targetHeight, layout.floorPolygon]);
   const riskMetrics = useMemo<RiskMetrics>(() => {
@@ -210,7 +212,7 @@ export default function App() {
   const applyLayout = (l: Layout, goPlan = false) => {
     optimizationController.current?.abort();
     setBrush(null); setTool('select'); setMeasure(null); setRiskFilter(null); setFocusCell(null);
-    setCameraViewId(null);
+    setCameraViewId(null); setActiveRoomId(null); setHoveredRoomId(null);
     const nextPeople = structuredClone(l.people ?? []);
     resetHistory(l, nextPeople); setLayout(l); setPeople(nextPeople); setSel(null); setUnweighted(null); setSolveMs(0); setCameraBudget(l.cameras.length || 3);
     if (goPlan) goStep('plan');
@@ -254,6 +256,7 @@ export default function App() {
     return placed ? { ...l, cameras: l.cameras.map(c => c.id === id ? placed : c) } : l;
   }), []);
   const updateObstacle = useCallback((o: Obstacle) => setLayout((l) => ({ ...l, walkways: undefined, obstacles: l.obstacles.map((x) => (x.id === o.id ? o : x)) })), []);
+  const updateRooms = useCallback((rooms: RoomZone[]) => setLayout((l) => ({ ...l, walkways: undefined, rooms: rooms.length ? rooms : undefined })), []);
   const moveObstacle3D = useCallback((id: string, centerX: number, centerY: number) => setLayout(current => moveObstacle(current, id, centerX, centerY)), []);
   const updatePerson = useCallback((person: Person) => {
     const currentLayout = layoutRef.current;
@@ -817,6 +820,7 @@ export default function App() {
                 onRotatePlacing={(dir) => setPlacing((cur) => cur && cur.type !== 'entrance' ? { ...cur, angle: snapAngle(cur.angle + dir * 15) } : cur)}
                 onBuildWall={buildWallSegment} onCompletePolygon={completePolygon} onExitTool={() => setTool('select')}
                 underlayUrl={showUnderlay ? underlayUrl : null}
+                highlightedRoomId={hoveredRoomId ?? activeRoomId}
                 onRiskFilter={setRiskFilter} onAddPerson={addPerson} onPerson={updatePerson} onInvalidPerson={() => flash('Không thể đặt người sát tường hoặc chồng lên vật cản')} showGrid={grid} showAnchors={anchors} measure={measure} stageRef={stageRef} drawMsRef={drawMsRef}
                 onCamera={updateCamera} onObstacle={updateObstacle} onPaint={paint} onSelect={select} onRotate={rotate} onMeasure={setMeasure} />
               {isPlanning && <CameraSchedule cameras={displayedLayout.cameras} selected={sel} onSelect={select} />}
@@ -842,6 +846,7 @@ export default function App() {
         <aside className="inspector-column" aria-labelledby="sidebar-title">
           <div className="context-heading"><h2 id="sidebar-title">{isPlanning ? 'Thiết lập mặt bằng' : 'Kết quả'}</h2></div>
           <div className="sidebar-body">
+            <div key={step} className="sidebar-stage">
             {isPlanning ? <>
               <PlanSection id="room" title="Kích thước" icon={Ruler} expanded={group === 'room'} onToggle={() => toggleGroup('room')}>
                 <PlanningSettings layout={layout} disabled={optimizing || (dimension === '3d' && Boolean(cameraView))}
@@ -850,7 +855,8 @@ export default function App() {
               </PlanSection>
               <PlanSection id="furniture" title="Nội thất" icon={Box} expanded={group === 'furniture'} onToggle={() => toggleGroup('furniture')}>
                 {group === 'furniture' && (dimension === 'plan'
-                  ? <Inspector mode="room" layout={layout} sel={sel} onSelect={select} onObs={editObstacle} onCam={editCamera} />
+                  ? <Inspector mode="room" layout={layout} sel={sel} onSelect={select} onObs={editObstacle} onCam={editCamera}
+                      activeRoomId={activeRoomId} onSelectRoom={setActiveRoomId} onHoverRoom={setHoveredRoomId} onRoomsChange={updateRooms} />
                   : <SceneInspector mode="room" layout={layout} selected={sel} people={people} onSelect={select} onEdit={openPlanEditor}
                       readOnly={Boolean(cameraView)} onRotateSelected={() => rotate(1)} onDeleteSelected={deleteSelected} />)}
                 {dimension === 'plan' && (
@@ -894,7 +900,7 @@ export default function App() {
                           </button>
                         ))}
                       </div>
-                      <div className="fixture-catalog-grid">
+                      <div key={catalogGroup} className="fixture-catalog-grid">
                         {FURNITURE_CATALOG.filter((item) => catalogGroup === 'all' || item.group === catalogGroup).map((item) => {
                           const active = placing?.type === item.type && placing?.fixture === item.fixture;
                           const spec = item.fixture ? FIXTURE_SPECS[item.fixture] : null;
@@ -948,7 +954,8 @@ export default function App() {
                     <Eraser size={14} /> Xóa vùng đã tô
                   </button>
                 </section>
-                {group === 'priority' && <Inspector mode="risk" layout={layout} sel={sel} onSelect={select} onObs={editObstacle} onCam={editCamera} />}
+                {group === 'priority' && <Inspector mode="risk" layout={layout} sel={sel} onSelect={select} onObs={editObstacle} onCam={editCamera}
+                  activeRoomId={activeRoomId} onSelectRoom={setActiveRoomId} onHoverRoom={setHoveredRoomId} onRoomsChange={updateRooms} />}
               </PlanSection>
               <PlanSection id="camera" title="Camera và tối ưu" icon={CameraIcon} expanded={group === 'camera'} onToggle={() => toggleGroup('camera')}>
                 <CameraCountOptimizer key={layout.name} count={cameraBudget} mounts={layout.optimization?.mounts ?? 'mixed'} dualHeight={Boolean(layout.optimization?.dualHeight)}
@@ -1003,6 +1010,7 @@ export default function App() {
                 <button onClick={runUnweighted} disabled={optimizing}>So sánh không trọng số</button>
               </section>
             </>}
+            </div>
           </div>
           <div className="sidebar-footer">
             {isPlanning

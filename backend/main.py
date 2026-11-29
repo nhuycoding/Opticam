@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
@@ -13,14 +14,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 try:
-    from pydantic.v1 import BaseModel, Field, root_validator, validator, conint
+    from pydantic.v1 import BaseModel, Field, ValidationError, root_validator, validator, conint
 except ImportError:
-    from pydantic import BaseModel, Field, root_validator, validator, conint
+    from pydantic import BaseModel, Field, ValidationError, root_validator, validator, conint
 
 if __package__:
     from .footprint import validate_polygon, boundary_anchors, point_in_floor
@@ -180,10 +181,23 @@ class OptimizationSettings(FiniteModel):
 class RoomZone(FiniteModel):
     id: str = ""
     name: str = "Room"
-    kind: Literal["retail", "restroom", "storage", "office", "other"] = "retail"
-    polygon: list[tuple[float, float]] = Field(min_items=3, max_items=32)
+    kind: Literal[
+        "retail",
+        "cashier",
+        "lobby",
+        "corridor",
+        "storage",
+        "backroom",
+        "office",
+        "restroom",
+        "changing_room",
+        "other",
+    ] = "retail"
+    polygon: list[tuple[float, float]] = Field(min_items=3, max_items=64)
     monitor: bool = True
     areaM2: float | None = Field(default=None, gt=0)
+    riskWeight: float | None = Field(default=None, ge=0, le=5)
+    doriTarget: Literal["identify", "recognize", "observe", "detect", "none"] | None = None
 
 
 class LayoutData(FiniteModel):
@@ -192,8 +206,8 @@ class LayoutData(FiniteModel):
     widthM: float = Field(gt=0, le=40)
     heightM: float = Field(gt=0, le=40)
     gridM: float = Field(default=0.5, ge=0.1, le=2)
-    floorPolygon: list[tuple[float, float]] | None = Field(default=None, min_items=3, max_items=32)
-    rooms: list[RoomZone] | None = Field(default=None, max_items=32)
+    floorPolygon: list[tuple[float, float]] | None = Field(default=None, min_items=3, max_items=64)
+    rooms: list[RoomZone] | None = Field(default=None, max_items=64)
     targetHeight: float = Field(default=1.6, ge=0.5, le=2)
     ceilingHeight: float = Field(default=3.2, ge=2.4, le=6)
     optimization: OptimizationSettings = Field(default_factory=OptimizationSettings)
@@ -354,7 +368,7 @@ def optimize_layout(request: OptimizeRequest) -> dict[str, Any]:
     ]
     optimizer = OptiCamGreedy(
         layout.widthM, layout.heightM, layout.obstacles, layout.targetHeight,
-        layout.riskStrokes, layout.risk, layout.floorPolygon
+        layout.riskStrokes, layout.risk, layout.floorPolygon, layout.rooms or ()
     )
     cells = optimizer.generate_grid(grid, request.riskMatrix, request.blockedMatrix)
 
@@ -411,8 +425,12 @@ def health() -> dict[str, str]:
 
 
 @app.post("/api/v1/optimize")
-def optimize_camera_layout(payload: OptimizeRequest) -> dict[str, Any]:
-    return optimize_layout(payload)
+def optimize_camera_layout(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    try:
+        req = OptimizeRequest.parse_obj(payload)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors()) from exc
+    return optimize_layout(req)
 
 
 def _safe_filename(filename: str) -> str:
@@ -637,6 +655,23 @@ async def import_project(file: UploadFile = File(...)) -> dict[str, Any]:
 MAX_MEDIA_UPLOAD_BYTES = 20 * 1024 * 1024
 
 
+async def _prepare_blueprint_upload(
+    file: UploadFile, calibration_line: str | None
+) -> tuple[str, bytes, dict[str, Any] | None]:
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Thiếu tên file bản vẽ.")
+    raw = await file.read(MAX_MEDIA_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_MEDIA_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File bản vẽ vượt quá giới hạn 20 MB.")
+    cal_obj = None
+    if calibration_line:
+        try:
+            cal_obj = json.loads(calibration_line)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=422, detail="calibrationLine JSON không hợp lệ.") from exc
+    return file.filename, raw, cal_obj
+
+
 @app.post("/api/v1/import/blueprint")
 async def import_blueprint_endpoint(
     file: UploadFile = File(...),
@@ -646,20 +681,10 @@ async def import_blueprint_endpoint(
     calibrationLine: str | None = Form(default=None),
     preferOffline: bool = Form(default=False),
 ) -> dict[str, Any]:
-    if not file.filename:
-        raise HTTPException(status_code=400, detail="Thiếu tên file bản vẽ.")
-    raw = await file.read(MAX_MEDIA_UPLOAD_BYTES + 1)
-    if len(raw) > MAX_MEDIA_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="File bản vẽ vượt quá giới hạn 20 MB.")
-    cal_obj = None
-    if calibrationLine:
-        try:
-            cal_obj = json.loads(calibrationLine)
-        except json.JSONDecodeError as exc:
-            raise HTTPException(status_code=422, detail="calibrationLine JSON không hợp lệ.") from exc
+    filename, raw, cal_obj = await _prepare_blueprint_upload(file, calibrationLine)
     try:
         result = import_blueprint_bytes(
-            file.filename,
+            filename,
             raw,
             width_m=widthM,
             height_m=heightM,
@@ -671,6 +696,61 @@ async def import_blueprint_endpoint(
         return result
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/v1/import/blueprint/stream")
+async def import_blueprint_stream_endpoint(
+    file: UploadFile = File(...),
+    widthM: float | None = Form(default=None),
+    heightM: float | None = Form(default=None),
+    ceilingHeight: float = Form(default=3.2),
+    calibrationLine: str | None = Form(default=None),
+    preferOffline: bool = Form(default=False),
+) -> StreamingResponse:
+    """Stream real-time NDJSON progress events followed by final blueprint result."""
+    filename, raw, cal_obj = await _prepare_blueprint_upload(file, calibrationLine)
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[str | None] = asyncio.Queue()
+
+    def _emit(payload: dict[str, Any]) -> None:
+        line = json.dumps(payload, ensure_ascii=False) + "\n"
+        loop.call_soon_threadsafe(queue.put_nowait, line)
+
+    def _worker() -> None:
+        try:
+            result = import_blueprint_bytes(
+                filename,
+                raw,
+                width_m=widthM,
+                height_m=heightM,
+                ceiling_height=ceilingHeight,
+                calibration_line=cal_obj,
+                prefer_offline=preferOffline,
+                progress_cb=lambda stage, pct, message: _emit(
+                    {"type": "progress", "stage": stage, "pct": int(pct), "message": str(message)}
+                ),
+            )
+            LayoutData.parse_obj(result["layout"])
+            _emit({"type": "result", "data": result})
+        except Exception as exc:  # noqa: BLE001 - stream explicit error payload to UI
+            _emit({"type": "error", "detail": str(exc)})
+        finally:
+            loop.call_soon_threadsafe(queue.put_nowait, None)
+
+    async def _stream_events():
+        worker = threading.Thread(target=_worker, daemon=True)
+        worker.start()
+        while True:
+            item = await queue.get()
+            if item is None:
+                break
+            yield item
+
+    return StreamingResponse(
+        _stream_events(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/v1/import/photos")

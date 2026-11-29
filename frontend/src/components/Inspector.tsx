@@ -3,12 +3,13 @@ import { ArrowLeftRight, Check, ChevronRight, Layers, Minus, Plus, Ruler } from 
 import { NumberField } from './NumberField';
 import { ShelfTierFolders } from './ShelfTierFolders';
 import { StudioSelect } from './StudioSelect';
-import { type Camera, type Layout, type Obstacle, type ShelfRiskCategory, type Fixture } from '../types';
+import { type Camera, type Layout, type Obstacle, type RoomKind, type RoomZone, type ShelfRiskCategory, type Fixture } from '../types';
 import type { Selection } from './canvas/shared';
 import { CAMERA_QUALITY_PRESETS, cameraQualityForResolution, cameraProjection, cameraMount, ceilingHeightFor, type CameraQualityId } from '../core/camera';
 import { applyTiersToObstacle } from '../core/craved';
 import { FIXTURE_GROUP_LABELS, FIXTURE_SPECS, FIXTURE_VALUES, isMerchandisable, sizePresetsForObstacle, type FixtureGroup } from '../core/fixtures';
 import { RISK_DEFAULTS, SHELF_RISK_PROFILES } from '../core/optics';
+import { applyRoomKind, effectiveRoomRisk, ROOM_KIND_LIST, ROOM_KIND_SPECS } from '../core/rooms';
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -96,8 +97,12 @@ interface Props {
   onSelect: (selection: Selection) => void;
   onObs: (id: string, patch: Partial<Pick<Obstacle, 'label' | 'elev' | 'w' | 'h' | 'angle' | 'riskCategory' | 'riskWmax' | 'riskR0' | 'riskR' | 'fixture' | 'tiers'>>) => void;
   onCam: (id: string, patch: Partial<Camera>) => void;
+  activeRoomId?: string | null;
+  onSelectRoom?: (id: string | null) => void;
+  onHoverRoom?: (id: string | null) => void;
+  onRoomsChange?: (rooms: RoomZone[]) => void;
 }
-export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam }: Props) {
+export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, activeRoomId, onSelectRoom, onHoverRoom, onRoomsChange }: Props) {
   const [customResolutionFor, setCustomResolutionFor] = useState<string | null>(null);
   const [obsTab, setObsTab] = useState<'size' | 'craved'>(mode === 'risk' ? 'craved' : 'size');
   useEffect(() => {
@@ -112,9 +117,116 @@ export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam }: Prop
   const merchandisable = obs ? isMerchandisable(obs) : false;
   const presets = obs ? sizePresetsForObstacle(obs, ceilingH) : [];
   const fixtureGroups: FixtureGroup[] = ['display', 'cold', 'service', 'structure'];
+  const rooms = L.rooms ?? [];
+  const activeRoom = rooms.find((r) => r.id === activeRoomId) ?? rooms[0] ?? null;
 
   return (
     <div className="panel inspector-panel">
+      {mode !== 'camera' && rooms.length > 0 && onRoomsChange && (
+        <details className="accordion-card inspector-rooms-card" open={mode === 'risk'}>
+          <summary className="accordion-summary">
+            <span>Phòng / Khu vực</span>
+            <span className="accordion-pill">{rooms.length} vùng</span>
+            <ChevronRight size={14} className="accordion-chevron" aria-hidden="true" />
+          </summary>
+          <div className="accordion-body inspector-rooms-body">
+            <div className="import-rooms-pills">
+              {rooms.map((rm) => {
+                const isSel = activeRoom?.id === rm.id;
+                return (
+                  <button
+                    key={rm.id}
+                    type="button"
+                    className={`import-room-pill${rm.monitor ? ' active' : ''}${isSel ? ' selected' : ''}`}
+                    onMouseEnter={() => onHoverRoom?.(rm.id)}
+                    onMouseLeave={() => onHoverRoom?.(null)}
+                    onClick={() => onSelectRoom?.(rm.id)}
+                    title="Bấm để chỉnh loại phòng, mức giám sát và trọng số ưu tiên"
+                  >
+                    {rm.name} · {rm.monitor ? `W${effectiveRoomRisk(rm).toFixed(1)}` : 'Không cam'}
+                  </button>
+                );
+              })}
+            </div>
+            {activeRoom && (
+              <div
+                className="wizard-room-card"
+                onMouseEnter={() => onHoverRoom?.(activeRoom.id)}
+                onMouseLeave={() => onHoverRoom?.(null)}
+              >
+                <div className="wizard-room-row">
+                  <input
+                    type="text"
+                    className="wizard-room-name"
+                    aria-label="Tên khu vực"
+                    value={activeRoom.name}
+                    maxLength={40}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      onRoomsChange(rooms.map((it) => (it.id === activeRoom.id ? { ...it, name: val } : it)));
+                    }}
+                  />
+                  <select
+                    className="wizard-room-kind"
+                    aria-label="Loại khu vực"
+                    value={activeRoom.kind ?? 'retail'}
+                    onChange={(e) => {
+                      const k = e.target.value as RoomKind;
+                      onRoomsChange(rooms.map((it) => (it.id === activeRoom.id ? applyRoomKind(it, k) : it)));
+                    }}
+                  >
+                    {ROOM_KIND_LIST.map((k) => (
+                      <option key={k} value={k}>
+                        {ROOM_KIND_SPECS[k].label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="wizard-room-actions">
+                  <button
+                    type="button"
+                    className={`wizard-mon-btn${activeRoom.monitor ? ' on' : ''}`}
+                    onClick={() =>
+                      onRoomsChange(
+                        rooms.map((it) =>
+                          it.id === activeRoom.id
+                            ? { ...it, monitor: !it.monitor, riskWeight: !it.monitor ? Math.max(1, it.riskWeight || 1.5) : 0 }
+                            : it
+                        )
+                      )
+                    }
+                  >
+                    {activeRoom.monitor ? 'Giám sát camera' : 'Không gắn cam'}
+                  </button>
+                  <button
+                    type="button"
+                    className="wizard-del-btn"
+                    onClick={() => {
+                      onRoomsChange(rooms.filter((it) => it.id !== activeRoom.id));
+                      onHoverRoom?.(null);
+                      onSelectRoom?.(null);
+                    }}
+                  >
+                    Xóa vùng
+                  </button>
+                </div>
+                {activeRoom.monitor && (
+                  <LiveDimensionControl
+                    label="Trọng số ưu tiên vùng (W)"
+                    value={effectiveRoomRisk(activeRoom)}
+                    min={1}
+                    max={5}
+                    sliderMax={5}
+                    step={0.5}
+                    buttonStep={0.5}
+                    onChange={(w) => onRoomsChange(rooms.map((it) => (it.id === activeRoom.id ? { ...it, riskWeight: w } : it)))}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        </details>
+      )}
       {mode !== 'camera' && (
         <div className="field object-picker">
           <span>{mode === 'risk' ? 'Vật thể cần ưu tiên' : 'Nội thất đang chọn'}</span>

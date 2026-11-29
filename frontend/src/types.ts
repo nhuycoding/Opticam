@@ -81,7 +81,19 @@ export interface RiskStroke {
 }
 
 export type OptimizationAlgorithm = 'greedy' | 'hybrid' | 'kpi_hybrid';
-export type RoomKind = 'retail' | 'restroom' | 'storage' | 'office' | 'other';
+export type RoomKind =
+  | 'retail'
+  | 'cashier'
+  | 'lobby'
+  | 'corridor'
+  | 'storage'
+  | 'backroom'
+  | 'office'
+  | 'restroom'
+  | 'changing_room'
+  | 'other';
+
+export type RoomDoriTarget = 'identify' | 'recognize' | 'observe' | 'detect' | 'none';
 
 export interface RoomZone {
   id: string;
@@ -90,6 +102,8 @@ export interface RoomZone {
   polygon: [number, number][];
   monitor: boolean;
   areaM2?: number;
+  riskWeight?: number;
+  doriTarget?: RoomDoriTarget;
 }
 
 export interface Layout {

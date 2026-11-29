@@ -1,16 +1,18 @@
-.three-edit-toolbar,.camera-image-status { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 7px 12px; border-bottom: 1px solid #dedfd3; background: #faf9f2; }
+.three-edit-toolbar,.camera-image-status { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 7px 12px; border-bottom: 1px solid #dedfd3; background: linear-gradient(180deg, #faf9f2 0%, #f5f4eb 100%); }
 .three-interaction-mode,.three-add-furniture { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.three-edit-toolbar button { min-height: 29px; padding: 5px 8px; font-size: 9px; white-space: nowrap; }
+.three-interaction-mode { padding: 2px; border: 1px solid #dedad0; border-radius: var(--radius-sm, 8px); background: var(--surface-strong, #f5f5ef); }
+.three-edit-toolbar button { min-height: 29px; padding: 5px 9px; font-size: 9.5px; font-weight: 500; white-space: nowrap; border-radius: 6px; }
 .three-edit-toolbar select { min-height: 29px; width: 152px; padding: 4px 8px; font-size: 9.5px; }
 .three-camera-picker { display: inline-flex; align-items: center; gap: 6px; padding-left: 6px; }
 .three-camera-picker svg { flex: 0 0 auto; color: #6c7263; }
-.three-interaction-mode button { background: transparent; border-color: transparent; }
-.three-interaction-mode button.on { background: #e6e6da; color: #565c43; }
-.camera-image-status { color: #626c5c; font-size: 9px; }
+.three-interaction-mode button { background: transparent; border-color: transparent; color: var(--muted, #565b52); min-height: 26px; padding: 3px 9px; border-radius: 5px; }
+.three-interaction-mode button:hover:not(.on):not(:disabled) { background: rgba(255, 254, 251, 0.72); color: var(--ink, #242824); }
+.three-interaction-mode button.on { background: var(--card, #fffefb); border-color: #d7ccb8; color: var(--accent, #765d42); font-weight: 600; box-shadow: var(--shadow-xs, 0 1px 2px rgba(36, 40, 36, 0.04)); }
+.camera-image-status { color: #5c6656; font-size: 9.5px; font-weight: 500; animation: panelReveal 180ms var(--ease-out, ease) both; }
 .camera-image-status span { display: inline-flex; align-items: center; gap: 6px; }
-.camera-image-status i { width: 9px; height: 9px; background: #000; border: 1px solid #555; border-radius: 2px; }
+.camera-image-status i { width: 9px; height: 9px; background: #141815; border: 1px solid #555; border-radius: 2px; }
 .observation-view .three-stage { background: #000; }
-.observation-view .three-orientation { color: #d7d9cd; background: #171b17; }
+.observation-view .three-orientation { color: #d7d9cd; background: rgba(23, 27, 23, 0.85); padding: 3px 8px; border-radius: 999px; border: 1px solid #2c332d; }
 .scene-object-actions { display: flex; gap: 7px; margin: 12px 0; }
 .scene-object-actions button { flex: 1; }
 @media (max-width: 650px) {
@@ -22,4 +24,4 @@
 
 .scene-camera-fields { border: 0; padding: 0; margin: 10px 0; min-width: 0; }
 .scene-camera-fields .field { margin-top: 8px; }
-.three-add-furniture button.on { background: #e0e8de; border-color: #a5b4a0; color: #385748; }
+.three-add-furniture button.on { background: #e0e8de; border-color: #a5b4a0; color: #385748; font-weight: 600; box-shadow: var(--shadow-xs, 0 1px 2px rgba(36, 40, 36, 0.04)); }

@@ -196,6 +196,13 @@ export function buildZones(l: Layout): Zone[] {
       );
       w = Math.max(w, obstacleWeight);
     }
+    if (!solid && l.rooms?.length) {
+      for (const rm of l.rooms) {
+        if (rm.monitor && rm.riskWeight != null && Number.isFinite(rm.riskWeight) && rm.polygon?.length >= 3 && pointInFloor([cx, cy], rm.polygon)) {
+          w = Math.max(w, Math.min(5, Math.max(1, rm.riskWeight)));
+        }
+      }
+    }
     const legacyOverride = l.risk[`${r}_${c}`];
     if (Number.isFinite(legacyOverride)) w = legacyOverride;
     zones.push({ r, c, cx, cy, w, solid: Boolean(solid) });

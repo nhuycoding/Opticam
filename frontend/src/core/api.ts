@@ -82,6 +82,12 @@ export interface ImportedLayoutResponse {
   };
 }
 
+export interface ImportProgressEvent {
+  stage: string;
+  pct: number;
+  message: string;
+}
+
 async function postImportForm(endpoint: string, formData: FormData, timeoutMs: number, signal?: AbortSignal): Promise<ImportedLayoutResponse> {
   if (signal?.aborted) throw new DOMException('Đã hủy nhập dữ liệu.', 'AbortError');
   const ctl = new AbortController();
@@ -99,6 +105,94 @@ async function postImportForm(endpoint: string, formData: FormData, timeoutMs: n
   } catch (err: any) {
     if (err instanceof Error && err.message && !err.message.includes('aborted')) throw err;
     throw new Error(ctl.signal.reason instanceof Error ? ctl.signal.reason.message : 'Kết nối tới máy chủ bị ngắt hoặc quá thời gian.');
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+export async function importBlueprintStream(
+  formData: FormData,
+  onProgress?: (ev: ImportProgressEvent) => void,
+  signal?: AbortSignal
+): Promise<ImportedLayoutResponse> {
+  if (signal?.aborted) throw new DOMException('Đã hủy nhập dữ liệu.', 'AbortError');
+  const timeoutMs = 240000;
+  const ctl = new AbortController();
+  let timer = setTimeout(() => ctl.abort(new Error('Quá thời gian phân tích bản vẽ (240 giây). Vui lòng thử lại.')), timeoutMs);
+  const resetTimer = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => ctl.abort(new Error('Mất phản hồi từ máy chủ phân tích bản vẽ.')), timeoutMs);
+  };
+  const abort = () => ctl.abort(signal?.reason ?? new DOMException('Đã hủy nhập dữ liệu.', 'AbortError'));
+  signal?.addEventListener('abort', abort, { once: true });
+
+  const parseLine = (line: string): ImportedLayoutResponse | null => {
+    const trimmed = line.trim();
+    if (!trimmed) return null;
+    const ev = JSON.parse(trimmed);
+    if (ev?.type === 'progress') {
+      onProgress?.({
+        stage: String(ev.stage ?? ''),
+        pct: Math.max(0, Math.min(100, Number(ev.pct ?? 0))),
+        message: String(ev.message ?? ''),
+      });
+      return null;
+    }
+    if (ev?.type === 'error') {
+      throw new Error(String(ev.detail || 'Lỗi phân tích bản vẽ.'));
+    }
+    if (ev?.type === 'result' && ev.data?.layout) {
+      return ev.data as ImportedLayoutResponse;
+    }
+    return null;
+  };
+
+  try {
+    const res = await fetch('/api/v1/import/blueprint/stream', { method: 'POST', body: formData, signal: ctl.signal });
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new Error(body?.detail || `Lỗi máy chủ (${res.status}).`);
+    }
+
+    let finalResult: ImportedLayoutResponse | null = null;
+    if (!res.body) {
+      const text = await res.text();
+      for (const line of text.split(/\r?\n/)) {
+        const parsed = parseLine(line);
+        if (parsed) finalResult = parsed;
+      }
+    } else {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        resetTimer();
+        if (value) buffer += decoder.decode(value, { stream: true });
+        let newlineIdx = buffer.indexOf('\n');
+        while (newlineIdx !== -1) {
+          const line = buffer.slice(0, newlineIdx);
+          buffer = buffer.slice(newlineIdx + 1);
+          const parsed = parseLine(line);
+          if (parsed) finalResult = parsed;
+          newlineIdx = buffer.indexOf('\n');
+        }
+        if (done) break;
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        const parsed = parseLine(buffer);
+        if (parsed) finalResult = parsed;
+      }
+    }
+    if (!finalResult) throw new Error('Luồng phân tích kết thúc nhưng không trả về layout hợp lệ.');
+    return finalResult;
+  } catch (err: any) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    if (signal?.aborted) throw new DOMException('Đã hủy nhập dữ liệu.', 'AbortError');
+    if (err instanceof Error && err.message && !err.message.includes('aborted')) throw err;
+    throw new Error(ctl.signal.reason instanceof Error ? ctl.signal.reason.message : 'Kết nối tới máy chủ bị ngắt.');
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', abort);

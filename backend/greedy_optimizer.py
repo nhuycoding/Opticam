@@ -221,6 +221,7 @@ class OptiCamGreedy:
         risk_strokes: Sequence[Any] = (),
         legacy_risk: dict[str, float] | None = None,
         floor_polygon=None,
+        rooms: Sequence[Any] = (),
     ):
         self.floor_polygon = floor_polygon
         self.room_width = room_width
@@ -229,6 +230,32 @@ class OptiCamGreedy:
         self.target_height = target_height
         self.risk_strokes = list(risk_strokes)
         self.legacy_risk = legacy_risk or {}
+        self.rooms = [room.dict() if hasattr(room, "dict") else room for room in (rooms or ())]
+
+    def _room_state_at(self, point: tuple[float, float]) -> tuple[bool, float]:
+        """Return (is_monitored, max_room_risk_weight) for a floor point."""
+        max_w = 1.0
+        for room in self.rooms:
+            poly = _value(room, "polygon")
+            if not poly or len(poly) < 3:
+                continue
+            if point_in_floor(point, poly):
+                if not _value(room, "monitor", True):
+                    return False, 0.0
+                rw = _value(room, "riskWeight")
+                if rw is not None:
+                    max_w = max(max_w, float(rw))
+        return True, max_w
+
+    def _point_has_manual_override(self, row: int, col: int, point: tuple[float, float]) -> bool:
+        if f"{row}_{col}" in self.legacy_risk:
+            return True
+        for stroke in self.risk_strokes:
+            sx, sy = float(_value(stroke, "x", 0)), float(_value(stroke, "y", 0))
+            radius = float(_value(stroke, "radius", 0))
+            if math.hypot(point[0] - sx, point[1] - sy) <= radius:
+                return True
+        return False
 
     def generate_grid(
         self,
@@ -244,14 +271,21 @@ class OptiCamGreedy:
                 x, y = (col + 0.5) * cell_size, (row + 0.5) * cell_size
                 if self.floor_polygon and not point_in_floor((x, y), self.floor_polygon):
                     continue
+                monitored, room_weight = self._room_state_at((x, y))
+                if not monitored:
+                    continue
                 if blocked_matrix is not None and blocked_matrix[row][col]:
                     continue
                 if blocked_matrix is None and any(
                     _point_inside_obstacle((x, y), obstacle) for obstacle in self.obstacles
                 ):
                     continue
-                weight = risk_matrix[row][col] if risk_matrix is not None else obstacle_risk_weight((x, y), self.obstacles)
-                if risk_matrix is None:
+                if risk_matrix is not None:
+                    weight = float(risk_matrix[row][col])
+                    if not self._point_has_manual_override(row, col, (x, y)):
+                        weight = max(weight, room_weight)
+                else:
+                    weight = max(obstacle_risk_weight((x, y), self.obstacles), room_weight)
                     weight = float(self.legacy_risk.get(f"{row}_{col}", weight))
                     for stroke in self.risk_strokes:
                         sx, sy = float(_value(stroke, "x", 0)), float(_value(stroke, "y", 0))

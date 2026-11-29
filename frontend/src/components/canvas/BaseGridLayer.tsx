@@ -20,13 +20,13 @@ function useImg(src?: string) {
 }
 
 /** LAYER 1 — nền tĩnh (listening=false): ảnh nền theo mét, lưới 0.5 m, tường bao, điểm neo. */
-export function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors }: { layout: Layout; showGrid: boolean; showAnchors: boolean; anchors: Pt[] }) {
+export function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors, hasUnderlay }: { layout: Layout; showGrid: boolean; showAnchors: boolean; anchors: Pt[]; hasUnderlay?: boolean }) {
   const ppm = L.pixelsPerMeter, px = (m: number) => m * ppm, W = px(L.widthM), H = px(L.heightM);
   const outline = floorOutline(L);
   const bg = useImg(L.background?.dataUrl), g = px(L.gridM);
   return (
     <Layer x={PAD} y={PAD} listening={false}>
-      <Shape sceneFunc={(ctx, shape) => { traceOutline(ctx, outline, ppm); ctx.fillStrokeShape(shape); }} fill="#f3f3e9" />
+      <Shape sceneFunc={(ctx, shape) => { traceOutline(ctx, outline, ppm); ctx.fillStrokeShape(shape); }} fill={hasUnderlay ? 'rgba(243,243,233,0.18)' : '#f3f3e9'} />
       <Group clipFunc={ctx => traceOutline(ctx, outline, ppm)}>
       <Shape sceneFunc={(ctx) => {
         const tile = ppm;

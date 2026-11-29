@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, FileUp, HelpCircle, Layers, PenTool, RotateCw, Ruler, Sparkles, X } from 'lucide-react';
-import { importBlueprintLayout, importPhotosLayout, type ImportedLayoutResponse } from '../core/api';
+import { BrickWall, Camera, Eraser, FileUp, HelpCircle, Layers, MousePointer2, PenTool, RotateCw, Ruler, Sparkles, X } from 'lucide-react';
+import { importBlueprintStream, importPhotosLayout, type ImportProgressEvent, type ImportedLayoutResponse } from '../core/api';
 import { buildCustomLayout, type CustomRoomShape } from '../core/editor';
 import { floorArea, floorOutline } from '../core/footprint';
-import type { Layout, Person } from '../types';
+import { applyRoomKind, effectiveRoomRisk, mergeRooms, ROOM_KIND_LIST, ROOM_KIND_SPECS, splitRoomPolygon } from '../core/rooms';
+import type { Layout, Person, RoomKind, RoomZone } from '../types';
 import { NumberField } from './NumberField';
 import { SpotlightOverlay } from './SpotlightOverlay';
 
@@ -67,35 +68,144 @@ const BUILDER_TOUR_STEPS = [
   },
 ];
 
-function LayoutPreviewSvg({ layout }: { layout: Layout }) {
+type PreviewEditTool = 'room' | 'delete-obs' | 'draw-wall';
+
+function LayoutPreviewSvg({
+  layout,
+  underlayDataUrl,
+  showUnderlay = false,
+  editTool = 'room',
+  selectedRoomId,
+  onSelectRoom,
+  onDeleteObstacle,
+  onAddWall,
+}: {
+  layout: Layout;
+  underlayDataUrl?: string | null;
+  showUnderlay?: boolean;
+  editTool?: PreviewEditTool;
+  selectedRoomId?: string | null;
+  onSelectRoom?: (roomId: string) => void;
+  onDeleteObstacle?: (obsId: string) => void;
+  onAddWall?: (x1: number, y1: number, x2: number, y2: number) => void;
+}) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [wallDraft, setWallDraft] = useState<{ a: [number, number]; b: [number, number] } | null>(null);
   const outline = floorOutline(layout);
   const pad = 1.4;
   const vbW = layout.widthM + pad * 2;
   const vbH = layout.heightM + pad * 2;
   const polyPoints = outline.map(([x, y]) => `${x + pad},${y + pad}`).join(' ');
+
+  const toMetersPoint = (clientX: number, clientY: number): [number, number] | null => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const ctm = svg.getScreenCTM?.();
+    if (ctm) {
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      const mapped = pt.matrixTransform(ctm.inverse());
+      return [
+        Math.round(Math.max(0, Math.min(layout.widthM, mapped.x - pad)) * 100) / 100,
+        Math.round(Math.max(0, Math.min(layout.heightM, mapped.y - pad)) * 100) / 100,
+      ];
+    }
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const vx = ((clientX - rect.left) / rect.width) * vbW - pad;
+    const vy = ((clientY - rect.top) / rect.height) * vbH - pad;
+    return [
+      Math.round(Math.max(0, Math.min(layout.widthM, vx)) * 100) / 100,
+      Math.round(Math.max(0, Math.min(layout.heightM, vy)) * 100) / 100,
+    ];
+  };
+
   return (
-    <svg viewBox={`0 0 ${vbW} ${vbH}`} className="custom-preview-svg" aria-label="Xem trước mặt bằng">
-      <polygon points={polyPoints} fill="#f3f3e9" stroke="#647156" strokeWidth={Math.max(0.12, Math.max(vbW, vbH) * 0.015)} strokeLinejoin="round" />
-      {layout.rooms?.map((rm) => (
-        <polygon
-          key={rm.id}
-          points={rm.polygon.map(([x, y]) => `${x + pad},${y + pad}`).join(' ')}
-          fill={rm.monitor ? 'rgba(100, 113, 86, 0.05)' : 'rgba(120, 120, 120, 0.16)'}
-          stroke="#7b876d"
-          strokeDasharray={rm.monitor ? undefined : '0.25 0.18'}
-          strokeWidth={Math.max(0.05, Math.max(vbW, vbH) * 0.006)}
+    <svg
+      ref={svgRef}
+      viewBox={`0 0 ${vbW} ${vbH}`}
+      className={`custom-preview-svg${editTool === 'draw-wall' ? ' tool-draw' : editTool === 'delete-obs' ? ' tool-erase' : ''}`}
+      aria-label="Xem trước mặt bằng"
+      onPointerDown={(e) => {
+        if (editTool !== 'draw-wall' || !onAddWall) return;
+        const pt = toMetersPoint(e.clientX, e.clientY);
+        if (!pt) return;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        setWallDraft({ a: pt, b: pt });
+      }}
+      onPointerMove={(e) => {
+        if (editTool !== 'draw-wall' || !wallDraft) return;
+        const pt = toMetersPoint(e.clientX, e.clientY);
+        if (pt) setWallDraft({ ...wallDraft, b: pt });
+      }}
+      onPointerUp={() => {
+        if (editTool !== 'draw-wall' || !wallDraft) return;
+        const len = Math.hypot(wallDraft.b[0] - wallDraft.a[0], wallDraft.b[1] - wallDraft.a[1]);
+        if (len >= 0.35 && onAddWall) {
+          onAddWall(wallDraft.a[0], wallDraft.a[1], wallDraft.b[0], wallDraft.b[1]);
+        }
+        setWallDraft(null);
+      }}
+      onPointerCancel={() => setWallDraft(null)}
+    >
+      <polygon
+        points={polyPoints}
+        fill={showUnderlay && underlayDataUrl ? 'rgba(243, 243, 233, 0.38)' : '#f3f3e9'}
+        stroke="#647156"
+        strokeWidth={Math.max(0.12, Math.max(vbW, vbH) * 0.015)}
+        strokeLinejoin="round"
+      />
+      {showUnderlay && underlayDataUrl && (
+        <image
+          href={underlayDataUrl}
+          x={pad}
+          y={pad}
+          width={layout.widthM}
+          height={layout.heightM}
+          preserveAspectRatio="none"
+          opacity={0.48}
+          style={{ pointerEvents: 'none' }}
         />
-      ))}
-      {layout.obstacles.map((obs) => (
-        obs.polygon && obs.polygon.length >= 3 ? (
+      )}
+      {layout.rooms?.map((rm) => {
+        const active = selectedRoomId === rm.id;
+        return (
+          <polygon
+            key={rm.id}
+            points={rm.polygon.map(([x, y]) => `${x + pad},${y + pad}`).join(' ')}
+            fill={active ? 'rgba(100, 145, 72, 0.16)' : rm.monitor ? 'rgba(100, 113, 86, 0.06)' : 'rgba(120, 120, 120, 0.22)'}
+            stroke={active ? '#3d6329' : '#7b876d'}
+            strokeDasharray={rm.monitor ? undefined : '0.25 0.18'}
+            strokeWidth={Math.max(0.05, Math.max(vbW, vbH) * (active ? 0.012 : 0.006))}
+            style={{ cursor: editTool === 'room' && onSelectRoom ? 'pointer' : undefined }}
+            onClick={(e) => {
+              if (editTool !== 'room' || !onSelectRoom) return;
+              e.stopPropagation();
+              onSelectRoom(rm.id);
+            }}
+          />
+        );
+      })}
+      {layout.obstacles.map((obs) => {
+        const canDelete = editTool === 'delete-obs' && Boolean(onDeleteObstacle);
+        const fill = obs.fixture === 'partition' ? '#8b7355' : obs.type === 'pos' ? '#d6c4a5' : obs.type === 'entrance' ? '#b7d4c0' : '#fffefb';
+        const onObsClick = (e: React.MouseEvent) => {
+          if (!canDelete) return;
+          e.stopPropagation();
+          onDeleteObstacle?.(obs.id);
+        };
+        return obs.polygon && obs.polygon.length >= 3 ? (
           <polygon
             key={obs.id}
             points={obs.polygon.map(([px, py]) => `${obs.x + px + pad},${obs.y + py + pad}`).join(' ')}
-            fill={obs.type === 'pos' ? '#d6c4a5' : obs.type === 'entrance' ? '#b7d4c0' : '#fffefb'}
+            fill={fill}
             stroke="#765d42"
             strokeWidth={Math.max(0.06, Math.max(vbW, vbH) * 0.008)}
             strokeLinejoin="round"
             transform={`rotate(${obs.angle} ${obs.x + obs.w / 2 + pad} ${obs.y + obs.h / 2 + pad})`}
+            className={canDelete ? 'preview-obs-deletable' : undefined}
+            onClick={onObsClick}
           />
         ) : (
           <rect
@@ -104,13 +214,26 @@ function LayoutPreviewSvg({ layout }: { layout: Layout }) {
             y={obs.y + pad}
             width={obs.w}
             height={obs.h}
-            fill={obs.type === 'pos' ? '#d6c4a5' : obs.type === 'entrance' ? '#b7d4c0' : '#fffefb'}
+            fill={fill}
             stroke="#765d42"
             strokeWidth={Math.max(0.06, Math.max(vbW, vbH) * 0.008)}
             transform={`rotate(${obs.angle} ${obs.x + obs.w / 2 + pad} ${obs.y + obs.h / 2 + pad})`}
+            className={canDelete ? 'preview-obs-deletable' : undefined}
+            onClick={onObsClick}
           />
-        )
-      ))}
+        );
+      })}
+      {wallDraft && (
+        <line
+          x1={wallDraft.a[0] + pad}
+          y1={wallDraft.a[1] + pad}
+          x2={wallDraft.b[0] + pad}
+          y2={wallDraft.b[1] + pad}
+          stroke="#b94828"
+          strokeWidth={Math.max(0.14, Math.max(vbW, vbH) * 0.015)}
+          strokeLinecap="round"
+        />
+      )}
       {layout.cameras.map((cam) => (
         <circle key={cam.id} cx={cam.x + pad} cy={cam.y + pad} r={Math.max(0.18, Math.max(vbW, vbH) * 0.022)} fill="#765d42" />
       ))}
@@ -121,6 +244,272 @@ function LayoutPreviewSvg({ layout }: { layout: Layout }) {
         {layout.heightM} m
       </text>
     </svg>
+  );
+}
+
+function ImportedPreviewWizard({
+  importedResult,
+  placeholder,
+  editTool,
+  selectedRoomId,
+  showUnderlay,
+  onEditTool,
+  onSelectRoom,
+  onToggleUnderlay,
+  onUpdateRooms,
+  onDeleteObstacle,
+  onAddWall,
+}: {
+  importedResult: ImportedLayoutResponse | null;
+  placeholder: React.ReactNode;
+  editTool: PreviewEditTool;
+  selectedRoomId: string | null;
+  showUnderlay: boolean;
+  onEditTool: (t: PreviewEditTool) => void;
+  onSelectRoom: (id: string | null) => void;
+  onToggleUnderlay: (checked: boolean) => void;
+  onUpdateRooms: (updater: (rooms: RoomZone[]) => RoomZone[]) => void;
+  onDeleteObstacle: (obsId: string) => void;
+  onAddWall: (x1: number, y1: number, x2: number, y2: number) => void;
+}) {
+  const rooms = importedResult?.layout.rooms ?? [];
+  const selectedRoom = rooms.find((r) => r.id === selectedRoomId) ?? rooms[0] ?? null;
+
+  return (
+    <div className="custom-layout-preview">
+      <div className="custom-preview-head">
+        <strong>
+          {importedResult
+            ? `${importedResult.layout.widthM} × ${importedResult.layout.heightM} m · ${importedResult.layout.obstacles.length} vật thể`
+            : 'Xem trước kết quả tách bản vẽ'}
+        </strong>
+        {importedResult && <span className="import-mode-badge">{importedResult.meta.mode}</span>}
+      </div>
+
+      {importedResult && (
+        <div className="wizard-toolbar" role="toolbar" aria-label="Công cụ tinh chỉnh bản vẽ">
+          <button
+            type="button"
+            className={`wizard-tool-btn${editTool === 'room' ? ' active' : ''}`}
+            onClick={() => onEditTool('room')}
+            title="Chọn hoặc nhấn phòng để sửa tên, loại và mức giám sát"
+          >
+            <MousePointer2 size={12} /> Chọn phòng
+          </button>
+          <button
+            type="button"
+            className={`wizard-tool-btn${editTool === 'delete-obs' ? ' active' : ''}`}
+            onClick={() => onEditTool('delete-obs')}
+            title="Nhấp vào vật thể thừa trên bản vẽ để xóa nhanh"
+          >
+            <Eraser size={12} /> Xóa vật thể
+          </button>
+          <button
+            type="button"
+            className={`wizard-tool-btn${editTool === 'draw-wall' ? ' active' : ''}`}
+            onClick={() => onEditTool('draw-wall')}
+            title="Kéo thả trên bản vẽ để vẽ thêm tường / vách mọi góc độ"
+          >
+            <BrickWall size={12} /> Vẽ tường
+          </button>
+        </div>
+      )}
+
+      <div className="custom-preview-stage">
+        {importedResult ? (
+          <LayoutPreviewSvg
+            layout={importedResult.layout}
+            underlayDataUrl={importedResult.meta.underlayDataUrl}
+            showUnderlay={showUnderlay}
+            editTool={editTool}
+            selectedRoomId={selectedRoom?.id ?? null}
+            onSelectRoom={(id) => onSelectRoom(id)}
+            onDeleteObstacle={onDeleteObstacle}
+            onAddWall={onAddWall}
+          />
+        ) : (
+          placeholder
+        )}
+      </div>
+
+      {importedResult && editTool === 'delete-obs' && (
+        <p className="custom-preview-note">Nhấp trực tiếp lên kệ, cột hoặc khối thừa trên khung xem trước để xóa bỏ.</p>
+      )}
+      {importedResult && editTool === 'draw-wall' && (
+        <p className="custom-preview-note">Nhấn giữ và kéo từ điểm đầu đến điểm cuối trên bản vẽ để dựng vách ngăn (kể cả tường xéo).</p>
+      )}
+
+      {importedResult?.meta.warnings.map((w, i) => (
+        <p key={i} className="import-warn">{w}</p>
+      ))}
+
+      {rooms.length > 0 && (
+        <div className="import-rooms-list">
+          <span className="import-rooms-title">Phòng / Khu vực ({rooms.length}) · bấm để chọn &amp; tinh chỉnh:</span>
+          <div className="import-rooms-pills">
+            {rooms.map((rm) => {
+              const isSel = selectedRoom?.id === rm.id;
+              return (
+                <button
+                  key={rm.id}
+                  type="button"
+                  className={`import-room-pill${rm.monitor ? ' active' : ''}${isSel ? ' selected' : ''}`}
+                  onClick={() => onSelectRoom(rm.id)}
+                  onDoubleClick={() => onUpdateRooms((list) => list.map((it) => (it.id === rm.id ? { ...it, monitor: !it.monitor } : it)))}
+                  title="Bấm để chỉnh chi tiết phòng; nhấp đúp để bật/tắt giám sát"
+                >
+                  {rm.name} · {rm.monitor ? `W${effectiveRoomRisk(rm).toFixed(1)}` : 'Không cam'}
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedRoom && (
+            <div className="wizard-room-card">
+              <div className="wizard-room-row">
+                <input
+                  type="text"
+                  className="wizard-room-name"
+                  aria-label="Tên phòng"
+                  value={selectedRoom.name}
+                  maxLength={40}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    onUpdateRooms((list) => list.map((it) => (it.id === selectedRoom.id ? { ...it, name: val } : it)));
+                  }}
+                />
+                <select
+                  className="wizard-room-kind"
+                  aria-label="Loại phòng"
+                  value={selectedRoom.kind ?? 'retail'}
+                  onChange={(e) => {
+                    const kind = e.target.value as RoomKind;
+                    onUpdateRooms((list) => list.map((it) => (it.id === selectedRoom.id ? applyRoomKind(it, kind) : it)));
+                  }}
+                >
+                  {ROOM_KIND_LIST.map((k) => (
+                    <option key={k} value={k}>
+                      {ROOM_KIND_SPECS[k].label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className={`wizard-mon-btn${selectedRoom.monitor ? ' on' : ''}`}
+                  onClick={() =>
+                    onUpdateRooms((list) =>
+                      list.map((it) =>
+                        it.id === selectedRoom.id
+                          ? {
+                              ...it,
+                              monitor: !it.monitor,
+                              riskWeight: !it.monitor ? Math.max(1, it.riskWeight || 1.5) : 0,
+                            }
+                          : it
+                      )
+                    )
+                  }
+                >
+                  {selectedRoom.monitor ? 'Giám sát' : 'Không cam'}
+                </button>
+              </div>
+
+              <div className="wizard-room-actions">
+                {selectedRoom.monitor && (
+                  <label className="wizard-risk-inline">
+                    <span>Ưu tiên W</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={5}
+                      step={0.5}
+                      value={effectiveRoomRisk(selectedRoom)}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (!Number.isFinite(v)) return;
+                        const clamped = Math.max(1, Math.min(5, v));
+                        onUpdateRooms((list) =>
+                          list.map((it) => (it.id === selectedRoom.id ? { ...it, riskWeight: clamped } : it))
+                        );
+                      }}
+                    />
+                  </label>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const split = splitRoomPolygon(selectedRoom, 'vertical');
+                    if (!split) return;
+                    onUpdateRooms((list) => list.flatMap((it) => (it.id === selectedRoom.id ? split : [it])));
+                    onSelectRoom(split[0].id);
+                  }}
+                  title="Tách phòng làm 2 theo chiều dọc"
+                >
+                  Tách dọc
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const split = splitRoomPolygon(selectedRoom, 'horizontal');
+                    if (!split) return;
+                    onUpdateRooms((list) => list.flatMap((it) => (it.id === selectedRoom.id ? split : [it])));
+                    onSelectRoom(split[0].id);
+                  }}
+                  title="Tách phòng làm 2 theo chiều ngang"
+                >
+                  Tách ngang
+                </button>
+                {rooms.length >= 2 && (
+                  <select
+                    className="wizard-merge-select"
+                    aria-label="Ghép với phòng"
+                    value=""
+                    onChange={(e) => {
+                      const targetId = e.target.value;
+                      if (!targetId) return;
+                      const target = rooms.find((r) => r.id === targetId);
+                      if (!target) return;
+                      const merged = mergeRooms(selectedRoom, target);
+                      onUpdateRooms((list) =>
+                        list
+                          .filter((it) => it.id !== target.id)
+                          .map((it) => (it.id === selectedRoom.id ? merged : it))
+                      );
+                    }}
+                  >
+                    <option value="">+ Ghép với phòng…</option>
+                    {rooms
+                      .filter((r) => r.id !== selectedRoom.id)
+                      .map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  className="wizard-del-btn"
+                  onClick={() => {
+                    onUpdateRooms((list) => list.filter((it) => it.id !== selectedRoom.id));
+                    onSelectRoom(null);
+                  }}
+                >
+                  Xóa vùng
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {importedResult?.meta.underlayDataUrl && (
+        <label className="import-underlay-check">
+          <input type="checkbox" checked={showUnderlay} onChange={(e) => onToggleUnderlay(e.target.checked)} />
+          <span>Giữ &amp; hiển thị bản vẽ nền đối chiếu</span>
+        </label>
+      )}
+    </div>
   );
 }
 
@@ -167,10 +556,14 @@ export function CustomLayoutModal({
   const [phCalUnit, setPhCalUnit] = useState<CalUnit>('m');
 
   const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState<ImportProgressEvent | null>(null);
   const [importError, setImportError] = useState('');
   const [importedResult, setImportedResult] = useState<ImportedLayoutResponse | null>(null);
+  const [previewTool, setPreviewTool] = useState<PreviewEditTool>('room');
+  const [selectedWizardRoomId, setSelectedWizardRoomId] = useState<string | null>(null);
   const [bpDragOver, setBpDragOver] = useState(false);
   const [phDragOver, setPhDragOver] = useState(false);
+  const bpAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!initialShowTour) return;
@@ -198,6 +591,7 @@ export function CustomLayoutModal({
 
   useEffect(() => {
     return () => {
+      bpAbortRef.current?.abort();
       if (bpPreviewUrl) URL.revokeObjectURL(bpPreviewUrl);
       photoPreviews.forEach((u) => URL.revokeObjectURL(u));
     };
@@ -293,9 +687,83 @@ export function CustomLayoutModal({
     setter((prev) => (prev.length >= 2 ? [[nx, ny]] : [...prev, [nx, ny]]));
   };
 
+  const cancelBlueprintImport = () => {
+    bpAbortRef.current?.abort();
+    bpAbortRef.current = null;
+    setImporting(false);
+    setImportProgress(null);
+  };
+
+  const updateImportedRooms = (updater: (rooms: RoomZone[]) => RoomZone[]) => {
+    setImportedResult((cur) => {
+      if (!cur) return cur;
+      return {
+        ...cur,
+        layout: {
+          ...cur.layout,
+          rooms: updater(cur.layout.rooms ?? []),
+        },
+      };
+    });
+  };
+
+  const deleteImportedObstacle = (obsId: string) => {
+    setImportedResult((cur) => {
+      if (!cur) return cur;
+      return {
+        ...cur,
+        layout: {
+          ...cur.layout,
+          obstacles: cur.layout.obstacles.filter((o) => o.id !== obsId),
+        },
+      };
+    });
+  };
+
+  const addImportedWall = (x1: number, y1: number, x2: number, y2: number) => {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 0.35) return;
+    const deg = Math.round((((Math.atan2(dy, dx) * 180) / Math.PI) % 360 + 360) % 360 * 10) / 10;
+    const thick = 0.16;
+    const cx = (x1 + x2) / 2;
+    const cy = (y1 + y2) / 2;
+    setImportedResult((cur) => {
+      if (!cur) return cur;
+      const wallId = `WIZ-WALL-${Date.now()}-${cur.layout.obstacles.length + 1}`;
+      return {
+        ...cur,
+        layout: {
+          ...cur.layout,
+          obstacles: [
+            ...cur.layout.obstacles,
+            {
+              id: wallId,
+              name: 'Partition Wall',
+              label: 'Tường vách',
+              type: 'shelf',
+              fixture: 'partition',
+              x: Math.round((cx - len / 2) * 100) / 100,
+              y: Math.round((cy - thick / 2) * 100) / 100,
+              w: Math.round(len * 100) / 100,
+              h: thick,
+              elev: cur.layout.ceilingHeight || ceilingHeight,
+              angle: deg,
+            },
+          ],
+        },
+      };
+    });
+  };
+
   const runBlueprintImport = async () => {
     if (!bpFile) return;
+    bpAbortRef.current?.abort();
+    const ctl = new AbortController();
+    bpAbortRef.current = ctl;
     setImporting(true);
+    setImportProgress({ stage: 'init', pct: 4, message: 'Đang gửi bản vẽ tới bộ phân tích…' });
     setImportError('');
     try {
       const fd = new FormData();
@@ -310,11 +778,18 @@ export function CustomLayoutModal({
           meters: toMeters(Number(bpCalMeters), bpCalUnit),
         }));
       }
-      const res = await importBlueprintLayout(fd);
+      const res = await importBlueprintStream(fd, (ev) => setImportProgress(ev), ctl.signal);
       setImportedResult(res);
+      setSelectedWizardRoomId(res.layout.rooms?.[0]?.id ?? null);
+      setPreviewTool('room');
     } catch (err: any) {
-      setImportError(err?.message || 'Không thể phân tích bản vẽ.');
+      if (err?.name === 'AbortError' || ctl.signal.aborted) {
+        setImportError('');
+      } else {
+        setImportError(err?.message || 'Không thể phân tích bản vẽ.');
+      }
     } finally {
+      if (bpAbortRef.current === ctl) bpAbortRef.current = null;
       setImporting(false);
     }
   };
@@ -411,7 +886,7 @@ export function CustomLayoutModal({
         </div>
 
         {modalTab === 'shapes' && (
-          <div className="custom-layout-grid">
+          <div key="shapes" className="custom-layout-grid">
             <div className="custom-layout-form">
               <label className="field">
                 <span>Tên cửa hàng</span>
@@ -541,7 +1016,7 @@ export function CustomLayoutModal({
         )}
 
         {modalTab === 'blueprint' && (
-          <div className="custom-layout-grid">
+          <div key="blueprint" className="custom-layout-grid">
             <div className="custom-layout-form">
               <label
                 className={`import-dropzone${bpDragOver ? ' dragging' : ''}`}
@@ -599,70 +1074,54 @@ export function CustomLayoutModal({
                 </div>
               )}
 
-              <button type="button" className="primary" disabled={!bpFile || importing} onClick={runBlueprintImport}>
-                {importing ? 'Đang phân tích bản vẽ…' : 'Phân tích bản vẽ'}
-              </button>
-              {importError && <p className="import-error" role="alert">{importError}</p>}
-            </div>
-
-            <div className="custom-layout-preview">
-              <div className="custom-preview-head">
-                <strong>
-                  {importedResult
-                    ? `${importedResult.layout.widthM} × ${importedResult.layout.heightM} m · ${importedResult.layout.obstacles.length} vật thể`
-                    : 'Xem trước kết quả tách bản vẽ'}
-                </strong>
-                {importedResult && <span className="import-mode-badge">{importedResult.meta.mode}</span>}
-              </div>
-              <div className="custom-preview-stage">
-                {importedResult ? <LayoutPreviewSvg layout={importedResult.layout} /> : (
-                  <div className="custom-draw-placeholder">
-                    <FileUp size={24} />
-                    <strong>Chưa có dữ liệu phân tích</strong>
-                    <p>Tải bản vẽ DXF, PDF hoặc PNG/JPG rồi bấm <b>Phân tích bản vẽ</b>.</p>
-                  </div>
+              <div className="import-action-row">
+                <button type="button" className="primary" disabled={!bpFile || importing} onClick={runBlueprintImport}>
+                  {importing ? `Đang phân tích (${importProgress?.pct ?? 0}%)…` : 'Phân tích bản vẽ'}
+                </button>
+                {importing && (
+                  <button type="button" className="import-cancel-btn" onClick={cancelBlueprintImport}>
+                    Hủy
+                  </button>
                 )}
               </div>
-              {importedResult?.meta.warnings.map((w, i) => <p key={i} className="import-warn">{w}</p>)}
-              {importedResult?.layout.rooms && importedResult.layout.rooms.length > 0 && (
-                <div className="import-rooms-list">
-                  <span className="import-rooms-title">Phòng / Khu vực phát hiện ({importedResult.layout.rooms.length}):</span>
-                  <div className="import-rooms-pills">
-                    {importedResult.layout.rooms.map((rm) => (
-                      <button
-                        key={rm.id}
-                        type="button"
-                        className={`import-room-pill${rm.monitor ? ' active' : ''}`}
-                        title="Bấm để bật/tắt giám sát camera cho phòng này"
-                        onClick={() => setImportedResult((cur) => {
-                          if (!cur) return cur;
-                          return {
-                            ...cur,
-                            layout: {
-                              ...cur.layout,
-                              rooms: cur.layout.rooms?.map((item) => item.id === rm.id ? { ...item, monitor: !item.monitor } : item),
-                            },
-                          };
-                        })}
-                      >
-                        {rm.name} · {rm.monitor ? 'Giám sát' : 'Không cam'}
-                      </button>
-                    ))}
+              {importing && (
+                <div className="import-progress-box" role="status" aria-live="polite">
+                  <div className="import-progress-head">
+                    <span>{importProgress?.message || 'Đang xử lý bản vẽ chi tiết…'}</span>
+                    <strong>{importProgress?.pct ?? 5}%</strong>
+                  </div>
+                  <div className="import-progress-bar">
+                    <div className="import-progress-fill" style={{ width: `${Math.max(5, Math.min(100, importProgress?.pct ?? 5))}%` }} />
                   </div>
                 </div>
               )}
-              {importedResult?.meta.underlayDataUrl && (
-                <label className="import-underlay-check">
-                  <input type="checkbox" checked={keepUnderlay} onChange={(e) => setKeepUnderlay(e.target.checked)} />
-                  <span>Giữ bản vẽ làm ảnh nền đối chiếu trên 2.5D</span>
-                </label>
-              )}
+              {importError && <p className="import-error" role="alert">{importError}</p>}
             </div>
+
+            <ImportedPreviewWizard
+              importedResult={importedResult}
+              editTool={previewTool}
+              selectedRoomId={selectedWizardRoomId}
+              showUnderlay={keepUnderlay}
+              onEditTool={setPreviewTool}
+              onSelectRoom={setSelectedWizardRoomId}
+              onToggleUnderlay={setKeepUnderlay}
+              onUpdateRooms={updateImportedRooms}
+              onDeleteObstacle={deleteImportedObstacle}
+              onAddWall={addImportedWall}
+              placeholder={
+                <div className="custom-draw-placeholder">
+                  <FileUp size={24} />
+                  <strong>Chưa có dữ liệu phân tích</strong>
+                  <p>Tải bản vẽ DXF, PDF hoặc PNG/JPG rồi bấm <b>Phân tích bản vẽ</b>.</p>
+                </div>
+              }
+            />
           </div>
         )}
 
         {modalTab === 'photos' && (
-          <div className="custom-layout-grid">
+          <div key="photos" className="custom-layout-grid">
             <div className="custom-layout-form">
               <label
                 className={`import-dropzone${phDragOver ? ' dragging' : ''}`}
@@ -733,53 +1192,25 @@ export function CustomLayoutModal({
               {importError && <p className="import-error" role="alert">{importError}</p>}
             </div>
 
-            <div className="custom-layout-preview">
-              <div className="custom-preview-head">
-                <strong>
-                  {importedResult
-                    ? `${importedResult.layout.widthM} × ${importedResult.layout.heightM} m · ${importedResult.layout.obstacles.length} vật thể`
-                    : 'Xem trước mô hình tái tạo'}
-                </strong>
-                {importedResult && <span className="import-mode-badge">{importedResult.meta.mode}</span>}
-              </div>
-              <div className="custom-preview-stage">
-                {importedResult ? <LayoutPreviewSvg layout={importedResult.layout} /> : (
-                  <div className="custom-draw-placeholder">
-                    <Camera size={24} />
-                    <strong>Chưa có dữ liệu tái tạo</strong>
-                    <p>Chọn ảnh chụp góc cửa hàng (ưu tiên kèm Rộng/Dài hoặc 1 đoạn chuẩn) rồi bấm <b>Tái tạo mô hình</b>.</p>
-                  </div>
-                )}
-              </div>
-              {importedResult?.meta.warnings.map((w, i) => <p key={i} className="import-warn">{w}</p>)}
-              {importedResult?.layout.rooms && importedResult.layout.rooms.length > 0 && (
-                <div className="import-rooms-list">
-                  <span className="import-rooms-title">Phòng / Khu vực phát hiện ({importedResult.layout.rooms.length}):</span>
-                  <div className="import-rooms-pills">
-                    {importedResult.layout.rooms.map((rm) => (
-                      <button
-                        key={rm.id}
-                        type="button"
-                        className={`import-room-pill${rm.monitor ? ' active' : ''}`}
-                        title="Bấm để bật/tắt giám sát camera cho phòng này"
-                        onClick={() => setImportedResult((cur) => {
-                          if (!cur) return cur;
-                          return {
-                            ...cur,
-                            layout: {
-                              ...cur.layout,
-                              rooms: cur.layout.rooms?.map((item) => item.id === rm.id ? { ...item, monitor: !item.monitor } : item),
-                            },
-                          };
-                        })}
-                      >
-                        {rm.name} · {rm.monitor ? 'Giám sát' : 'Không cam'}
-                      </button>
-                    ))}
-                  </div>
+            <ImportedPreviewWizard
+              importedResult={importedResult}
+              editTool={previewTool}
+              selectedRoomId={selectedWizardRoomId}
+              showUnderlay={keepUnderlay}
+              onEditTool={setPreviewTool}
+              onSelectRoom={setSelectedWizardRoomId}
+              onToggleUnderlay={setKeepUnderlay}
+              onUpdateRooms={updateImportedRooms}
+              onDeleteObstacle={deleteImportedObstacle}
+              onAddWall={addImportedWall}
+              placeholder={
+                <div className="custom-draw-placeholder">
+                  <Camera size={24} />
+                  <strong>Chưa có dữ liệu tái tạo</strong>
+                  <p>Chọn ảnh chụp góc cửa hàng (ưu tiên kèm Rộng/Dài hoặc 1 đoạn chuẩn) rồi bấm <b>Tái tạo mô hình</b>.</p>
                 </div>
-              )}
-            </div>
+              }
+            />
           </div>
         )}
 

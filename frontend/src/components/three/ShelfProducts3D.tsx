@@ -70,7 +70,9 @@ export function buildShelfStock(w: number, d: number, shelfYs: number[], thickne
   return stock;
 }
 
-function ProductInstances({ parts, cylindrical = false }: { parts: ProductPart[]; cylindrical?: boolean }) {
+function ProductInstances({ parts, cylindrical = false, roughness = 0.73, metalness = 0.02 }: {
+  parts: ProductPart[]; cylindrical?: boolean; roughness?: number; metalness?: number;
+}) {
   const ref = useRef<InstancedMesh>(null);
   useLayoutEffect(() => {
     const mesh = ref.current;
@@ -86,8 +88,8 @@ function ProductInstances({ parts, cylindrical = false }: { parts: ProductPart[]
   }, [parts]);
   if (!parts.length) return null;
   return <instancedMesh ref={ref} args={[undefined, undefined, parts.length]} castShadow receiveShadow>
-    {cylindrical ? <cylinderGeometry args={[1, 1, 1, 8]} /> : <boxGeometry args={[1, 1, 1]} />}
-    <meshStandardMaterial color="#ffffff" roughness={0.73} />
+    {cylindrical ? <cylinderGeometry args={[1, 1, 1, 14]} /> : <boxGeometry args={[1, 1, 1]} />}
+    <meshStandardMaterial color="#ffffff" roughness={roughness} metalness={metalness} />
   </instancedMesh>;
 }
 
@@ -96,9 +98,9 @@ export function ShelfProducts3D({ w, d, shelfYs, thickness, oneSided, limit = 72
 }) {
   const stock = useMemo(() => buildShelfStock(w, d, shelfYs, thickness, oneSided, Math.max(0, limit), tiers), [w, d, shelfYs, thickness, oneSided, limit, tiers]);
   return <group>
-    <ProductInstances parts={stock.cartons} />
-    <ProductInstances parts={stock.bottles} cylindrical />
-    <ProductInstances parts={stock.caps} cylindrical />
-    <ProductInstances parts={stock.labels} />
+    <ProductInstances parts={stock.cartons} roughness={0.78} metalness={0.02} />
+    <ProductInstances parts={stock.bottles} cylindrical roughness={0.28} metalness={0.1} />
+    <ProductInstances parts={stock.caps} cylindrical roughness={0.38} metalness={0.16} />
+    <ProductInstances parts={stock.labels} roughness={0.65} metalness={0} />
   </group>;
 }

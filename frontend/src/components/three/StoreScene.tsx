@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, Group, MOUSE, PerspectiveCamera, RepeatWrapping, SRGBColorSpace, Vector3 } from 'three';
+import {
+  BufferGeometry, CanvasTexture, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, MOUSE,
+  PerspectiveCamera, PMREMGenerator, RepeatWrapping, SRGBColorSpace, type Texture
+} from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Camera, Cell, Fixture, Layout, ObsType, Person } from '../../types';
 import { cameraMount, cameraProjection, ceilingHeightFor } from '../../core/camera';
 import { floorOutline } from '../../core/footprint';
@@ -9,6 +13,7 @@ import { wallAnchors } from '../../core/geometry';
 import { DORI_COLOR, priorityBand, riskColor, type PriorityBand, type Selection, type ViewMode } from '../canvas/shared';
 import { Block, Fixture3D } from './Fixtures3D';
 import { cameraBasis, cameraPose, floorShape, wallSegments, type WallSegment } from './sceneGeometry';
+import { createCeilingTileTexture, createFloorTileTexture, createWallPlasterTexture, createWoodTexture } from './proceduralTextures';
 import { CameraModel3D } from './CameraModel3D';
 import { PersonModel3D } from './PersonModel3D';
 import { DraggableObject3D } from './DraggableObject3D';
@@ -90,7 +95,32 @@ function CameraController({ layout, cameraView, reset, focusCell, controlsRef, d
   return null;
 }
 
-function Wall({ segment, height, cutaway }: { segment: WallSegment; height: number; cutaway: boolean }) {
+function StudioEnvironment({ observationView }: { observationView: boolean }) {
+  const { gl, scene, invalidate } = useThree();
+  useEffect(() => {
+    if (!scene || !gl || typeof (gl as { getContext?: unknown }).getContext !== 'function') return;
+    const pmrem = new PMREMGenerator(gl);
+    const roomEnv = new RoomEnvironment();
+    const renderTarget = pmrem.fromScene(roomEnv, 0.04);
+    const prevEnv = scene.environment;
+    scene.environment = renderTarget.texture;
+    invalidate();
+    return () => {
+      scene.environment = prevEnv;
+      renderTarget.dispose();
+      roomEnv.dispose();
+      pmrem.dispose();
+    };
+  }, [gl, scene, invalidate]);
+  useEffect(() => {
+    if (!scene) return;
+    scene.environmentIntensity = observationView ? 0.42 : 0.62;
+    invalidate();
+  }, [scene, observationView, invalidate]);
+  return null;
+}
+
+function Wall({ segment, height, cutaway, wallTex }: { segment: WallSegment; height: number; cutaway: boolean; wallTex: Texture | null }) {
   const group = useRef<Group>(null);
   const [ax, az] = segment.start, [bx, bz] = segment.end;
   const cx = (ax + bx) / 2, cz = (az + bz) / 2, length = Math.hypot(bx - ax, bz - az);
@@ -98,13 +128,13 @@ function Wall({ segment, height, cutaway }: { segment: WallSegment; height: numb
     if (group.current) group.current.visible = !cutaway || (camera.position.x - cx) * segment.outward[0] + (camera.position.z - cz) * segment.outward[1] < 0.05;
   });
   return <group position={[cx, 0, cz]} rotation={[0, -Math.atan2(bz - az, bx - ax), 0]}>
-    {!segment.opening && <Block size={[length + 0.015, 0.14, 0.12]} at={[0, 0.07, 0]} color="#b7b8ab" />}
+    {!segment.opening && <Block size={[length + 0.015, 0.13, 0.13]} at={[0, 0.065, 0]} color="#9fa194" roughness={0.55} metalness={0.08} />}
     <group ref={group} userData={{ observationWall: true }}>
       {segment.opening
-        ? <Block size={[length, Math.max(0.06, height - 2.4), 0.12]} at={[0, 2.4 + Math.max(0.06, height - 2.4) / 2, 0]} color="#e1dfd3" />
+        ? <Block size={[length, Math.max(0.06, height - 2.4), 0.12]} at={[0, 2.4 + Math.max(0.06, height - 2.4) / 2, 0]} color={wallTex ? '#f3f1e7' : '#e1dfd3'} map={wallTex} roughness={0.86} />
         : <>
-          <Block size={[length + 0.015, height - 0.14, 0.12]} at={[0, (height + 0.14) / 2, 0]} color="#e8e5d9" />
-          <Block size={[length + 0.025, 0.045, 0.15]} at={[0, height, 0]} color="#c5c3b4" />
+          <Block size={[length + 0.015, height - 0.13, 0.12]} at={[0, (height + 0.13) / 2, 0]} color={wallTex ? '#f8f6ed' : '#e8e5d9'} map={wallTex} roughness={0.86} />
+          <Block size={[length + 0.028, 0.048, 0.156]} at={[0, height, 0]} color="#c2bfb0" roughness={0.65} metalness={0.05} />
         </>}
     </group>
   </group>;
@@ -171,7 +201,7 @@ export function CeilingGrid({ layout, placing, onAdd }: { layout: Layout; placin
 }
 
 function CameraFrustum({ camera, layout }: { camera: Camera; layout: Layout }) {
-  const geometry = useMemo(() => {
+  const { edgeGeometry, volumeGeometry } = useMemo(() => {
     const { position, direction } = cameraPose(camera, layout);
     const { right, up } = cameraBasis(camera);
     const distance = Math.min(camera.range, 5);
@@ -179,17 +209,30 @@ function CameraFrustum({ camera, layout }: { camera: Camera; layout: Layout }) {
     const halfH = Math.tan(cameraProjection(camera).vfov * Math.PI / 360) * distance;
     const center = position.clone().addScaledVector(direction, distance);
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => center.clone().addScaledVector(right, halfW * x).addScaledVector(up, halfH * y));
-    const positions = corners.flatMap((corner, i) => [...position.toArray(), ...corner.toArray(), ...corner.toArray(), ...corners[(i + 1) % 4].toArray()]);
-    return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
+    const edgePositions = corners.flatMap((corner, i) => [...position.toArray(), ...corner.toArray(), ...corner.toArray(), ...corners[(i + 1) % 4].toArray()]);
+    const facePositions = corners.flatMap((corner, i) => [...position.toArray(), ...corner.toArray(), ...corners[(i + 1) % 4].toArray()]);
+    return {
+      edgeGeometry: new BufferGeometry().setAttribute('position', new Float32BufferAttribute(edgePositions, 3)),
+      volumeGeometry: new BufferGeometry().setAttribute('position', new Float32BufferAttribute(facePositions, 3)),
+    };
   }, [camera, layout]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  return <lineSegments geometry={geometry} raycast={() => {}}><lineBasicMaterial color="#a36b3f" transparent opacity={0.55} depthWrite={false} /></lineSegments>;
+  useEffect(() => () => { edgeGeometry.dispose(); volumeGeometry.dispose(); }, [edgeGeometry, volumeGeometry]);
+  return <group raycast={() => {}}>
+    <mesh geometry={volumeGeometry} raycast={() => {}}>
+      <meshBasicMaterial color="#b88450" transparent opacity={0.08} depthWrite={false} side={DoubleSide} />
+    </mesh>
+    <lineSegments geometry={edgeGeometry} raycast={() => {}}>
+      <lineBasicMaterial color="#a36b3f" transparent opacity={0.65} depthWrite={false} />
+    </lineSegments>
+  </group>;
 }
 
 export function StoreScene(props: StoreSceneProps) {
   const { layout, selected, cameraView } = props;
   const observationView = Boolean(props.observationView && !cameraView);
   const controlsRef = useRef<OrbitControls | null>(null), dragActive = useRef(false);
+  const keyLightRef = useRef<DirectionalLight | null>(null);
+  const { scene } = useThree();
   const cameraViewRef = useRef(cameraView);
   cameraViewRef.current = cameraView;
   const canMove = !props.readOnly && !cameraView && !observationView && props.editMode === 'move';
@@ -205,32 +248,79 @@ export function StoreScene(props: StoreSceneProps) {
   const placingCamera = !props.readOnly && !cameraView && !observationView && props.editMode === 'ceiling';
   const productLimit = Math.min(72, Math.floor(2400 / Math.max(1, layout.obstacles.length)));
   const selectedCamera = selected?.kind === 'cam' ? layout.cameras.find(c => c.id === selected.id) : undefined;
+
+  const floorTex = useMemo(() => createFloorTileTexture(), []);
+  const wallTex = useMemo(() => createWallPlasterTexture(), []);
+  const woodTex = useMemo(() => createWoodTexture(), []);
+  const ceilingTex = useMemo(() => createCeilingTileTexture(), []);
+  useEffect(() => () => { floorTex?.dispose(); wallTex?.dispose(); woodTex?.dispose(); ceilingTex?.dispose(); }, [floorTex, wallTex, woodTex, ceilingTex]);
+
+  const cx = layout.widthM / 2, cz = layout.heightM / 2;
+  const maxDim = Math.max(layout.widthM, layout.heightM);
+  const shadowSpan = Math.max(10, maxDim * 0.95);
+  useLayoutEffect(() => {
+    const light = keyLightRef.current;
+    if (!light || !light.target) return;
+    light.target.position.set(cx, 0, cz);
+    light.target.updateMatrixWorld();
+    if (scene && !light.target.parent && typeof scene.add === 'function') {
+      scene.add(light.target);
+      return () => { if (typeof scene.remove === 'function') scene.remove(light.target); };
+    }
+  }, [cx, cz, scene]);
+
   return <>
-    <color attach="background" args={[observationView ? '#000000' : cameraView ? '#e2e8e3' : '#f1f0e7']} />
-    <ambientLight intensity={0.8} />
-    <hemisphereLight args={['#fffdf1', '#a5b3aa', 1.4]} />
-    <directionalLight position={[-3, 15, 8]} intensity={2.2} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0005}
-      shadow-camera-left={-45} shadow-camera-right={45} shadow-camera-top={45} shadow-camera-bottom={-45} shadow-camera-far={100} />
+    <color attach="background" args={[observationView ? '#000000' : cameraView ? '#e2e8e3' : '#ecebe2']} />
+    {!observationView && !cameraView && <fog attach="fog" args={['#ecebe2', Math.max(28, maxDim * 2.4), Math.max(76, maxDim * 5.8)]} />}
+    <StudioEnvironment observationView={observationView} />
+    <ambientLight intensity={0.32} />
+    <hemisphereLight args={['#fffdf5', '#9ba89f', 0.95]} />
+    <directionalLight
+      ref={keyLightRef}
+      position={[cx - shadowSpan * 0.55, 16, cz + shadowSpan * 0.65]}
+      intensity={1.9}
+      color="#fffaf0"
+      castShadow
+      shadow-mapSize={[2048, 2048]}
+      shadow-bias={-0.0003}
+      shadow-normalBias={0.025}
+      shadow-radius={3}
+      shadow-camera-left={-shadowSpan}
+      shadow-camera-right={shadowSpan}
+      shadow-camera-top={shadowSpan}
+      shadow-camera-bottom={-shadowSpan}
+      shadow-camera-near={1}
+      shadow-camera-far={60}
+    />
+    <directionalLight position={[cx + shadowSpan * 0.7, 10, cz - shadowSpan * 0.6]} intensity={0.48} color="#dfeaf5" />
     <CameraController layout={layout} cameraView={cameraView} reset={props.reset} focusCell={props.focusCell} controlsRef={controlsRef} dragActive={dragActive} editMode={placingCamera ? 'ceiling' : canMove ? 'move' : 'orbit'} />
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.14, 0]} receiveShadow onClick={event => { if (event.delta <= 5) props.onSelect(null); }}>
-      <extrudeGeometry args={[shape, { depth: 0.14, bevelEnabled: false }]} />
-      <meshStandardMaterial color="#deded0" side={DoubleSide} roughness={0.94} />
+    {!observationView && !cameraView && (
+      <mesh position={[cx, -0.154, cz]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow raycast={() => {}}>
+        <planeGeometry args={[maxDim * 8, maxDim * 8]} />
+        <meshStandardMaterial color="#e8e7dd" roughness={0.96} metalness={0} />
+      </mesh>
+    )}
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.14, 0]} receiveShadow castShadow onClick={event => { if (event.delta <= 5) props.onSelect(null); }}>
+      <extrudeGeometry args={[shape, { depth: 0.128, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 }]} />
+      <meshStandardMaterial color="#d6d4c5" side={DoubleSide} roughness={0.88} metalness={0.04} />
     </mesh>
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]} receiveShadow onClick={event => { if (event.delta <= 5) props.onSelect(null); }}>
-      <shapeGeometry args={[shape]} /><meshStandardMaterial color="#f3f0df" roughness={0.95} />
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]} receiveShadow onClick={event => { if (event.delta <= 5) props.onSelect(null); }}>
+      <shapeGeometry args={[shape]} />
+      <meshStandardMaterial map={floorTex} color={floorTex ? '#ffffff' : '#f3f0df'} roughness={0.62} metalness={0.04} />
     </mesh>
     {!observationView && <FloorOverlay layout={layout} cells={props.cells} view={props.view} showGrid={props.showGrid} riskFilter={props.riskFilter} />}
     <group visible={Boolean(cameraView)} userData={{ observationWall: true, physicalCeiling: true }}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, wallHeight, 0]} raycast={() => {}}>
-        <shapeGeometry args={[shape]} /><meshStandardMaterial color="#eeecdf" roughness={0.92} side={DoubleSide} />
+        <shapeGeometry args={[shape]} />
+        <meshStandardMaterial map={ceilingTex} color={ceilingTex ? '#ffffff' : '#eeecdf'} roughness={0.85} side={DoubleSide} />
       </mesh>
     </group>
     {!cameraView && !observationView && (props.showCeilingGrid || placingCamera) && <CeilingGrid layout={layout} placing={placingCamera} onAdd={props.onAddCamera} />}
-    {walls.map((wall, i) => <Wall key={i} segment={wall} height={wallHeight} cutaway={!cameraView && props.cutaway} />)}
+    {walls.map((wall, i) => <Wall key={i} segment={wall} height={wallHeight} cutaway={!cameraView && props.cutaway} wallTex={wallTex} />)}
     {layout.obstacles.map(o => <DraggableObject3D key={o.id} center={[o.x + o.w / 2, o.y + o.h / 2]}
       selection={{ kind: 'obs', id: o.id }} enabled={canMove && Boolean(props.onMoveObstacle)}
       onSelect={props.onSelect} onMove={(x, y) => props.onMoveObstacle?.(o.id, x, y)} onInteraction={onInteraction}>
-      <Fixture3D obstacle={o} outline={outline} productLimit={productLimit} selected={!observationView && selected?.kind === 'obs' && selected.id === o.id} onSelect={props.onSelect} />
+      <Fixture3D obstacle={o} outline={outline} productLimit={productLimit} woodTex={woodTex} selected={!observationView && selected?.kind === 'obs' && selected.id === o.id} onSelect={props.onSelect} />
     </DraggableObject3D>)}
     {!cameraView && !observationView && layout.cameras.map(c => <DraggableObject3D key={c.id} center={[c.x, c.y]} planeHeight={c.height}
       selection={{ kind: 'cam', id: c.id }} enabled={canMove && cameraMount(c) === 'ceiling' && Boolean(props.onMoveCamera)}

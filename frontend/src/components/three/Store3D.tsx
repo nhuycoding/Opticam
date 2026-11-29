@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
+import { ACESFilmicToneMapping } from 'three';
 import { Camera as CameraIcon, Eye, Move, Plus, RotateCcw, Scan, ScanEye, PanelsTopLeft, UserRound, Grid2X2 } from 'lucide-react';
 import { cameraProjection } from '../../core/camera';
 import { FURNITURE_CATALOG } from '../../core/fixtures';
@@ -121,10 +122,10 @@ export default function Store3D(props: Props) {
     <div className="three-stage" ref={viewportRef} role="region" style={{ cursor: activeEditMode === 'ceiling' ? 'crosshair' : activeEditMode === 'move' ? 'move' : props.cameraView ? 'default' : 'grab' }} aria-label={props.cameraView ? `Góc nhìn 3D từ ${props.cameraView.id}` : 'Mô hình 3D cửa hàng'}>
       <div className="three-render-frame" style={{ width: frameWidth, height: frameHeight }}>
         {contextLost ? <SceneFailure onEditPlan={props.onEditPlan} /> :
-          <Canvas frameloop="demand" dpr={[1, 1.75]} shadows={props.layout.obstacles.length <= 100}
+          <Canvas frameloop="demand" dpr={[1, 2]} shadows={props.layout.obstacles.length <= 100 ? 'soft' : false}
             onCreated={({ gl }) => setImageEffectSupported(gl.extensions.has('EXT_color_buffer_float'))}
             camera={{ position: [15, 15, 18], fov: 43, near: 0.03, far: 500 }}
-            gl={{ antialias: true, powerPreference: 'high-performance' }}
+            gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.04 }}
             fallback={<span>Mô hình không gian cửa hàng 3D</span>}>
             <ContextMonitor onLost={() => setContextLost(true)} />
             <StoreScene {...props} showCeilingGrid={showCeilingGrid} reset={reset} cutaway={cutaway} editMode={activeEditMode} observationView={combinedView} imageEffectSupported={imageEffectSupported} />

@@ -10,7 +10,7 @@ Ngày cập nhật: 15/11/2026.
 - Tổng thể 3D ẩn trần để nhìn nội thất; POV hiện trần. Lưới trần hỗ trợ nhấp đặt camera; chế độ di chuyển cho phép kéo camera trần tại đúng cao độ.
 - Inspector cho phép đổi gá, hướng ngang, góc chúc và khoảng hạ. Lịch sử hoàn tác/làm lại và hai chế độ hiển thị dùng cùng dữ liệu.
 - Bản vẽ 2.5D biểu diễn giao của trường nhìn 3D với mặt phẳng đánh giá; camera nhìn thẳng xuống 90° giữ đúng hướng và tỷ lệ FOV.
-- Phân tích DORI và tối ưu xét FOV ngang/dọc, góc chúc, khoảng cách 3D và chiều cao vật cản. JSON giữ cấu hình trần, kiểu gá và thiết lập tối ưu; BOM/CSV/XLSX bổ sung kiểu gá và góc chúc.
+- Phân tích DORI và tối ưu xét FOV ngang/dọc, góc chúc, khoảng cách 3D và chiều cao vật cản. JSON giữ cấu hình trần, kiểu gá và thiết lập tối ưu; Bảng thông số lắp đặt (CSV/XLSX) bổ sung kiểu gá (`Tường`/`Trần`) và góc chúc.
 
 ## Thuật toán
 
@@ -63,13 +63,13 @@ Dữ liệu: [CSV](../results/ceiling-optimization.csv), [JSON](../results/ceili
 2. Chỉnh Chiều cao trần trong bảng Trần nhà & vị trí lắp.
 3. Ở 3D, chọn Camera trần và nhấp lưới; chọn Di chuyển vật thể để kéo camera. Chọn camera để chỉnh kiểu lắp, góc chúc hoặc khoảng hạ.
 4. Ở bước Camera/Kết quả, chọn phạm vi vị trí và thuật toán, nhập số camera rồi tối ưu.
-5. Xem điểm Greedy/Sau tối ưu và kiểm tra POV/Vùng quan sát; lưu dự án JSON hoặc xuất BOM.
+5. Xem điểm Greedy/Sau tối ưu và kiểm tra POV/Vùng quan sát; lưu dự án JSON hoặc xuất Bảng thông số lắp đặt.
 
 ## Giới hạn mô hình
 
 - Mặt phẳng đánh giá vẫn là một độ cao mục tiêu được chọn, chưa tối ưu đồng thời tất cả bề mặt hoặc toàn bộ thể tích cửa hàng.
 - Mô hình người tham gia che khuất trong hiển thị 3D; vị trí người chưa tham gia hàm mục tiêu của bộ tối ưu và heatmap lưới.
 - PPM là mật độ điểm ảnh danh định; chưa mô phỏng hướng mặt, ánh sáng, nén video hoặc méo ống kính. Góc nhìn dốc xuống không tự chứng minh khả năng nhận dạng khuôn mặt.
-- Chi phí gá trần và tuyến cáp thực tế chưa được hiệu chỉnh riêng; BOM giữ mô hình dự toán hiện có.
+- Bảng thông số lắp đặt chỉ xuất tọa độ `(X, Y, Z)`, kiểu gá (`Tường`/`Trần`), góc xoay/chúc và thông số ống kính; không ước lượng chi phí hay tuyến cáp.
 
 Mã triển khai được quản lý trên nhánh `upload-opticam` của repository OptiCam.

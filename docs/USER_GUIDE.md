@@ -2,7 +2,7 @@
 
 > **Tóm tắt nhanh (2 bước thiết kế)**  
 > 1. **Mặt bằng:** Chọn 1 trong 18 mẫu có sẵn (hoặc tự tạo bằng **Tạo layout** / **Dựng vách `W`**), chỉnh **Kích thước**, đặt **Nội thất** (gắn tầng **CRAVED**), tô **Vùng ưu tiên** và đặt/tối ưu **Camera**.  
-> 2. **Kết quả:** Xem bản đồ độ nét **DORI**, kiểm tra vùng khuất tầm tay `1.0 m` (gạch chéo vàng cam), so sánh trước/sau tối ưu trên **2.5D / 3D** và xuất **BOM / JSON**.  
+> 2. **Kết quả:** Xem bản đồ độ nét **DORI**, kiểm tra vùng khuất tầm tay `1.0 m` (gạch chéo vàng cam), so sánh trước/sau tối ưu trên **2.5D / 3D** và xuất **Bảng thông số lắp đặt / JSON**.  
 > *(Gặp thuật ngữ kỹ thuật như `PPM`, `DORI`, `CRAVED`? Xem giải thích đơn giản tại [GLOSSARY.md](../GLOSSARY.md).)*
 
 ## Mở ứng dụng
@@ -13,7 +13,7 @@ trên Web Worker của trình duyệt khi API lỗi hoặc quá thời gian ch�
 
 ## Khu vực giao diện
 
-- **Thanh đầu trang:** chọn 1 trong 18 mặt bằng mẫu qua popover `StudioSelect`, nút **Tạo layout** để mở trình dựng cửa hàng mới, chuyển bước **Mặt bằng** / **Kết quả**, hoàn tác/làm lại, nút **Hướng dẫn (`?`)** để mở lại tour tương tác 6 bước bất kỳ lúc nào, và xuất JSON/BOM.
+- **Thanh đầu trang:** chọn 1 trong 24 mặt bằng mẫu qua popover `StudioSelect`, nút **Tạo layout** để mở trình dựng cửa hàng mới, chuyển bước **Mặt bằng** / **Kết quả**, hoàn tác/làm lại, nút **Hướng dẫn (`?`)** để mở lại tour tương tác 6 bước bất kỳ lúc nào, và xuất JSON / Bảng thông số lắp đặt.
 - **Thanh công cụ bên trái:** chọn/kéo, thêm **13 loại nội thất chuyên dụng** (15 mục trong thư viện thu gọn), POS, cửa, **Dựng vách (`W`)** chấm 2 điểm dựng tường ngăn, camera tường/trần, đặt người đánh giá, đo và tô mức ưu tiên W.
 - **Canvas 2.5D & Cột Camera thu gọn:** mặt bằng theo mét, lưới, bóng xem trước vị trí đặt (**ghost placement**), tay kéo góc đổi kích thước trực tiếp trên vật thể đang chọn, nhãn kệ tự lật thẳng đứng (`180°`), DORI/rủi ro kèm gạch chéo cảnh báo khuất 1.0 m, và cột **Camera** cạnh canvas có thể thu gọn thành thanh mini (`190 px` ↔ `46 px`).
 - **Inspector / Bảng thiết lập bên phải (`396 px`):** Chia làm **4 hộp riêng biệt**: **Kích thước** (preset diện tích, Rộng/Dài, Xoay 90°, Tạo mới, Chiều cao trần, Lưới), **Nội thất** (chỉnh vật thể đang chọn, preset **S / M / L**, stepper `−/+`, **folder xếp tầng kệ CRAVED** và **Thư viện 15 nội thất**), **Vùng ưu tiên** (cọ tô W) và **Camera và tối ưu** (KPI trực tiếp gồm độ phủ tầm tay `1.0 m`, so sánh trước/sau và thiết lập thuật toán).
@@ -39,7 +39,7 @@ trên Web Worker của trình duyệt khi API lỗi hoặc quá thời gian ch�
    Hệ thống mặc định dùng **Two-Stage KPI + Local Search (`kpi_hybrid`)**: khóa sớm ≥95% vùng Đỏ, sau đó tối ưu điểm có trọng số + penalty Đỏ/Vàng/Tay (`λ_Hand = 0.50`, mục tiêu `80%` ô đạt `≥ 62,5 PPM` ở `1.0 m`) qua tối đa 3 vòng 1-swap. Cơ chế **chấm điểm phân bậc ở cao độ 1,0 m** (áp dụng trên ô trọng yếu `W >= 3.0`, giữ `65%` điểm mặt vùng Đỏ / `80%` vùng Vàng) nhân phần điểm tầm tay theo 4 mức: **`>= 125 PPM` (`100%`)**, **`62,5–124,9 PPM` (`85%`)**, **`25–62,4 PPM` (`50%`)**, **`< 25 PPM` (`0%`)**. Trên heatmap DORI, ô chỉ thấy mặt `1.6 m` nhưng bị che hoàn toàn ở `1.0 m` hiện gạch chéo vàng cam kèm tỷ lệ **Độ phủ tầm tay 1.0 m (`≥ 62,5 PPM`)** trong Scorecard.
    Lệnh **Giảm số camera theo KPI** giải độc lập từng ngân sách `K = 1..M` trên cùng pool ứng viên để tìm số camera ít nhất đạt đồng thời Đỏ ≥95% và Vàng ≥80%. **Hủy** dừng tác vụ; chỉnh mặt bằng trong lúc tối ưu làm kết quả cũ không còn được áp dụng.
 8. Rê chuột lên ô để xem tọa độ, W, nhóm ưu tiên và trạng thái camera phủ cả mặt & tầm tay. Nút **Vừa khung**, **100%**, `+`/`−`, cuộn chuột và kéo nền trống dùng để điều hướng canvas.
-9. Chọn **BOM** hoặc **Xuất JSON** ở thanh đầu trang. Các thao tác nhập layout, lưu PNG và so sánh Greedy không trọng số nằm trong mục **Xuất và dự án** ở Inspector.
+9. Chọn **Bảng thông số lắp đặt (CSV)** hoặc **Lưu dự án JSON** trong menu **Xuất dự án** ở thanh đầu trang. Các thao tác nhập layout, lưu PNG và so sánh không trọng số nằm trong menu xuất dự án và bước **Kết quả**.
 
 Trên màn hình nhỏ, bấm **Mở công cụ mặt bằng** dưới canvas để hiện thanh công cụ. Inspector nằm
 dưới sơ đồ; kéo nền trống để pan khi phóng lớn.
@@ -85,7 +85,7 @@ của sơ đồ, không làm thay đổi kích thước phòng tính bằng mét
 |---|---|
 | `O` | Auto-Optimize |
 | `W` | Bật/tắt công cụ Dựng vách |
-| `B` | Mở/đóng BOM |
+| `B` | Mở/đóng Bảng thông số lắp đặt camera |
 | `G` | Bật/tắt lưới |
 | `A` | Bật/tắt điểm neo |
 | `C` | Thêm camera |

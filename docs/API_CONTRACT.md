@@ -14,7 +14,7 @@ Coordinates use the top-left origin, with +X right and +Y down; pan 0° points a
 
 The React UI calls `POST /api/v1/optimize` through Vite's `/api` proxy. If the request times
 out after 15 s or fails, the UI runs the selected Greedy/Hybrid optimizer in a Web Worker. Layout Save/Load,
-BOM JSON/CSV/XLSX, and backend bundle Import/Export routes are implemented but are not
+Technical Camera Schedule JSON/CSV/XLSX, and backend bundle Import/Export routes are implemented but are not
 connected to buttons in the current UI. The UI's own layout and bundle JSON actions run
 locally in the browser.
 
@@ -193,7 +193,7 @@ Body:
 ```
 
 Returns a JSON bundle with `format: "opticam-bundle"`, version, export timestamp, layout,
-score, calculated BOM, and heatmap. Set `download_file=true` to receive
+score, calculated Technical Camera Schedule (`bom`), and heatmap. Set `download_file=true` to receive
 `opticam_bundle.json` as a download. This backend-generated bundle includes a heatmap;
 the browser's local bundle format may not.
 

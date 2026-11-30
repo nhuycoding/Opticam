@@ -75,10 +75,10 @@ JSON mẫu ──> presets.ts ──> App/Layout ──> buildZones ──> eval
                                   ├── Auto-Optimize ──> toApiPayload ──> FastAPI Greedy/Hybrid
                                   │                           └── timeout/lỗi ──> Web Worker Greedy/Hybrid
                                   ├── Export JSON/PNG ──> tải về trên trình duyệt
-                                  └── BOM ──> buildBom ──> bảng / CSV trên trình duyệt
+                                  └── Bảng thông số lắp đặt ──> buildCameraSchedule ──> bảng / CSV trên trình duyệt
 ```
 
-Backend cũng cung cấp Save/Load, BOM JSON/CSV/XLSX và project bundle endpoints. Những route
+Backend cũng cung cấp Save/Load, Technical Camera Schedule JSON/CSV/XLSX và project bundle endpoints. Những route
 này chưa được gọi từ các nút UI; xem [API_CONTRACT.md](API_CONTRACT.md) để biết request.
 
 ## Thành phần phụ thuộc và chạy

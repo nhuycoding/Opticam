@@ -1,4 +1,4 @@
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
+import { CanvasTexture, ClampToEdgeWrapping, RepeatWrapping, SRGBColorSpace } from 'three';
 
 function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] | null {
   if (typeof document === 'undefined') return null;
@@ -47,14 +47,16 @@ export function createFloorTileTexture(): CanvasTexture | null {
     ctx.fillRect(x, y, 128, 128);
   }
 
-  // Soft interior highlight & beveled edge inside each tile
-  ctx.strokeStyle = 'rgba(255, 255, 250, 0.45)';
-  ctx.lineWidth = 2;
+  // Subtle perimeter grout AO inside each tile border
+  ctx.strokeStyle = 'rgba(155, 148, 132, 0.20)';
+  ctx.lineWidth = 4;
   for (const [x, y] of tiles) {
     ctx.beginPath();
-    ctx.moveTo(x + 3, y + 125);
-    ctx.lineTo(x + 3, y + 3);
-    ctx.lineTo(x + 125, y + 3);
+    ctx.moveTo(x + 2, y + 2);
+    ctx.lineTo(x + 126, y + 2);
+    ctx.lineTo(x + 126, y + 126);
+    ctx.lineTo(x + 2, y + 126);
+    ctx.lineTo(x + 2, y + 2);
     ctx.stroke();
   }
 
@@ -68,7 +70,7 @@ export function createFloorTileTexture(): CanvasTexture | null {
   }
 
   // Fine architectural grout lines (top & left edge of each 128 px quadrant)
-  ctx.strokeStyle = '#d8d4c4';
+  ctx.strokeStyle = '#cbc6b5';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(0, 1);
@@ -82,6 +84,52 @@ export function createFloorTileTexture(): CanvasTexture | null {
   ctx.stroke();
 
   return finishTexture(canvas, 1, 1);
+}
+
+/** 256×256 tile roughness map: matte grout lines, satin glazed porcelain tiles. */
+export function createFloorRoughnessTexture(): CanvasTexture | null {
+  const created = makeCanvas(256, 256);
+  if (!created) return null;
+  const [canvas, ctx] = created;
+
+  // Satin glazed porcelain surface (~0.28–0.32 roughness for crisp overhead LED reflection)
+  ctx.fillStyle = '#4c4c4c';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle tile-to-tile sheen variance
+  ctx.fillStyle = '#444444';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillRect(128, 128, 128, 128);
+
+  // Micro wear speckle
+  for (let i = 0; i < 90; i++) {
+    const px = ((i * 67 + 11) % 248) + 4;
+    const py = ((i * 113 + 29) % 248) + 4;
+    ctx.fillStyle = i % 2 === 0 ? '#5c5c5c' : '#3e3e3e';
+    ctx.fillRect(px, py, 2, 2);
+  }
+
+  // Rough matte grout lines
+  ctx.strokeStyle = '#e8e8e8';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, 1);
+  ctx.lineTo(256, 1);
+  ctx.moveTo(1, 0);
+  ctx.lineTo(1, 256);
+  ctx.moveTo(0, 128);
+  ctx.lineTo(256, 128);
+  ctx.moveTo(128, 0);
+  ctx.lineTo(128, 256);
+  ctx.stroke();
+
+  const texture = new CanvasTexture(canvas);
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  texture.repeat.set(1, 1);
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 /** 128×128 warm architectural matte plaster grain for store walls. */
@@ -189,4 +237,75 @@ export function createCeilingTileTexture(): CanvasTexture | null {
   ctx.stroke();
 
   return finishTexture(canvas, 0.5, 0.5);
+}
+
+/**
+ * 128x128 radial contact-shadow alpha decal so furniture and people sit
+ * naturally on the floor without hard rectangular/circular cutout edges.
+ */
+export function createSoftShadowTexture(): CanvasTexture | null {
+  const created = makeCanvas(128, 128);
+  if (!created) return null;
+  const [canvas, ctx] = created;
+  ctx.clearRect(0, 0, 128, 128);
+
+  if (typeof ctx.createRadialGradient === 'function') {
+    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(20, 26, 21, 0.42)');
+    grad.addColorStop(0.55, 'rgba(20, 26, 21, 0.22)');
+    grad.addColorStop(0.84, 'rgba(20, 26, 21, 0.06)');
+    grad.addColorStop(1, 'rgba(20, 26, 21, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+  } else {
+    for (let i = 0; i < 6; i++) {
+      const inset = 10 + i * 7;
+      ctx.fillStyle = 'rgba(20, 26, 21, 0.06)';
+      ctx.fillRect(inset, inset, 128 - inset * 2, 128 - inset * 2);
+    }
+  }
+
+  const texture = finishTexture(canvas, 1, 1);
+  texture.wrapS = ClampToEdgeWrapping;
+  texture.wrapT = ClampToEdgeWrapping;
+  return texture;
+}
+
+/**
+ * 64x64 crisp retail product packaging label artwork (brand bar, copy lines,
+ * and miniature barcode strips) compatible with per-instance color tinting.
+ */
+export function createPackagingLabelTexture(): CanvasTexture | null {
+  const created = makeCanvas(64, 64);
+  if (!created) return null;
+  const [canvas, ctx] = created;
+
+  ctx.fillStyle = '#faf8f2';
+  ctx.fillRect(0, 0, 64, 64);
+
+  // Top band + accent pill
+  ctx.fillStyle = '#e7e2d4';
+  ctx.fillRect(4, 5, 56, 12);
+  ctx.fillStyle = '#cf9e64';
+  ctx.fillRect(7, 8, 14, 6);
+
+  // Headline + sub-copy print bars
+  ctx.fillStyle = '#737066';
+  ctx.fillRect(7, 23, 38, 4);
+  ctx.fillStyle = '#a8a293';
+  ctx.fillRect(7, 30, 48, 3);
+  ctx.fillRect(7, 36, 32, 3);
+
+  // Bottom mini nutrition/spec box + barcode ticks
+  ctx.fillStyle = '#dcd6c6';
+  ctx.fillRect(7, 45, 22, 11);
+  ctx.fillStyle = '#4e4c45';
+  for (let b = 0; b < 7; b++) {
+    ctx.fillRect(36 + b * 3, 46, b % 2 === 0 ? 2 : 1, 10);
+  }
+
+  const texture = finishTexture(canvas, 1, 1);
+  texture.wrapS = ClampToEdgeWrapping;
+  texture.wrapT = ClampToEdgeWrapping;
+  return texture;
 }

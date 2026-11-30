@@ -26,10 +26,21 @@ export const CameraNode = memo(function CameraNode({ floorPolygon, targetHeight 
   return (
     <Group>
       <FovCone camera={cam} ppm={ppm} targetHeight={targetHeight} roomWidthPx={roomW * ppm} roomHeightPx={roomH * ppm} floorPolygon={floorPolygon?.map(([x, y]) => [x * ppm, y * ppm])} selected={selected} />
-      <Group x={cx} y={cy} scaleX={labelScale} scaleY={labelScale} rotation={cam.pan} listening={false}>
-        <Rect x={5} y={-5} width={18} height={10} cornerRadius={3} fill="#45513f" stroke="#fff" strokeWidth={1} />
-        <Circle x={21} y={0} radius={2.2} fill="#d6dcbf" />
-      </Group>
+      {cameraMount(cam) === 'ceiling' ? (
+        <Group x={cx} y={cy} scaleX={labelScale} scaleY={labelScale} rotation={cam.pan} listening={false}>
+          <Circle radius={15.5} fill="#eef1ea" stroke="#5f7154" strokeWidth={1.1} />
+          <Circle radius={11.5} fill="#263834" stroke="#85978d" strokeWidth={0.8} />
+          <Line points={[8, -5, 20, -8, 20, 8, 8, 5]} closed fill="rgba(79, 201, 117, 0.24)" stroke="#4d6752" strokeWidth={0.9} />
+          <Circle x={6.5} y={0} radius={2.2} fill="#88b4b8" />
+        </Group>
+      ) : (
+        <Group x={cx} y={cy} scaleX={labelScale} scaleY={labelScale} rotation={cam.pan} listening={false}>
+          <Rect x={4} y={-5.5} width={18} height={11} cornerRadius={3} fill="#eef1e9" stroke="#53614d" strokeWidth={1.1} />
+          <Rect x={18} y={-4.8} width={5.5} height={9.6} cornerRadius={1.5} fill="#2d3f3b" />
+          <Circle x={22.2} y={0} radius={2} fill="#9bc7cf" />
+          <Circle x={9.5} y={-3} radius={1.1} fill="#4fc975" />
+        </Group>
+      )}
       <Circle x={cx} y={cy} radius={13 * labelScale} hitStrokeWidth={12 * labelScale} fill={selected ? '#765d42' : '#fffef8'} stroke={selected ? '#60492f' : '#627054'} strokeWidth={2} draggable
         dragBoundFunc={function (pos) {
           const transform = this.getParent()!.getAbsoluteTransform();

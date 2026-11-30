@@ -1,6 +1,6 @@
 import { Shape, Vector3 } from 'three';
 import type { Camera, Layout, Obstacle } from '../../types';
-import { floorOutline, pointInFloor, projectToSegment } from '../../core/footprint';
+import { directionalFixtureRotation, floorOutline, pointInFloor, projectToSegment } from '../../core/footprint';
 import { obsPoly, type Pt } from '../../core/geometry';
 import { cameraMount, cameraProjection, ceilingHeightFor } from '../../core/camera';
 
@@ -21,15 +21,9 @@ export interface WallSegment {
   opening: boolean;
 }
 
-/** Orient the open face of wall shelving and coolers toward the shop interior. */
-export function fixtureBodyRotation(obstacle: Obstacle, outline: Pt[]) {
-  const aligned = obstacle.h > obstacle.w && obstacle.fixture !== 'partition' && obstacle.fixture !== 'column' ? -Math.PI / 2 : 0;
-  if (obstacle.fixture !== 'wall-shelf' && obstacle.fixture !== 'fridge') return aligned;
-  const center: Pt = [obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2];
-  const nearest = outline.map((a, i) => projectToSegment(center, a, outline[(i + 1) % outline.length])).sort((a, b) => a.distance - b.distance)[0];
-  const angle = -obstacle.angle * Math.PI / 180 + aligned;
-  const facingInward = Math.sin(angle) * (center[0] - nearest.point[0]) + Math.cos(angle) * (center[1] - nearest.point[1]);
-  return aligned + (facingInward < 0 ? Math.PI : 0);
+/** Orient the open face of wall shelving, coolers, lockers, and wall furniture toward the shop interior. */
+export function fixtureBodyRotation(obstacle: Obstacle, outline: Pt[], obstacles?: Obstacle[]) {
+  return directionalFixtureRotation(obstacle, outline, obstacles);
 }
 
 /** Split boundary walls at entrance footprints, including sloping polygon edges. */

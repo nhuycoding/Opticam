@@ -141,3 +141,93 @@ export function rayFloorDistance(origin: Pt, angle: number, radius: number, poly
   }
   return nearest;
 }
+
+const DIRECTIONAL_FIXTURES = new Set([
+  'wall-shelf', 'fridge', 'freezer', 'locked-cabinet', 'locker',
+  'atm', 'bakery-case', 'checkout-rack', 'endcap', 'seating', 'snack-bar', 'food-counter',
+]);
+
+function wallAndPartitionSegments(outline: Pt[], obstacles?: Obstacle[]): [Pt, Pt][] {
+  const segs: [Pt, Pt][] = outline.map((a, i) => [a, outline[(i + 1) % outline.length]]);
+  for (const o of obstacles ?? []) {
+    if (o.fixture !== 'partition') continue;
+    const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+    const ang = (o.angle * Math.PI) / 180;
+    const cos = Math.cos(ang), sin = Math.sin(ang);
+    const half = Math.max(o.w, o.h) / 2;
+    const [dx, dy] = o.w >= o.h ? [half * cos, half * sin] : [-half * sin, half * cos];
+    segs.push([[cx - dx, cy - dy], [cx + dx, cy + dy]]);
+  }
+  return segs;
+}
+
+function edgeGap(a: Obstacle, b: Obstacle): number {
+  const gx = Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w);
+  const gy = Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h);
+  return Math.hypot(Math.max(0, gx), Math.max(0, gy));
+}
+
+function bestFacingCandidate(candidates: number[], angleRad: number, targetX: number, targetY: number): number {
+  let best = candidates[0], bestScore = -Infinity;
+  for (const rot of candidates) {
+    const worldAngle = angleRad + rot;
+    const score = Math.sin(worldAngle) * targetX + Math.cos(worldAngle) * targetY;
+    if (score > bestScore + 1e-6) { best = rot; bestScore = score; }
+  }
+  return best;
+}
+
+/** Orient directional furniture so its open/front face (+Z in 3D) points into the aisle away from walls or backing units. */
+export function directionalFixtureRotation(obstacle: Obstacle, outline: Pt[], obstacles?: Obstacle[]): number {
+  const aligned = obstacle.h > obstacle.w && obstacle.fixture !== 'partition' && obstacle.fixture !== 'column' ? -Math.PI / 2 : 0;
+  const fix = obstacle.fixture ?? '';
+  if (!DIRECTIONAL_FIXTURES.has(fix) && obstacle.type !== 'pos') return aligned;
+
+  const center: Pt = [obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2];
+  const angleRad = (-obstacle.angle * Math.PI) / 180;
+  const ratio = Math.max(obstacle.w, obstacle.h) / Math.max(0.05, Math.min(obstacle.w, obstacle.h));
+  const candidates = ratio <= 1.25 ? [0, -Math.PI / 2, Math.PI, Math.PI / 2] : [aligned, aligned + Math.PI];
+
+  // Endcaps face away from the gondola they cap; checkout racks face away from adjacent POS counters.
+  if (fix === 'endcap' && obstacles) {
+    const g = obstacles.filter(o => o.id !== obstacle.id && o.fixture === 'gondola')
+      .map(o => ({ o, gap: edgeGap(obstacle, o) })).sort((a, b) => a.gap - b.gap)[0];
+    if (g && g.gap < 0.3) return bestFacingCandidate(candidates, angleRad, center[0] - (g.o.x + g.o.w / 2), center[1] - (g.o.y + g.o.h / 2));
+  }
+  if (fix === 'checkout-rack' && obstacles) {
+    const p = obstacles.filter(o => o.id !== obstacle.id && o.type === 'pos')
+      .map(o => ({ o, gap: edgeGap(obstacle, o) })).sort((a, b) => a.gap - b.gap)[0];
+    if (p && p.gap < 0.45) return bestFacingCandidate(candidates, angleRad, center[0] - (p.o.x + p.o.w / 2), center[1] - (p.o.y + p.o.h / 2));
+  }
+
+  const segs = wallAndPartitionSegments(outline, obstacles);
+  const halfDepth = Math.min(obstacle.w, obstacle.h) / 2;
+  let minClearance = Infinity;
+  let sumX = 0, sumY = 0;
+  for (const [a, b] of segs) {
+    const proj = projectToSegment(center, a, b);
+    const clearance = Math.max(0, proj.distance - halfDepth);
+    if (clearance < minClearance) minClearance = clearance;
+    if (clearance < 0.65 && proj.distance > 1e-6) {
+      const w = 1 / (clearance * clearance + 0.04);
+      sumX += ((center[0] - proj.point[0]) / proj.distance) * w;
+      sumY += ((center[1] - proj.point[1]) / proj.distance) * w;
+    }
+  }
+
+  if (minClearance < 0.65 && (Math.abs(sumX) > 1e-6 || Math.abs(sumY) > 1e-6)) {
+    return bestFacingCandidate(candidates, angleRad, sumX, sumY);
+  }
+  if (fix === 'wall-shelf' || fix === 'fridge') {
+    const nearest = outline.map((a, i) => projectToSegment(center, a, outline[(i + 1) % outline.length])).sort((a, b) => a.distance - b.distance)[0];
+    return bestFacingCandidate([aligned, aligned + Math.PI], angleRad, center[0] - nearest.point[0], center[1] - nearest.point[1]);
+  }
+  return aligned;
+}
+
+export function localFrontSide(obstacle: Obstacle, outline: Pt[], obstacles?: Obstacle[]): 'top' | 'bottom' | 'left' | 'right' {
+  const rot = directionalFixtureRotation(obstacle, outline, obstacles);
+  const fx = Math.sin(rot), fy = Math.cos(rot);
+  if (Math.abs(fx) > Math.abs(fy)) return fx > 0 ? 'right' : 'left';
+  return fy > 0 ? 'bottom' : 'top';
+}

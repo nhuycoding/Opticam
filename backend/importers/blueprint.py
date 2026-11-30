@@ -8,6 +8,7 @@ import json
 import math
 import os
 import re
+import unicodedata
 import urllib.request
 from typing import Any, Callable
 
@@ -224,34 +225,88 @@ def _run_multi_angle_ocr(
             right_dims.append(val)
             trim_right = min(trim_right, max(int(iw * 0.8), int(bx0) - pad))
 
-    # 90-deg rotated OCR on outer left/right 12% margin strips when vertical dimensions weren't read upright
+    # 90-deg rotated OCR on outer left/right 18% margin strips AND tall-narrow interior crops when vertical dimensions weren't read upright
     if not left_dims and not right_dims and iw >= 120 and ih >= 120:
-        strip_w = max(24, int(iw * 0.12))
+        strip_w = max(24, int(iw * 0.18))
         for side, x_off, strip in (
             ("left", 0, img[:, :strip_w]),
             ("right", iw - strip_w, img[:, iw - strip_w :]),
         ):
             best_vals: list[float] = []
+            best_boxes: list[tuple[float, float, float, float]] = []
             for rot_code in (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_90_COUNTERCLOCKWISE):
                 try:
                     r_rot, _ = ocr(cv2.rotate(strip, rot_code))
                 except Exception:
                     r_rot = None
                 vals: list[float] = []
+                rboxes: list[tuple[float, float, float, float]] = []
+                sh_s, sw_s = strip.shape[:2]
                 for entry in r_rot or []:
-                    _, rtxt, rsc = entry
+                    rbox, rtxt, rsc = entry
                     if float(rsc) < 0.55:
                         continue
                     v = _parse_dim_value(str(rtxt))
                     if v is not None:
                         vals.append(v)
+                        # Map rotated strip box back to original image x-coordinates for trim_box
+                        pts_orig = []
+                        for rx, ry in rbox:
+                            if rot_code == cv2.ROTATE_90_CLOCKWISE:
+                                ox, oy = float(ry), float(sh_s - 1 - rx)
+                            else:
+                                ox, oy = float(sw_s - 1 - ry), float(rx)
+                            pts_orig.append((ox + x_off, oy))
+                        oxs = [p[0] for p in pts_orig]
+                        oys = [p[1] for p in pts_orig]
+                        rboxes.append((min(oxs), min(oys), max(oxs), max(oys)))
                 if sum(vals) > sum(best_vals):
                     best_vals = vals
+                    best_boxes = rboxes
             if best_vals:
                 if side == "left":
                     left_dims = best_vals
+                    for rx0_b, _, rx1_b, _ in best_boxes:
+                        trim_left = max(trim_left, min(int(iw * 0.2), int(rx1_b) + pad))
                 else:
                     right_dims = best_vals
+                    for rx0_b, _, rx1_b, _ in best_boxes:
+                        trim_right = min(trim_right, max(int(iw * 0.8), int(rx0_b) - pad))
+
+    # Re-read tall-narrow interior OCR boxes rotated 90 deg so vertical CAD dimensions inside the plan are captured
+    for it in items:
+        bw_px = it["x1"] - it["x0"]
+        bh_px = it["y1"] - it["y0"]
+        if bh_px >= bw_px * 1.35 and max(bw_px, bh_px) >= 18 and _parse_dim_value(it["text"]) is None:
+            ix0 = max(0, int(it["x0"]) - 4)
+            iy0 = max(0, int(it["y0"]) - 4)
+            ix1 = min(iw, int(it["x1"]) + 4)
+            iy1 = min(ih, int(it["y1"]) + 4)
+            crop = img[iy0:iy1, ix0:ix1]
+            if crop.size > 0:
+                best_txt, best_sc = it["text"], float(it["score"])
+                for rot_code in (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_90_COUNTERCLOCKWISE):
+                    try:
+                        up = cv2.resize(cv2.rotate(crop, rot_code), None, fx=2.2, fy=2.2, interpolation=cv2.INTER_CUBIC)
+                        pad_rot = cv2.copyMakeBorder(up, 12, 12, 12, 12, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+                        r90, _ = ocr(pad_rot)
+                    except Exception:
+                        r90 = None
+                    for entry in r90 or []:
+                        _, t90, s90 = entry
+                        t90_s, s90_f = str(t90).strip(), float(s90)
+                        if s90_f >= 0.55 and (_parse_dim_value(t90_s) is not None or s90_f > best_sc + 0.08):
+                            best_txt, best_sc = t90_s, s90_f
+                if best_txt != it["text"]:
+                    it["text"] = best_txt
+                    it["score"] = best_sc
+                    v90 = _parse_dim_value(best_txt)
+                    it["is_dim"] = v90 is not None or bool(re.fullmatch(r"\d{3,5}", best_txt))
+                    if v90 is not None:
+                        if it["cx"] < iw * 0.14:
+                            left_dims.append(v90)
+                        elif it["cx"] > iw * 0.86:
+                            right_dims.append(v90)
 
     ocr_w = max((sum(top_dims) if top_dims else 0.0), (sum(bot_dims) if bot_dims else 0.0))
     ocr_h = max((sum(left_dims) if left_dims else 0.0), (sum(right_dims) if right_dims else 0.0))
@@ -292,6 +347,27 @@ def _analyze_ocr_dimensions(
     return res["ocr_w"], res["ocr_h"], res["trim_box"], res["pos_centers"]
 
 
+VALID_FIXTURES = frozenset({
+    "gondola",
+    "wall-shelf",
+    "fridge",
+    "freezer",
+    "locked-cabinet",
+    "endcap",
+    "promo-island",
+    "checkout-rack",
+    "food-counter",
+    "snack-bar",
+    "bakery-case",
+    "seating",
+    "chair",
+    "atm",
+    "basket-stand",
+    "locker",
+    "partition",
+    "column",
+})
+
 DEFAULT_ELEV = {
     "pos": 1.1,
     "entrance": 2.2,
@@ -299,6 +375,18 @@ DEFAULT_ELEV = {
     "wall-shelf": 1.8,
     "fridge": 2.0,
     "freezer": 0.95,
+    "locked-cabinet": 1.85,
+    "endcap": 1.5,
+    "promo-island": 1.2,
+    "checkout-rack": 1.15,
+    "food-counter": 1.05,
+    "snack-bar": 1.05,
+    "bakery-case": 1.35,
+    "seating": 0.75,
+    "chair": 0.55,
+    "atm": 1.45,
+    "basket-stand": 0.75,
+    "locker": 1.8,
     "partition": 3.2,
     "column": 3.2,
 }
@@ -345,19 +433,44 @@ def normalize_layout_draft(
         oy = max(0.0, min(h - oh, float(obs.get("y", 0.0))))
         lbl_raw = obs.get("name") or obs.get("label")
         lbl_lower = str(lbl_raw or "").lower()
-        is_low_seating = otype != "entrance" and fixture != "partition" and any(
-            k in lbl_lower for k in ("table", "seating", "chair", "booth", "dining", "lounge", "stool", "ban an", "bàn ăn", "ban ghe", "bàn ghế")
+        has_wheel_turn = "wheel" in lbl_lower or "turning" in lbl_lower
+        is_seating_table = (
+            otype != "entrance"
+            and fixture not in ("partition", "column")
+            and not has_wheel_turn
+            and (
+                fixture == "seating"
+                or any(
+                    k in lbl_lower
+                    for k in ("table", "seating", "booth", "dining", "lounge", "ban an", "bàn ăn", "ban ghe", "bàn ghế", "khu ngoi", "khu ngồi")
+                )
+            )
+        )
+        is_chair = (
+            otype != "entrance"
+            and fixture not in ("partition", "column")
+            and not has_wheel_turn
+            and not is_seating_table
+            and (
+                fixture == "chair"
+                or any(k in lbl_lower for k in ("chair", "stool", "ghế", "ghe ngoi", "ghế ngồi"))
+            )
         )
         if otype != "entrance" and any(k in lbl_lower for k in ("ordering", "order counter")):
             otype = "pos"
             fixture = None
-        elif is_low_seating:
+        elif is_seating_table:
             otype = "shelf"
-            fixture = "food-counter"
+            fixture = "seating"
+        elif is_chair:
+            otype = "shelf"
+            fixture = "chair"
         elev_default = ceil_h if fixture in ("partition", "column") else DEFAULT_ELEV.get(fixture or otype, 1.45)
         elev = max(0.3, min(ceil_h, float(obs.get("elev", elev_default))))
-        if is_low_seating:
+        if is_seating_table:
             elev = min(elev, 0.75)
+        elif is_chair:
+            elev = min(elev, 0.60)
         elif otype == "pos" and "ordering" in lbl_lower:
             elev = min(max(elev, 0.95), 1.15)
         angle = float(obs.get("angle", 0.0)) % 360.0
@@ -397,7 +510,11 @@ def normalize_layout_draft(
             item.update({"riskWmax": 5, "riskR0": 1, "riskR": 2.5})
         elif fixture in ("partition", "column"):
             item.update({"riskCategory": "custom", "riskWmax": 1, "riskR0": 1, "riskR": 2})
-        elif is_low_seating:
+        elif fixture in ("atm", "locked-cabinet"):
+            item.update({"riskCategory": "high", "riskWmax": 5, "riskR0": 0.8, "riskR": 2.0})
+        elif fixture == "checkout-rack":
+            item.update({"riskCategory": "high", "riskWmax": 4, "riskR0": 0.8, "riskR": 1.8})
+        elif is_seating_table or is_chair or fixture == "basket-stand":
             item.update({"riskCategory": "bulky", "riskWmax": 1.5, "riskR0": 0.4, "riskR": 1.0})
         else:
             item.update({"riskCategory": "standard", "riskWmax": 3, "riskR0": 1, "riskR": 2})
@@ -503,10 +620,11 @@ def _parse_dxf(
     door_pts: list[tuple[float, float]] = []
     text_ents: list[tuple[tuple[float, float], str]] = []
     all_pts: list[tuple[float, float]] = []
+    virtual_budget = [2000]
 
-    for ent in msp:
+    def _collect_dxf_entity(ent: Any, layer_override: str | None = None, depth: int = 0) -> None:
         etype = ent.dxftype()
-        layer = (ent.dxf.layer or "").upper()
+        layer = (layer_override or getattr(ent.dxf, "layer", "") or "").upper()
         if etype == "LWPOLYLINE":
             pts = [(float(p[0]), float(p[1])) for p in ent.get_points("xy")]
             if len(pts) >= 2:
@@ -516,11 +634,31 @@ def _parse_dxf(
                 else:
                     for i in range(len(pts) - 1):
                         segments.append((layer, pts[i], pts[i + 1]))
+        elif etype == "POLYLINE":
+            try:
+                pts = [(float(v.dxf.location.x), float(v.dxf.location.y)) for v in ent.vertices]
+            except Exception:
+                pts = []
+            if len(pts) >= 2:
+                all_pts.extend(pts)
+                if getattr(ent, "is_closed", False) or (len(pts) >= 3 and math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < 1e-3):
+                    closed_loops.append((layer, pts))
+                else:
+                    for i in range(len(pts) - 1):
+                        segments.append((layer, pts[i], pts[i + 1]))
         elif etype == "LINE":
             p1 = (float(ent.dxf.start.x), float(ent.dxf.start.y))
             p2 = (float(ent.dxf.end.x), float(ent.dxf.end.y))
             all_pts.extend([p1, p2])
             segments.append((layer, p1, p2))
+        elif etype == "CIRCLE":
+            c = ent.dxf.center
+            r = float(ent.dxf.radius)
+            if r > 0:
+                cx_c, cy_c = float(c.x), float(c.y)
+                pts = [(cx_c - r, cy_c - r), (cx_c + r, cy_c - r), (cx_c + r, cy_c + r), (cx_c - r, cy_c + r)]
+                all_pts.extend(pts)
+                closed_loops.append((layer, pts))
         elif etype == "ARC" and any(k in layer for k in ("DOOR", "CUA", "ENTRANCE")):
             c = ent.dxf.center
             door_pts.append((float(c.x), float(c.y)))
@@ -532,6 +670,16 @@ def _parse_dxf(
             all_pts.append(pt)
             if any(k in layer or k in bname for k in ("DOOR", "CUA", "ENTRANCE")):
                 door_pts.append(pt)
+            elif depth < 2 and virtual_budget[0] > 0:
+                try:
+                    sub_layer = f"{layer} {bname}".strip()
+                    for sub in ent.virtual_entities():
+                        if virtual_budget[0] <= 0:
+                            break
+                        virtual_budget[0] -= 1
+                        _collect_dxf_entity(sub, layer_override=sub_layer, depth=depth + 1)
+                except Exception:
+                    pass
         elif etype in ("TEXT", "MTEXT"):
             try:
                 ins = ent.dxf.insert
@@ -540,6 +688,9 @@ def _parse_dxf(
                     text_ents.append(((float(ins.x), float(ins.y)), str(txt_val).strip()))
             except Exception:
                 pass
+
+    for ent in msp:
+        _collect_dxf_entity(ent)
 
     if not all_pts:
         raise ValueError("File DXF không chứa hình học 2D hợp lệ.")
@@ -576,6 +727,7 @@ def _parse_dxf(
     obstacles: list[dict[str, Any]] = []
     dxf_doors: list[dict[str, Any]] = []
     dxf_wall_segs: list[tuple[tuple[float, float], tuple[float, float], float]] = []
+    text_ents_m = [(to_opticam(pt), txt) for pt, txt in text_ents]
 
     for i, (lyr, lp) in enumerate(closed_loops):
         if i == outer_idx:
@@ -583,29 +735,58 @@ def _parse_dxf(
         pts_m = [to_opticam(p) for p in lp]
         xs = [p[0] for p in pts_m]
         ys = [p[1] for p in pts_m]
-        ow = max(0.2, max(xs) - min(xs))
-        oh = max(0.2, max(ys) - min(ys))
+        ox0_m, oy0_m, ox1_m, oy1_m = min(xs), min(ys), max(xs), max(ys)
+        ow = max(0.2, ox1_m - ox0_m)
+        oh = max(0.2, oy1_m - oy0_m)
         if ow > target_w * 0.85 and oh > target_h * 0.85:
             continue
-        if any(k in lyr for k in ("POS", "CASH", "QUAY")):
-            obstacles.append({"type": "pos", "x": min(xs), "y": min(ys), "w": ow, "h": oh, "elev": 1.1})
-        elif any(k in lyr for k in ("DOOR", "CUA", "ENTRANCE")):
-            d_obj = {"type": "entrance", "x": min(xs), "y": min(ys), "w": max(0.9, ow), "h": max(0.2, oh), "elev": 2.2}
+        matched_lbls = [txt for (tx, ty), txt in text_ents_m if (ox0_m - 0.15) <= tx <= (ox1_m + 0.15) and (oy0_m - 0.15) <= ty <= (oy1_m + 0.15)]
+        lbl_str = " / ".join(dict.fromkeys(matched_lbls)) if matched_lbls else ""
+        lbl_cls = _classify_label(lbl_str) if lbl_str else None
+        if any(k in lyr for k in ("POS", "CASH", "QUAY")) or (lbl_cls and lbl_cls[0] == "pos"):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "pos", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": 1.1})
+        elif any(k in lyr for k in ("DOOR", "CUA", "ENTRANCE")) or (lbl_cls and lbl_cls[0] == "entrance"):
+            d_obj = {**({"name": lbl_str[:40]} if lbl_str else {}), "type": "entrance", "x": ox0_m, "y": oy0_m, "w": max(0.9, ow), "h": max(0.2, oh), "elev": 2.2}
             obstacles.append(d_obj)
             dxf_doors.append(d_obj)
-        elif any(k in lyr for k in ("FRIDGE", "COOLER", "LANH")):
-            obstacles.append({"type": "shelf", "fixture": "fridge", "x": min(xs), "y": min(ys), "w": ow, "h": oh, "elev": 2.0})
-        elif any(k in lyr for k in ("COL", "COT")) or (ow <= 0.7 and oh <= 0.7):
-            obstacles.append({"type": "shelf", "fixture": "column", "x": min(xs), "y": min(ys), "w": ow, "h": oh, "elev": ceiling_height})
+        elif any(k in lyr for k in ("ATM",)) or (lbl_cls and lbl_cls[1] == "atm"):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": "atm", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": DEFAULT_ELEV["atm"]})
+        elif any(k in lyr for k in ("FREEZ", "DONG")) or (lbl_cls and lbl_cls[1] == "freezer"):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": "freezer", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": DEFAULT_ELEV["freezer"]})
+        elif any(k in lyr for k in ("FRIDGE", "COOLER", "LANH")) or (lbl_cls and lbl_cls[1] == "fridge"):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": "fridge", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": DEFAULT_ELEV["fridge"]})
+        elif any(k in lyr for k in ("LOCKED", "TOBAC", "VALUAB")) or (lbl_cls and lbl_cls[1] == "locked-cabinet"):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": "locked-cabinet", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": DEFAULT_ELEV["locked-cabinet"]})
+        elif any(k in lyr for k in ("BAKER", "PASTRY", "CAKE")) or (lbl_cls and lbl_cls[1] == "bakery-case"):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": "bakery-case", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": DEFAULT_ELEV["bakery-case"]})
+        elif any(k in lyr for k in ("SNACK", "COFFEE", "CAFE")) or (lbl_cls and lbl_cls[1] == "snack-bar"):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": "snack-bar", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": DEFAULT_ELEV["snack-bar"]})
+        elif any(k in lyr for k in ("CHAIR", "STOOL", "GHE")) or (lbl_cls and lbl_cls[1] == "chair"):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": "chair", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": DEFAULT_ELEV["chair"]})
+        elif any(k in lyr for k in ("SEAT", "DINING", "TABLE", "LOUNGE")) or (lbl_cls and lbl_cls[1] == "seating"):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": "seating", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": DEFAULT_ELEV["seating"]})
+        elif any(k in lyr for k in ("BASKET", "CART", "GIO")) or (lbl_cls and lbl_cls[1] == "basket-stand"):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": "basket-stand", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": DEFAULT_ELEV["basket-stand"]})
+        elif any(k in lyr for k in ("PROMO", "ISLAND")) or (lbl_cls and lbl_cls[1] == "promo-island"):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": "promo-island", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": DEFAULT_ELEV["promo-island"]})
+        elif any(k in lyr for k in ("ENDCAP",)) or (lbl_cls and lbl_cls[1] == "endcap"):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": "endcap", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": DEFAULT_ELEV["endcap"]})
+        elif any(k in lyr for k in ("LOCKER",)) or (lbl_cls and lbl_cls[1] == "locker"):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": "locker", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": DEFAULT_ELEV["locker"]})
+        elif any(k in lyr for k in ("COL", "COT")) or (ow <= 0.7 and oh <= 0.7 and not lbl_cls):
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": "column", "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": ceiling_height})
         else:
-            obstacles.append({"type": "shelf", "fixture": "gondola", "x": min(xs), "y": min(ys), "w": ow, "h": oh, "elev": 1.45})
+            fix_kind = (lbl_cls[1] if lbl_cls and lbl_cls[1] else "gondola")
+            obstacles.append({**({"name": lbl_str[:40]} if lbl_str else {}), "type": "shelf", "fixture": fix_kind, "x": ox0_m, "y": oy0_m, "w": ow, "h": oh, "elev": DEFAULT_ELEV.get(fix_kind, 1.45)})
 
+    has_explicit_walls = any(any(k in lyr for k in ("WALL", "PART", "TUONG", "VACH")) or lyr in ("", "0") for lyr, _, _ in segments)
     for lyr, p1, p2 in segments:
         is_wall_layer = any(k in lyr for k in ("WALL", "PART", "TUONG", "VACH"))
+        is_anno_layer = any(k in lyr for k in ("DIM", "TEXT", "ANNO", "GRID", "AXIS", "HATCH", "DEFPOINTS", "FURN"))
         a, b = to_opticam(p1), to_opticam(p2)
         dx, dy = b[0] - a[0], b[1] - a[1]
         length = math.hypot(dx, dy)
-        if not is_wall_layer and not (lyr in ("", "0") and length >= 0.8):
+        if not is_wall_layer and not (lyr in ("", "0") and length >= 0.8) and (has_explicit_walls or is_anno_layer or length < 0.8):
             continue
         if length < 0.4:
             continue
@@ -627,6 +808,9 @@ def _parse_dxf(
             "elev": ceiling_height,
             "angle": ang,
         })
+
+    if floor_poly is None and dxf_wall_segs:
+        floor_poly = [[0.0, 0.0], [_round2(target_w), 0.0], [_round2(target_w), _round2(target_h)], [0.0, _round2(target_h)]]
 
     for dp in door_pts:
         p = to_opticam(dp)
@@ -687,8 +871,8 @@ def _try_online_structure_plan(
         '{"storeName": "Convenience Store or null", '
         '"outerShape": "rectangle|L-top-right-notch|L-bottom-left-recess|other", '
         '"expectedRooms": [{"name": "Restroom 1", "kind": "restroom|storage|office|retail", "region": "top-left|top-right|bottom-left|bottom-right|center"}], '
-        '"rotatedOrIconLabels": [{"name": "Register / POS", "type": "pos|shelf|entrance", "fixture": "gondola|wall-shelf|fridge|freezer|food-counter|null", "region": "top-left|top-right|bottom-left|bottom-right|center"}]}. '
-        "Include upside-down/rotated text or icon-only items (e.g. Toilet, Sink, Register/POS, Hot Dogs/Nacho, Tủ hải sản, Bàn bếp)."
+        '"rotatedOrIconLabels": [{"name": "Register / POS", "type": "pos|shelf|entrance", "fixture": "gondola|wall-shelf|fridge|freezer|locked-cabinet|endcap|promo-island|checkout-rack|food-counter|snack-bar|bakery-case|seating|chair|atm|basket-stand|locker|null", "region": "top-left|top-right|bottom-left|bottom-right|center"}]}. '
+        "Include upside-down/rotated text or icon-only items (e.g. Chair, Stool, Dining Table, Snack Bar, Bakery Case, ATM, Basket Stand, Tobacco/Locked Cabinet, Promo Island, Endcap, Checkout Rack, Freezer, Cooler, Locker, Toilet, Sink, Register/POS, Hot Dogs/Nacho, Tủ hải sản, Bàn bếp)."
     )
     payload = json.dumps({
         "contents": [{
@@ -1162,20 +1346,105 @@ def _extract_ocr_labels(img: np.ndarray) -> list[dict[str, Any]]:
     return labels
 
 
+def _strip_accents_upper(text: str) -> str:
+    norm = unicodedata.normalize("NFKD", text.replace("Đ", "D").replace("đ", "d"))
+    return "".join(ch for ch in norm if not unicodedata.combining(ch)).upper()
+
+
 def _classify_label(text: str) -> tuple[str, str | None] | None:
     """Map recognized floor-plan text to OptiCam (type, fixture)."""
-    u = text.upper()
-    if any(k in u for k in ("ORDERING", "ORDER COUNTER", "ATM", "REG", "POS", "CASH", "CHECKOUT", "THU NGAN", "THU NGÂN", "THU NG", "KVTHU")):
+    u = _strip_accents_upper(text)
+    u_nospace = re.sub(r"[^A-Z0-9]+", "", u)
+    # 1. ATM kiosk (distinct convenience-store fixture, high risk)
+    if re.search(r"\bATM\b", u) or any(k in u for k in ("MAY ATM", "CAY ATM", "RUT TIEN")):
+        return ("shelf", "atm")
+    # 2. Checkout impulse racks must beat generic CHECKOUT -> pos
+    if any(k in u for k in ("CHECKOUT RACK", "IMPULSE RACK", "IMPULSE", "KE THU NGAN", "KE GAN POS")) or any(
+        k in u_nospace for k in ("CHECKOUTRACK", "IMPULSERACK")
+    ):
+        return ("shelf", "checkout-rack")
+    # 3. Cashier / POS registers
+    if any(k in u for k in ("ORDERING", "ORDER COUNTER", "REG", "POS", "CASH", "CHECKOUT", "SELF CHECKOUT", "THU NGAN", "THU NG", "KVTHU", "TINH TIEN")) or any(
+        k in u_nospace for k in ("THUNGAN", "QUAYTHU", "TINHTIEN")
+    ):
         return ("pos", None)
-    if any(k in u for k in ("DOOR", "ENTRANCE", "EXIT", "CUA", "CỬA")):
+    # 4. Entrances / exits
+    if any(k in u for k in ("DOOR", "ENTRANCE", "EXIT", "CUA VAO", "CUA CHINH", "LOI VAO", "CUA")) or any(
+        k in u_nospace for k in ("LOIVAO", "CUAVAO", "CUACHINH")
+    ):
         return ("entrance", None)
-    if any(k in u for k in ("DRINK", "BEER", "DAIRY", "COOLER", "FRIDGE", "MILK", "SODA", "SOFT", "HAI SAN", "HẢI SẢN", "TU MAT", "TỦ MÁT")):
-        return ("shelf", "fridge")
-    if any(k in u for k in ("FREEZER", "ICE", "TU DONG", "TỦ ĐÔNG")):
+    # 5. Freezers MUST run before generic FOOD/COOLER so "FROZEN FOOD" -> freezer
+    if (
+        re.search(r"\bICE\b", u)
+        or any(k in u for k in ("FREEZER", "FROZEN", "ICE CREAM", "ICE CHEST", "ICE BAG", "GELATO", "AICE", "WALLS", "ES KRIM", "TU DONG", "DONG LANH", "NUOC DA", "QUAY KEM"))
+        or any(k in u_nospace for k in ("TUDONG", "DONGLANH", "ICECREAM", "FROZENFOOD", "ESKRIM"))
+    ):
         return ("shelf", "freezer")
-    if any(k in u for k in ("TABLE", "SEATING", "CHAIR", "BOOTH", "DINING", "LOUNGE", "STOOL", "COFFEE", "DELI", "FRUIT", "COOKIE", "SLUSH", "MICRO", "HOT DOG", "NACHO", "FOUNTAIN", "CUP", "LOTTO", "FOOD", "SANDWICH", "BAN BEP", "BÀN BẾP", "CHAU RUA", "CHẬU RỬA")):
+    # 6. Refrigerated drink / dairy / fresh coolers
+    if any(k in u for k in ("DRINK", "BEVERAGE", "BEER", "DAIRY", "COOLER", "CHILLER", "FRIDGE", "SHOWCASE", "MILK", "SODA", "SOFT", "JUICE", "YOGURT", "HAI SAN", "TU MAT", "TU LANH", "DO UONG", "NUOC NGOT")) or any(
+        k in u_nospace for k in ("TUMAT", "TULANH", "HAISAN", "DOUONG", "NUOCNGOT", "SHOWCASE")
+    ):
+        return ("shelf", "fridge")
+    # 7. Locked high-value cabinets (tobacco, alcohol, liquor, electronics, pharmacy)
+    if any(k in u for k in ("LOCKED", "TOBACCO", "CIGAR", "VAPE", "ROKOK", "LIQUOR", "SPIRIT", "GLASS CABINET", "VALUABLE", "PHARMACY", "THUOC LA", "TU KHOA", "TU KINH", "RUOU")) or any(
+        k in u_nospace for k in ("TUKHOA", "THUOCLA", "TUKINH", "RAKROKOK")
+    ):
+        return ("shelf", "locked-cabinet")
+    # 8. Bakery & pastry glass cases
+    if any(k in u for k in ("BAKERY", "PASTRY", "CAKE", "CROISSANT", "DONUT", "BREAD CASE", "BAGUETTE", "QUAY BANH", "TU BANH", "BANH NGOT", "BANH MI")) or any(
+        k in u_nospace for k in ("QUAYBANH", "TUBANH", "BANHNGOT", "BANHMI", "BAKERYCASE")
+    ):
+        return ("shelf", "bakery-case")
+    # 9. Convenience-store snack / hot-food / coffee bar
+    if any(k in u for k in (
+        "SNACK BAR", "SNACK COUNTER", "FAST FOOD", "COFFEE", "ESPRESSO", "CAFE", "BARISTA",
+        "SLUSH", "MICRO", "HOT DOG", "NACHO", "FOUNTAIN", "ROLLER GRILL", "NOODLE BAR",
+        "HAM NONG", "PHA MI", "QUAY CA PHE", "QUAY AN VAT", "DO AN NONG",
+    )) or any(k in u_nospace for k in ("SNACKBAR", "HAMNONG", "PHAMI", "QUAYCAPHE", "QUAYANVAT")):
+        return ("shelf", "snack-bar")
+    # 9b. Grocery dry-aisle "FOOD" terms (canned/instant/pet/dry) must stay gondola rather than hot-food counter
+    if any(k in u for k in ("CANNED FOOD", "CANNEDFOOD", "INSTANT FOOD", "INSTANTFOOD", "DRY FOOD", "PET FOOD", "SNACK FOOD")):
+        return ("shelf", "gondola")
+    # 10. Food prep counter / deli / restroom sink & toilet (word boundary on TOILET so TOILETRIES -> gondola)
+    if re.search(r"\bTOILETS?\b", u) or any(k in u for k in (
+        "DELI", "FRUIT", "COOKIE", "CUP", "LOTTO", "FOOD", "SANDWICH", "SINK", "LAVABO",
+        "BAN BEP", "CHAU RUA", "QUAY PHA", "QUAY BEP", "QUAY CHE BIEN",
+    )) or any(k in u_nospace for k in ("QUAYPHA", "QUAYBEP", "BANBEP", "CHAURUA")):
         return ("shelf", "food-counter")
-    if any(k in u for k in ("CEREAL", "BREAD", "CHIP", "CANDY", "DONUT", "CANNED", "CAR CARE", "FIRST AID", "TOILETR", "MAGAZINE", "NEWSPAPER", "PROMO", "KE RAU", "KỆ RAU", "TAI CAY", "TRÁI CÂY")):
+    # 11. Seating / dining tables (checked before single chairs so "BAN GHE" -> seating; ignore wheelchair turning radius)
+    if not any(k in u for k in ("WHEEL", "TURNING", "RADIUS")):
+        if any(k in u for k in ("SEATING", "DINING", "TABLE", "BOOTH", "LOUNGE", "BAN AN", "BAN GHE", "KHU NGOI", "BAN CAFE")) or any(
+            k in u_nospace for k in ("BANAN", "BANGHE", "KHUNGOI")
+        ):
+            return ("shelf", "seating")
+        if re.search(r"\bGHE\b", u) or any(k in u for k in ("CHAIR", "STOOL", "ARMCHAIR", "BARSTOOL", "BAR STOOL", "GHE NGOI", "GHE CAO", "GHE DON")):
+            return ("shelf", "chair")
+    # 12. Basket & trolley stands
+    if any(k in u for k in ("BASKET", "TROLLEY", "CART", "GIO HANG", "XE DAY", "KE GIO")) or any(
+        k in u_nospace for k in ("BASKETSTAND", "GIOHANG", "XEDAY", "KEGIO")
+    ):
+        return ("shelf", "basket-stand")
+    # 13. Promotional island displays / dump bins
+    if any(k in u for k in ("PROMO", "ISLAND", "FEATURE", "DUMP BIN", "KHUYEN MAI", "DAO KHUYEN MAI")) or any(
+        k in u_nospace for k in ("PROMOISLAND", "KHUYENMAI", "DAOKHUYENMAI")
+    ):
+        return ("shelf", "promo-island")
+    # 14. Endcaps
+    if any(k in u for k in ("ENDCAP", "END CAP", "DAU KE")) or any(k in u_nospace for k in ("ENDCAP", "DAUKE")):
+        return ("shelf", "endcap")
+    # 15. Lockers / storage cabinets
+    if re.search(r"\bTU\s+DO\b", u) or any(k in u for k in ("LOCKER", "PARCEL", "STORAGE CABINET", "TU GUI DO")) or "TUGUIDO" in u_nospace:
+        return ("shelf", "locker")
+    # 16. Perimeter wall shelves
+    if any(k in u for k in ("SAT TUONG", "KE TUONG", "WALL SHELF")) or any(k in u_nospace for k in ("SATTUONG", "KETUONG", "WALLSHELF")):
+        return ("shelf", "wall-shelf")
+    # 17. Standard gondola aisles / general retail categories
+    if any(k in u for k in (
+        "NEW PRODUCT", "CEREAL", "BREAD", "CHIP", "SNACK", "CANDY", "CANNED", "CAR CARE",
+        "FIRST AID", "TOILETR", "HEALTH", "BEAUTY", "HOME PRODUCT", "COOKING", "INSTANT",
+        "MAGAZINE", "NEWSPAPER", "KE RAU", "KE HANG", "KE TRUNG BAY", "KE DOI", "TRAI CAY",
+        "DO KHO", "BANH KEO", "TAP HOA",
+    )) or any(k in u_nospace for k in ("KEHANG", "KERAU", "KETRUNGBAY", "KEDOI", "TRAICAY", "NEWPRODUCT")):
         return ("shelf", "gondola")
     return None
 
@@ -1264,71 +1533,86 @@ def _detect_wall_gap_doors(
     width_m: float,
     height_m: float,
 ) -> list[dict[str, Any]]:
-    """Find doors geometrically where thick architectural walls have a 0.65-2.4m gap with thin door-swing ink."""
+    """Find doors geometrically where thick H/V architectural walls have a 0.38-2.35m gap with thin door-swing ink."""
     crop_w = arch_walls[ry0 : ry0 + rh_px, rx0 : rx0 + rw_px]
     crop_thin = thin_ink[ry0 : ry0 + rh_px, rx0 : rx0 + rw_px]
     doors: list[dict[str, Any]] = []
 
-    min_gap_px = max(12, int((0.38 / width_m) * rw_px))
-    max_gap_px = max(min_gap_px + 6, int((2.35 / width_m) * rw_px))
-    band_h = max(4, int(rh_px * 0.015))
-    arc_reach_y = max(16, int((1.15 / height_m) * rh_px))
+    for is_vert, cw_mat, ct_mat, span_px, cross_px, span_m, cross_m in (
+        (False, crop_w, crop_thin, rw_px, rh_px, width_m, height_m),
+        (True, crop_w.T, crop_thin.T, rh_px, rw_px, height_m, width_m),
+    ):
+        min_gap_px = max(14, int((0.58 / max(0.5, span_m)) * span_px))
+        max_gap_px = max(min_gap_px + 6, int((2.35 / max(0.5, span_m)) * span_px))
+        band_h = max(4, int(cross_px * 0.015))
+        arc_reach = max(16, int((1.15 / max(0.5, cross_m)) * cross_px))
 
-    # Scan horizontal wall bands (e.g. main bottom entrance & restroom bottom walls)
-    row_proj = np.mean(crop_w > 0, axis=1)
-    y = 0
-    while y < rh_px:
-        if row_proj[y] < 0.18:
-            y += 1
-            continue
-        y_end = y
-        while y_end + 1 < rh_px and row_proj[y_end + 1] >= 0.18:
-            y_end += 1
-        yc = (y + y_end) // 2
-        band = np.max(crop_w[max(0, yc - band_h) : min(rh_px, yc + band_h + 1), :], axis=0) > 0
-        # Find 0-runs flanked by wall segments on both left and right
-        x = 0
-        while x < rw_px:
-            if band[x]:
-                x += 1
+        h_open_k = max(12, int(arc_reach * 0.42))
+        h_lines_ct = cv2.morphologyEx(ct_mat, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (h_open_k, 1)))
+        v_lines_ct = cv2.morphologyEx(ct_mat, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, h_open_k)))
+        curved_ct = cv2.subtract(ct_mat, cv2.bitwise_or(h_lines_ct, v_lines_ct))
+
+        row_proj = np.mean(cw_mat > 0, axis=1)
+        y = 0
+        while y < cross_px:
+            if row_proj[y] < 0.26:
+                y += 1
                 continue
-            gx0 = x
-            while x < rw_px and not band[x]:
-                x += 1
-            gx1 = x
-            gw = gx1 - gx0
-            if not (min_gap_px <= gw <= max_gap_px):
-                continue
-            has_left_wall = gx0 >= 10 and np.any(band[max(0, gx0 - 14) : gx0])
-            has_right_wall = gx1 <= rw_px - 10 and np.any(band[gx1 : min(rw_px, gx1 + 14)])
-            if not (has_left_wall and has_right_wall):
-                continue
-            # Check thin arc ink above or below the gap
-            arc_top = crop_thin[max(0, yc - arc_reach_y) : yc, gx0:gx1]
-            arc_bot = crop_thin[yc : min(rh_px, yc + arc_reach_y), gx0:gx1]
-            if max(float(np.mean(arc_top > 0)) if arc_top.size else 0.0, float(np.mean(arc_bot > 0)) if arc_bot.size else 0.0) >= 0.018:
-                dw = (gw / rw_px) * width_m
-                dx = (gx0 / rw_px) * width_m
-                dy = max(0.0, (yc / rh_px) * height_m - 0.14)
-                # If a wide interior gap (>= 1.45m) has a vertical partition wall ending near its center, split into 2 doors
-                mid_x = (gx0 + gx1) // 2
-                has_mid_wall = dy < height_m * 0.75 and np.any(crop_w[max(0, yc - arc_reach_y) : max(1, yc - 2), max(0, mid_x - 8) : min(rw_px, mid_x + 8)] > 0)
-                if dw >= 1.45 and has_mid_wall:
-                    sub_w = dw * 0.44
-                    doors.append({"name": "Restroom Door", "type": "entrance", "x": dx, "y": dy, "w": sub_w, "h": 0.28, "elev": 2.2, "angle": 0.0})
-                    doors.append({"name": "Restroom Door", "type": "entrance", "x": dx + dw - sub_w, "y": dy, "w": sub_w, "h": 0.28, "elev": 2.2, "angle": 0.0})
-                else:
-                    doors.append({
-                        "name": "Main Entrance" if dy > height_m * 0.75 else "Door",
-                        "type": "entrance",
-                        "x": dx,
-                        "y": dy,
-                        "w": dw,
-                        "h": 0.28,
-                        "elev": 2.2,
-                        "angle": 0.0,
-                    })
-        y = y_end + 4
+            y_end = y
+            while y_end + 1 < cross_px and row_proj[y_end + 1] >= 0.26:
+                y_end += 1
+            yc = (y + y_end) // 2
+            band = np.max(cw_mat[max(0, yc - band_h) : min(cross_px, yc + band_h + 1), :], axis=0) > 0
+            x = 0
+            while x < span_px:
+                if band[x]:
+                    x += 1
+                    continue
+                gx0 = x
+                while x < span_px and not band[x]:
+                    x += 1
+                gx1 = x
+                gw = gx1 - gx0
+                if not (min_gap_px <= gw <= max_gap_px):
+                    continue
+                has_left_wall = gx0 >= 12 and int(np.count_nonzero(band[max(0, gx0 - 20) : gx0])) >= 10
+                has_right_wall = gx1 <= span_px - 12 and int(np.count_nonzero(band[gx1 : min(span_px, gx1 + 20)])) >= 10
+                if not (has_left_wall and has_right_wall):
+                    continue
+                arc_a = curved_ct[max(0, yc - arc_reach) : yc, gx0:gx1]
+                arc_b = curved_ct[yc : min(cross_px, yc + arc_reach), gx0:gx1]
+                mean_a = float(np.mean(arc_a > 0)) if arc_a.size else 0.0
+                mean_b = float(np.mean(arc_b > 0)) if arc_b.size else 0.0
+                if max(mean_a, mean_b) >= 0.026:
+                    strong_arc = arc_a if mean_a >= mean_b else arc_b
+                    n_ac, _, st_ac, _ = cv2.connectedComponentsWithStats(strong_arc, connectivity=8)
+                    max_ac_span = max(
+                        (max(int(st_ac[ci, cv2.CC_STAT_WIDTH]), int(st_ac[ci, cv2.CC_STAT_HEIGHT])) for ci in range(1, n_ac)),
+                        default=0,
+                    )
+                    if max_ac_span < max(10, int(gw * 0.38)):
+                        continue
+                    gap_len_m = (gw / span_px) * span_m
+                    pos_along_m = (gx0 / span_px) * span_m
+                    pos_cross_m = max(0.0, (yc / cross_px) * cross_m - 0.14)
+                    is_perim = pos_cross_m <= 0.35 or pos_cross_m >= (cross_m - 0.55)
+                    mid_x = (gx0 + gx1) // 2
+                    has_mid_wall = (not is_perim) and np.any(
+                        cw_mat[max(0, yc - arc_reach) : max(1, yc - 2), max(0, mid_x - 8) : min(span_px, mid_x + 8)] > 0
+                    )
+
+                    def _make_door(p_along: float, d_len: float, d_name: str) -> dict[str, Any]:
+                        if is_vert:
+                            return {"name": d_name, "type": "entrance", "x": pos_cross_m, "y": p_along, "w": 0.28, "h": d_len, "elev": 2.2, "angle": 0.0}
+                        return {"name": d_name, "type": "entrance", "x": p_along, "y": pos_cross_m, "w": d_len, "h": 0.28, "elev": 2.2, "angle": 0.0}
+
+                    if gap_len_m >= 1.45 and has_mid_wall:
+                        sub_w = gap_len_m * 0.44
+                        doors.append(_make_door(pos_along_m, sub_w, "Restroom Door"))
+                        doors.append(_make_door(pos_along_m + gap_len_m - sub_w, sub_w, "Restroom Door"))
+                    else:
+                        doors.append(_make_door(pos_along_m, gap_len_m, "Main Entrance" if is_perim else "Door"))
+            y = y_end + 4
 
     return doors
 
@@ -1365,6 +1649,15 @@ def _clean_fixture_mask(
         if bx1 <= bx0 or by1 <= by0:
             continue
 
+        # Skip OCR hallucinations on isolated geometric CAD icons (e.g. stools/chairs read as 'O'/'o·'/'oo' or boxes read as '口')
+        it_text = str(it.get("text") or "").strip()
+        ascii_alnum = sum(ch.isascii() and ch.isalnum() for ch in it_text)
+        uniq_chars = {ch.lower() for ch in it_text if not ch.isspace()}
+        if max(bw, bh) >= 22 and (
+            (ascii_alnum < 2 and len(it_text) <= 2)
+            or (bool(uniq_chars) and uniq_chars <= {"o", "0", "口", "□", "○", "·", "."})
+        ):
+            continue
         # Never erase inside thick architectural walls or solid shaded gray counters
         arch_roi = arch_crop[by0:by1, bx0:bx1]
         if arch_roi.size and float(np.mean(arch_roi > 0)) >= 0.15:
@@ -1697,10 +1990,15 @@ def _try_cloud_vision_refine(
         "We already extracted exact pixel-locked boxes below. DO NOT move or resize existing boxes. "
         "Your job is ONLY to:\n"
         "1. In `labels`, assign clear semantic `name`, `type`, `fixture`, `elev` to any box that has name=null or wrong type "
-        "(e.g. 'Register / POS' -> type='pos', 'Hot Dogs / Nacho Counter' -> type='shelf', fixture='food-counter', 'Toilet'/'Sink' -> fixture='food-counter', 'Soft Drinks Cooler' -> fixture='fridge', 'Restroom Door'/'Main Entrance' -> type='entrance').\n"
-        "2. In `missing`, add ONLY clearly visible small semantic fixtures NOT already covered by any existing box (such as 'Toilet', 'Sink', 'ATM', 'Register / POS', or 'Door') with accurate [x, y, w, h] in meters.\n"
+        "(e.g. 'Register / POS' -> type='pos', 'Chair'/'Stool' -> fixture='chair', 'Dining Table'/'Seating' -> fixture='seating', "
+        "'Snack Bar'/'Coffee Bar'/'Hot Dogs Counter' -> fixture='snack-bar', 'Bakery Case' -> fixture='bakery-case', "
+        "'ATM' -> fixture='atm', 'Basket Stand' -> fixture='basket-stand', 'Tobacco'/'Locked Cabinet' -> fixture='locked-cabinet', "
+        "'Promo Island' -> fixture='promo-island', 'Endcap' -> fixture='endcap', 'Checkout Rack' -> fixture='checkout-rack', "
+        "'Locker' -> fixture='locker', 'Freezer'/'Frozen Food' -> fixture='freezer', 'Soft Drinks Cooler' -> fixture='fridge', "
+        "'Toilet'/'Sink' -> fixture='food-counter', 'Restroom Door'/'Main Entrance' -> type='entrance').\n"
+        "2. In `missing`, add ONLY clearly visible small semantic fixtures NOT already covered by any existing box (such as 'Chair', 'Stool', 'Dining Table', 'Snack Bar', 'Bakery Case', 'ATM', 'Basket Stand', 'Locked Cabinet', 'Toilet', 'Sink', 'Register / POS', or 'Door') with accurate [x, y, w, h] in meters.\n"
         f"Existing boxes={json.dumps(compact_obs)}\n"
-        'Return ONLY valid JSON: {"labels": [{"id": "IMP-01", "name": "...", "type": "pos|shelf|entrance", "fixture": "gondola|wall-shelf|fridge|freezer|food-counter|partition|column|null", "elev": 1.45}], "missing": [{"name": "...", "type": "...", "fixture": "...", "x": 0.0, "y": 0.0, "w": 0.5, "h": 0.5, "elev": 1.0, "angle": 0}]}. '
+        'Return ONLY valid JSON: {"labels": [{"id": "IMP-01", "name": "...", "type": "pos|shelf|entrance", "fixture": "gondola|wall-shelf|fridge|freezer|locked-cabinet|endcap|promo-island|checkout-rack|food-counter|snack-bar|bakery-case|seating|chair|atm|basket-stand|locker|partition|column|null", "elev": 1.45}], "missing": [{"name": "...", "type": "...", "fixture": "...", "x": 0.0, "y": 0.0, "w": 0.5, "h": 0.5, "elev": 1.0, "angle": 0}]}. '
         f"ceilingHeight={ceiling_height:.1f}."
     )
     payload = json.dumps({
@@ -1732,7 +2030,7 @@ def _try_cloud_vision_refine(
                     upd["name"] = str(lbl["name"])[:40]
                 if lbl.get("type") in ("shelf", "pos", "entrance") and (not upd.get("name") or upd.get("type") == "shelf"):
                     upd["type"] = lbl["type"]
-                if lbl.get("fixture") in ("gondola", "wall-shelf", "fridge", "freezer", "food-counter", "partition", "column") and not upd.get("name"):
+                if lbl.get("fixture") in VALID_FIXTURES and not upd.get("name"):
                     upd["fixture"] = lbl["fixture"]
                 elif upd["type"] != "shelf":
                     upd.pop("fixture", None)
@@ -1829,7 +2127,7 @@ def _estimate_scale_ransac(
                     if 0.003 <= r <= 0.12:
                         ratios.append(r)
 
-    if len(ratios) < 3:
+    if len(ratios) < 2:
         return None
 
     best_inliers: list[float] = []
@@ -1837,7 +2135,8 @@ def _estimate_scale_ransac(
         inliers = [r for r in ratios if abs(r - r0) <= 0.08 * r0]
         if len(inliers) > len(best_inliers):
             best_inliers = inliers
-    if len(best_inliers) >= max(3, len(ratios) // 3):
+    min_req = 2 if len(ratios) <= 4 else max(3, len(ratios) // 3)
+    if len(best_inliers) >= min_req:
         return float(np.median(best_inliers))
     return None
 
@@ -1845,7 +2144,7 @@ def _estimate_scale_ransac(
 _AREA_RE = re.compile(r"(?:^|\b)(\d+(?:[.,]\d+)?)\s*(SQM|SQ\.?\s*M|M2|M²|SQFT|SQ\.?\s*FT)", re.IGNORECASE)
 _ZONE_HEADER_RE = re.compile(r"(ORDERING|SEATING|DINING|LOUNGE|AREA)", re.IGNORECASE)
 _CAPTION_ONLY_RE = re.compile(
-    r"^(RETAIL|RETALL|DISPLAY|AREA|LAYOUT|SQM|SEATING|ORDERING|COUNTER|KITCHEN|STORAGE|TOILET|PWD|ENTRANCE|EXIT|FIRE)$"
+    r"^(RETAIL|RETALL|DISPLAY|AREA|LAYOUT|SQM|SEATING|ORDERING|COUNTER|KITCHEN|STORAGE|TOILET|PWD|ENTRANCE|EXIT|FIRE|KINH|LOIDI|LO1DI)$"
 )
 
 
@@ -1894,7 +2193,7 @@ def _dist_point_to_poly_boundary(px: float, py: float, poly: list[list[float]]) 
 
 
 def _heal_perimeter_door_notches(poly: list[list[float]] | None) -> list[list[float]] | None:
-    """Flatten narrow triangular inward indentations on outer walls caused by open perimeter door leaves."""
+    """Flatten narrow 1-3 vertex inward indentations on outer walls caused by open single/double door leaves."""
     if not poly or len(poly) < 5:
         return poly
 
@@ -1913,30 +2212,39 @@ def _heal_perimeter_door_notches(poly: list[list[float]] | None) -> list[list[fl
         removed = False
         n = len(pts)
         base_area = _poly_area(pts)
-        for i in range(n):
-            prev = pts[(i - 1) % n]
-            curr = pts[i]
-            nxt = pts[(i + 1) % n]
-            is_h_span = abs(prev[1] - nxt[1]) <= 0.14 and abs(nxt[0] - prev[0]) <= 2.4
-            is_v_span = abs(prev[0] - nxt[0]) <= 0.14 and abs(nxt[1] - prev[1]) <= 2.4
-            if is_h_span:
-                lo_x, hi_x = min(prev[0], nxt[0]), max(prev[0], nxt[0])
-                depth = abs(curr[1] - 0.5 * (prev[1] + nxt[1]))
-                if lo_x - 0.15 <= curr[0] <= hi_x + 0.15 and 0.18 <= depth <= 1.65:
-                    cand = pts[:i] + pts[i + 1 :]
-                    if _poly_area(cand) > base_area + 0.05:
-                        pts = cand
-                        removed = True
-                        break
-            elif is_v_span:
-                lo_y, hi_y = min(prev[1], nxt[1]), max(prev[1], nxt[1])
-                depth = abs(curr[0] - 0.5 * (prev[0] + nxt[0]))
-                if lo_y - 0.15 <= curr[1] <= hi_y + 0.15 and 0.18 <= depth <= 1.65:
-                    cand = pts[:i] + pts[i + 1 :]
-                    if _poly_area(cand) > base_area + 0.05:
-                        pts = cand
-                        removed = True
-                        break
+        for span_k in (1, 2, 3):
+            if n - span_k < 4:
+                continue
+            for i in range(n):
+                prev = pts[(i - 1) % n]
+                nxt = pts[(i + span_k) % n]
+                run = [pts[(i + k) % n] for k in range(span_k)]
+                is_h_span = abs(prev[1] - nxt[1]) <= 0.22 and abs(nxt[0] - prev[0]) <= 2.6
+                is_v_span = abs(prev[0] - nxt[0]) <= 0.22 and abs(nxt[1] - prev[1]) <= 2.6
+                if is_h_span:
+                    lo_x, hi_x = min(prev[0], nxt[0]), max(prev[0], nxt[0])
+                    avg_y = 0.5 * (prev[1] + nxt[1])
+                    depths = [abs(c[1] - avg_y) for c in run]
+                    if all(lo_x - 0.18 <= c[0] <= hi_x + 0.18 for c in run) and 0.18 <= max(depths) <= 1.65:
+                        drop_idx = {(i + k) % n for k in range(span_k)}
+                        cand = [pts[idx] for idx in range(n) if idx not in drop_idx]
+                        if len(cand) >= 3 and _poly_area(cand) > base_area + 0.05:
+                            pts = cand
+                            removed = True
+                            break
+                elif is_v_span:
+                    lo_y, hi_y = min(prev[1], nxt[1]), max(prev[1], nxt[1])
+                    avg_x = 0.5 * (prev[0] + nxt[0])
+                    depths = [abs(c[0] - avg_x) for c in run]
+                    if all(lo_y - 0.18 <= c[1] <= hi_y + 0.18 for c in run) and 0.18 <= max(depths) <= 1.65:
+                        drop_idx = {(i + k) % n for k in range(span_k)}
+                        cand = [pts[idx] for idx in range(n) if idx not in drop_idx]
+                        if len(cand) >= 3 and _poly_area(cand) > base_area + 0.05:
+                            pts = cand
+                            removed = True
+                            break
+            if removed:
+                break
         if not removed:
             break
     # Prune now-collinear perimeter points left after removing the V-notch
@@ -2040,6 +2348,377 @@ def _finalize_doors_and_furniture(
     return cleaned
 
 
+def _apply_trim_box(mask: np.ndarray, trim_box: tuple[int, int, int, int] | None, border_px: int = 4) -> np.ndarray:
+    """Zero out outer image border and OCR margin trim bands on a binary mask."""
+    ih, iw = mask.shape[:2]
+    out = mask.copy()
+    if border_px > 0:
+        out[:border_px, :] = 0
+        out[-border_px:, :] = 0
+        out[:, :border_px] = 0
+        out[:, -border_px:] = 0
+    if trim_box is not None:
+        tl, tt, tr, tb = trim_box
+        if tt > 0:
+            out[:tt, :] = 0
+        if tb < ih:
+            out[tb:, :] = 0
+        if tl > 0:
+            out[:, :tl] = 0
+        if tr < iw:
+            out[:, tr:] = 0
+    return out
+
+
+def _filter_components_by_span(mask: np.ndarray, min_span_px: int) -> np.ndarray:
+    """Keep connected components whose bounding span >= min_span_px without filling enclosed room loops."""
+    out = np.zeros_like(mask)
+    num_c, cc_lbl, cc_stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    for cid in range(1, num_c):
+        cx = int(cc_stats[cid, cv2.CC_STAT_LEFT])
+        cy = int(cc_stats[cid, cv2.CC_STAT_TOP])
+        cw = int(cc_stats[cid, cv2.CC_STAT_WIDTH])
+        ch = int(cc_stats[cid, cv2.CC_STAT_HEIGHT])
+        if max(cw, ch) >= min_span_px:
+            out[cy : cy + ch, cx : cx + cw][cc_lbl[cy : cy + ch, cx : cx + cw] == cid] = 255
+    return out
+
+
+def _extract_shaded_and_double_walls(
+    norm_gray: np.ndarray,
+    wall_input: np.ndarray,
+    bin_thresh: int,
+    sat: np.ndarray,
+    has_neutral_dark: bool,
+    iw: int,
+    ih: int,
+    ocr_items: list[dict[str, Any]] | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Detect gray-filled double-line walls and hollow parallel double-line/glazing walls."""
+    if has_neutral_dark:
+        shaded_band = np.where((norm_gray < bin_thresh) & (sat < 45), np.uint8(255), np.uint8(0))
+    else:
+        shaded_band = np.where(norm_gray < bin_thresh, np.uint8(255), np.uint8(0))
+
+    k_shade = max(4, min(6, min(iw, ih) // 110))
+    shaded_open = cv2.morphologyEx(shaded_band, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (k_shade, k_shade)), iterations=1)
+    k_thick = max(15, min(29, int(min(iw, ih) * 0.032))) | 1
+    wide_blocks = cv2.morphologyEx(shaded_open, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (k_thick, k_thick)), iterations=1)
+    thin_shaded = cv2.subtract(shaded_open, cv2.dilate(wide_blocks, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))))
+
+    min_span = max(24, int(min(iw, ih) * 0.04))
+    outline_dil = cv2.dilate(wall_input, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)), iterations=1)
+    shaded_walls = np.zeros_like(thin_shaded)
+    num_s, s_lbl, s_stats, _ = cv2.connectedComponentsWithStats(thin_shaded, connectivity=8)
+    for sid in range(1, num_s):
+        sx = int(s_stats[sid, cv2.CC_STAT_LEFT])
+        sy = int(s_stats[sid, cv2.CC_STAT_TOP])
+        sw = int(s_stats[sid, cv2.CC_STAT_WIDTH])
+        sh = int(s_stats[sid, cv2.CC_STAT_HEIGHT])
+        if max(sw, sh) < min_span:
+            continue
+        # Require dark outline contact so plain light-gray background smudges are ignored
+        if np.any(outline_dil[sy : sy + sh, sx : sx + sw] > 0):
+            shaded_walls[sy : sy + sh, sx : sx + sw][s_lbl[sy : sy + sh, sx : sx + sw] == sid] = 255
+
+    # Suppress text blocks before closing parallel lines so labels like '60m2' or '6m' don't bridge into blobs
+    wall_for_dbl = wall_input.copy()
+    for it in ocr_items or []:
+        bx0 = max(0, int(it["x0"]) - 3)
+        by0 = max(0, int(it["y0"]) - 3)
+        bx1 = min(iw, int(it["x1"]) + 3)
+        by1 = min(ih, int(it["y1"]) + 3)
+        if bx1 > bx0 and by1 > by0 and (bx1 - bx0) < iw * 0.40 and (by1 - by0) < ih * 0.25:
+            wall_for_dbl[by0:by1, bx0:bx1] = 0
+
+    # Bridge narrow gaps between parallel thin dark strokes (hollow CAD double-line/hatched walls)
+    k_dbl = max(5, min(15, int(min(iw, ih) * 0.018))) | 1
+    dbl_v = cv2.morphologyEx(wall_for_dbl, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (k_dbl, 1)))
+    dbl_h = cv2.morphologyEx(wall_for_dbl, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (1, k_dbl)))
+    dbl_raw = cv2.morphologyEx(cv2.bitwise_or(dbl_v, dbl_h), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (4, 4)))
+    wide_dbl = cv2.morphologyEx(dbl_raw, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (k_thick, k_thick)), iterations=1)
+    dbl_thin = cv2.subtract(dbl_raw, cv2.dilate(cv2.bitwise_or(wide_blocks, wide_dbl), cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))))
+    double_walls = _filter_components_by_span(dbl_thin, min_span)
+
+    return shaded_walls, double_walls
+
+
+def _prepare_raster_masks(
+    img: np.ndarray,
+    ocr_items: list[dict[str, Any]] | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Normalize dark-mode polarity, low contrast, and colored CAD ink into consistent masks.
+
+    Returns (work_img, norm_gray, binary, wall_input, black_ink, shaded_walls, double_walls).
+    """
+    ih, iw = img.shape[:2]
+    gray0 = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    # Invert dark-mode / blueprint-negative images (light lines on dark background)
+    if float(np.median(gray0)) < 110.0:
+        work_img = 255 - img
+        work_gray = 255 - gray0
+    else:
+        work_img = img
+        work_gray = gray0
+
+    p2, p95 = np.percentile(work_gray, [2, 95])
+    if (p95 - p2) < 160.0 and (p95 - p2) > 15.0:
+        lo = max(0.0, float(p2) - 8.0)
+        hi = max(lo + 1.0, float(p95))
+        norm_gray = np.clip((work_gray.astype(np.float32) - lo) * (255.0 / (hi - lo)), 0, 255).astype(np.uint8)
+    else:
+        norm_gray = work_gray
+
+    bg_ref = float(np.percentile(norm_gray, 92))
+    bin_thresh = min(220, int(round(bg_ref - 35)))
+    wall_thresh = min(155, int(round(bg_ref * 0.60)))
+    black_thresh = min(115, int(round(bg_ref * 0.44)))
+
+    max_ch = np.max(work_img, axis=2)
+    min_ch = np.min(work_img, axis=2)
+    sat = max_ch.astype(np.int16) - min_ch.astype(np.int16)
+
+    # Keep colored CAD dimension suppression only when neutral dark ink already carries the structure;
+    # otherwise (e.g. all-blue/sepia/colored CAD drawings) preserve chromatic lines as walls & fixtures.
+    has_neutral_dark = float(np.mean((norm_gray < wall_thresh) & (sat < 45))) >= 0.003
+
+    block_sz = max(15, min(61, (min(iw, ih) // 24) | 1))
+    adapt = cv2.adaptiveThreshold(
+        norm_gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, block_sz, 14
+    )
+    adapt_gated = (adapt > 0) & (norm_gray < min(232, int(round(bg_ref - 12))))
+
+    if has_neutral_dark:
+        neutral_bin = np.where(((norm_gray < bin_thresh) | adapt_gated) & (sat < 45), np.uint8(255), np.uint8(0))
+        # Preserve >=3px thick/filled colored fixtures (e.g. cyan/yellow CAD blocks) while dropping 1-2px colored dim lines
+        all_dark = np.where((norm_gray < bin_thresh) | (min_ch < min(180, int(round(bg_ref * 0.72)))), np.uint8(255), np.uint8(0))
+        colored_solid = cv2.morphologyEx(all_dark, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)), iterations=1)
+        binary = cv2.bitwise_or(neutral_bin, colored_solid)
+        wall_input = np.where((norm_gray < wall_thresh) & (sat < 38), np.uint8(255), np.uint8(0))
+        black_ink = np.where((norm_gray < black_thresh) & (sat < 38), np.uint8(255), np.uint8(0))
+    else:
+        chroma_thresh = min(180, int(round(bg_ref * 0.72)))
+        binary = np.where((norm_gray < bin_thresh) | (min_ch < chroma_thresh) | adapt_gated, np.uint8(255), np.uint8(0))
+        wall_input = np.where((norm_gray < wall_thresh) | (min_ch < min(155, int(round(bg_ref * 0.62)))), np.uint8(255), np.uint8(0))
+        black_ink = np.where((norm_gray < black_thresh) | (min_ch < min(125, int(round(bg_ref * 0.50)))), np.uint8(255), np.uint8(0))
+
+    shaded_walls, double_walls = _extract_shaded_and_double_walls(
+        norm_gray, wall_input, bin_thresh, sat, has_neutral_dark, iw, ih, ocr_items=ocr_items
+    )
+    return work_img, norm_gray, binary, wall_input, black_ink, shaded_walls, double_walls
+
+
+def _flood_interior_from_walls(wall_union: np.ndarray, close_k: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[Any], float]:
+    seal_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (close_k, close_k))
+    wall_sealed = cv2.morphologyEx(wall_union, cv2.MORPH_CLOSE, seal_kernel, iterations=1)
+    return _eval_flood_from_sealed(wall_sealed)
+
+
+def _eval_flood_from_sealed(wall_sealed: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[Any], float]:
+    padded = cv2.copyMakeBorder(wall_sealed, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=0)
+    ff_mask = np.zeros((padded.shape[0] + 2, padded.shape[1] + 2), dtype=np.uint8)
+    cv2.floodFill(padded, ff_mask, (0, 0), 128)
+    interior_mask = np.where(padded[2:-2, 2:-2] != 128, np.uint8(255), np.uint8(0))
+    poly_mask = cv2.morphologyEx(interior_mask, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5)), iterations=1)
+    wall_contours, _ = cv2.findContours(poly_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not wall_contours:
+        wall_contours, _ = cv2.findContours(wall_sealed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    fill_ratio = 0.0
+    if wall_contours:
+        outer_cnt = max(wall_contours, key=cv2.contourArea)
+        cnt_area = cv2.contourArea(outer_cnt)
+        if cnt_area > 1.0:
+            _, _, cbw, cbh = cv2.boundingRect(outer_cnt)
+            bbox_fill = cnt_area / max(1.0, float(cbw * cbh))
+            cnt_mask = np.zeros_like(interior_mask)
+            cv2.drawContours(cnt_mask, [outer_cnt], -1, 255, -1)
+            mask_fill = float(np.count_nonzero(cv2.bitwise_and(interior_mask, cnt_mask))) / cnt_area
+            fill_ratio = min(mask_fill, bbox_fill)
+    return wall_sealed, interior_mask, poly_mask, list(wall_contours), fill_ratio
+
+
+def _seal_and_flood_with_fallback(
+    wall_union: np.ndarray,
+    iw: int,
+    ih: int,
+    base_k: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[Any], float]:
+    wall_sealed, interior_mask, poly_mask, wall_contours, fill_ratio = _flood_interior_from_walls(wall_union, base_k)
+    min_area = iw * ih * 0.08
+    max_area = max((cv2.contourArea(c) for c in wall_contours), default=0.0)
+    best_score = max_area * fill_ratio if fill_ratio >= 0.42 else 0.0
+
+    if max_area < min_area or fill_ratio < 0.42:
+        for mult in (0.025, 0.05):
+            alt_k = max(base_k + 4, int(min(iw, ih) * mult)) | 1
+            ws, im, pm, wc, fr = _flood_interior_from_walls(wall_union, alt_k)
+            alt_area = max((cv2.contourArea(c) for c in wc), default=0.0)
+            cand_score = alt_area * fr if fr >= 0.42 else alt_area * fr * 0.25
+            if cand_score > best_score and alt_area >= min_area:
+                wall_sealed, interior_mask, poly_mask, wall_contours, fill_ratio = ws, im, pm, wc, fr
+                max_area = alt_area
+                best_score = cand_score
+            if max_area >= min_area and fill_ratio >= 0.42:
+                break
+
+    # Directional H/V closing to bridge wide doorway / open storefront gaps without smudging interior rooms
+    if max_area < min_area or fill_ratio < 0.68:
+        for mult in (0.14, 0.24, 0.38):
+            k_dir = max(25, int(min(iw, ih) * mult)) | 1
+            # Zero-pad before MORPH_CLOSE so OpenCV's erode border doesn't extend walls out to image borders
+            padded_u = cv2.copyMakeBorder(wall_union, k_dir, k_dir, k_dir, k_dir, cv2.BORDER_CONSTANT, value=0)
+            h_sealed = cv2.morphologyEx(padded_u, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (k_dir, 3)))[k_dir:-k_dir, k_dir:-k_dir]
+            v_sealed = cv2.morphologyEx(padded_u, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (3, k_dir)))[k_dir:-k_dir, k_dir:-k_dir]
+            ws, im, pm, wc, fr = _eval_flood_from_sealed(cv2.bitwise_or(h_sealed, v_sealed))
+            alt_area = max((cv2.contourArea(c) for c in wc), default=0.0)
+            cand_score = alt_area * fr if fr >= 0.42 else 0.0
+            if cand_score > best_score and alt_area >= min_area:
+                wall_sealed, interior_mask, poly_mask, wall_contours, fill_ratio = ws, im, pm, wc, fr
+                max_area = alt_area
+                best_score = cand_score
+            if max_area >= min_area and fill_ratio >= 0.72:
+                break
+
+    return wall_sealed, interior_mask, poly_mask, wall_contours, max_area if fill_ratio >= 0.42 else 0.0
+
+
+def _extract_outer_interior(
+    wall_union: np.ndarray,
+    iw: int,
+    ih: int,
+    used_cubicasa: bool,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[Any], np.ndarray | None]:
+    """Flood-fill outer perimeter with progressive gap sealing and thin sheet-border rejection."""
+    base_k = 7 if used_cubicasa else 5
+    min_area = iw * ih * 0.08
+    wall_sealed, interior_mask, poly_mask, wall_contours, _ = _seal_and_flood_with_fallback(
+        wall_union, iw, ih, base_k
+    )
+
+    # If the outer contour hugs nearly the whole sheet (>84% area), check if it's a thin page/CAD border frame
+    stripped_frame_mask: np.ndarray | None = None
+    if wall_contours:
+        outer_cnt = max(wall_contours, key=cv2.contourArea)
+        outer_area = cv2.contourArea(outer_cnt)
+        _, _, obw, obh = cv2.boundingRect(outer_cnt)
+        if obw >= iw * 0.82 and obh >= ih * 0.82 and (outer_area / max(1.0, float(obw * obh))) >= 0.82:
+            num_c, cc_lbl, cc_stats, _ = cv2.connectedComponentsWithStats(wall_union, connectivity=8)
+            frame_mask = np.zeros_like(wall_union)
+            found_frame = False
+            for cid in range(1, num_c):
+                cw = int(cc_stats[cid, cv2.CC_STAT_WIDTH])
+                ch = int(cc_stats[cid, cv2.CC_STAT_HEIGHT])
+                ca = int(cc_stats[cid, cv2.CC_STAT_AREA])
+                if cw >= iw * 0.82 and ch >= ih * 0.82 and (ca / max(1, cw * ch)) < 0.08:
+                    frame_mask[cc_lbl == cid] = 255
+                    found_frame = True
+            if found_frame:
+                f_nz = max(1, int(np.count_nonzero(frame_mask)))
+                f_thick_nz = int(np.count_nonzero(cv2.erode(frame_mask, cv2.getStructuringElement(cv2.MORPH_RECT, (4, 4)))))
+                if f_thick_nz < f_nz * 0.25:
+                    cand_union = cv2.subtract(wall_union, frame_mask)
+                    ws, im, pm, wc, inner_area = _seal_and_flood_with_fallback(cand_union, iw, ih, base_k)
+                    if min_area <= inner_area < outer_area * 0.90 and wc:
+                        fx, fy, fw, fh = cv2.boundingRect(frame_mask)
+                        ix, iy, ibw, ibh = cv2.boundingRect(max(wc, key=cv2.contourArea))
+                        inset_sides = (
+                            (ix - fx >= iw * 0.015)
+                            + ((fx + fw) - (ix + ibw) >= iw * 0.015)
+                            + (iy - fy >= ih * 0.015)
+                            + ((fy + fh) - (iy + ibh) >= ih * 0.015)
+                        )
+                        if inset_sides >= 3:
+                            wall_sealed, interior_mask, poly_mask, wall_contours = ws, im, pm, wc
+                            stripped_frame_mask = frame_mask
+
+    return wall_sealed, interior_mask, poly_mask, wall_contours, stripped_frame_mask
+
+
+def _carve_l_notch_if_present(
+    floor_poly: list[list[float]] | None,
+    thick_walls: np.ndarray,
+    room_walls: np.ndarray,
+    candidates: list[tuple[float, dict[str, Any]]],
+    rx0: int,
+    ry0: int,
+    rw_px: int,
+    rh_px: int,
+    width_m: float,
+    height_m: float,
+) -> list[list[float]] | None:
+    """When an outer contour collapses to a 4-pt box across an L-notch, carve the empty corner quadrant."""
+    if not floor_poly or len(floor_poly) != 4:
+        return floor_poly
+    edge_h = max(4, int(rh_px * 0.04))
+    edge_w = max(4, int(rw_px * 0.04))
+    y_lo, y_hi = int(rh_px * 0.14), int(rh_px * 0.42)
+    y_lo_bot, y_hi_bot = int(rh_px * 0.58), int(rh_px * 0.86)
+    x_lo_l, x_hi_l = int(rw_px * 0.38), int(rw_px * 0.75)
+    x_lo_r, x_hi_r = int(rw_px * 0.25), int(rw_px * 0.62)
+
+    corner_specs = [
+        (
+            "tr",
+            thick_walls[ry0 : ry0 + edge_h, rx0 + int(rw_px * 0.55) : rx0 + rw_px],
+            thick_walls[ry0 : ry0 + int(rh_px * 0.22), rx0 + rw_px - edge_w : rx0 + rw_px],
+            (y_lo, y_hi, int(rw_px * 0.45), rw_px),
+            (0, y_hi, x_lo_r, x_hi_r),
+        ),
+        (
+            "tl",
+            thick_walls[ry0 : ry0 + edge_h, rx0 : rx0 + int(rw_px * 0.45)],
+            thick_walls[ry0 : ry0 + int(rh_px * 0.22), rx0 : rx0 + edge_w],
+            (y_lo, y_hi, 0, int(rw_px * 0.55)),
+            (0, y_hi, x_lo_l, x_hi_l),
+        ),
+        (
+            "br",
+            thick_walls[ry0 + rh_px - edge_h : ry0 + rh_px, rx0 + int(rw_px * 0.55) : rx0 + rw_px],
+            thick_walls[ry0 + int(rh_px * 0.78) : ry0 + rh_px, rx0 + rw_px - edge_w : rx0 + rw_px],
+            (y_lo_bot, y_hi_bot, int(rw_px * 0.45), rw_px),
+            (y_lo_bot, rh_px, x_lo_r, x_hi_r),
+        ),
+        (
+            "bl",
+            thick_walls[ry0 + rh_px - edge_h : ry0 + rh_px, rx0 : rx0 + int(rw_px * 0.45)],
+            thick_walls[ry0 + int(rh_px * 0.78) : ry0 + rh_px, rx0 : rx0 + edge_w],
+            (y_lo_bot, y_hi_bot, 0, int(rw_px * 0.55)),
+            (y_lo_bot, rh_px, x_lo_l, x_hi_l),
+        ),
+    ]
+
+    for cname, edge_a, edge_b, (hy0, hy1, hx0, hx1), (vy0, vy1, vx0, vx1) in corner_specs:
+        if hy1 <= hy0 or vx1 <= vx0 or edge_a.size == 0 or edge_b.size == 0:
+            continue
+        if float(np.mean(edge_a > 0)) >= 0.08 or float(np.mean(edge_b > 0)) >= 0.08:
+            continue
+        row_sums = np.sum(room_walls[hy0:hy1, hx0:hx1] > 0, axis=1)
+        col_sums = np.sum(room_walls[vy0:vy1, vx0:vx1] > 0, axis=0)
+        if not (len(row_sums) and np.max(row_sums) > rw_px * 0.25 and len(col_sums) and np.max(col_sums) > rh_px * 0.12):
+            continue
+        y_cut_px = hy0 + int(np.argmax(row_sums))
+        x_cut_px = vx0 + int(np.argmax(col_sums))
+        nx = _round2((x_cut_px / rw_px) * width_m)
+        ny = _round2((y_cut_px / rh_px) * height_m)
+        if not (2.0 < nx < width_m - 2.0 and 1.2 < ny < height_m - 2.0):
+            continue
+        if cname == "tr":
+            in_notch = lambda ox, oy: ox > nx + 0.3 and oy < ny - 0.3
+            poly_out = [[0.0, 0.0], [nx, 0.0], [nx, ny], [_round2(width_m), ny], [_round2(width_m), _round2(height_m)], [0.0, _round2(height_m)]]
+        elif cname == "tl":
+            in_notch = lambda ox, oy: ox < nx - 0.3 and oy < ny - 0.3
+            poly_out = [[nx, 0.0], [_round2(width_m), 0.0], [_round2(width_m), _round2(height_m)], [0.0, _round2(height_m)], [0.0, ny], [nx, ny]]
+        elif cname == "br":
+            in_notch = lambda ox, oy: ox > nx + 0.3 and oy > ny + 0.3
+            poly_out = [[0.0, 0.0], [_round2(width_m), 0.0], [_round2(width_m), ny], [nx, ny], [nx, _round2(height_m)], [0.0, _round2(height_m)]]
+        else:
+            in_notch = lambda ox, oy: ox < nx - 0.3 and oy > ny + 0.3
+            poly_out = [[0.0, 0.0], [_round2(width_m), 0.0], [_round2(width_m), _round2(height_m)], [nx, _round2(height_m)], [nx, ny], [0.0, ny]]
+        if not any(in_notch(o["x"] + o["w"] * 0.5, o["y"] + o["h"] * 0.5) for _, o in candidates):
+            return poly_out
+    return floor_poly
+
+
 def _parse_raster_image(
     raw: bytes,
     mime_type: str,
@@ -2073,8 +2752,12 @@ def _parse_raster_image(
     # Step 0 (Online Structure Plan): If online & key configured, read high-level structure & rooms FIRST
     structure_plan = None if prefer_offline else _try_online_structure_plan(raw, mime_type)
 
+    # Normalize dark-mode polarity before OCR; then extract masks using OCR text suppression on double-line walls
+    gray0 = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    work_img = (255 - img) if float(np.median(gray0)) < 110.0 else img
+
     # Step 1: Run Local tiled multi-angle OCR + OpenCV/CubiCasa geometry (pixel-locked to drawing)
-    ocr_data = _run_multi_angle_ocr(img, progress_cb=progress_cb)
+    ocr_data = _run_multi_angle_ocr(work_img, progress_cb=progress_cb)
     ocr_w = ocr_data["ocr_w"]
     ocr_h = ocr_data["ocr_h"]
     trim_box = ocr_data["trim_box"]
@@ -2083,6 +2766,10 @@ def _parse_raster_image(
     ocr_labels = ocr_data["labels"]
     raw_ocr_words = ocr_data["raw_words"]
 
+    _, norm_gray, binary, wall_input_raw, black_ink_raw, shaded_walls_raw, double_walls_raw = _prepare_raster_masks(
+        img, ocr_items=ocr_items
+    )
+
     # 1b. Read OCR words + Online Structure Plan so we know what rooms & fixtures to expect before segmenting geometry
     expectations = _build_ocr_expectations(raw_ocr_words)
     if structure_plan and structure_plan.get("storeName") and name in ("Bản vẽ nhập", "Mặt bằng từ bản vẽ"):
@@ -2090,99 +2777,108 @@ def _parse_raster_image(
     elif expectations["store_title"] and name in ("Bản vẽ nhập", "Mặt bằng từ bản vẽ"):
         name = expectations["store_title"][:40]
 
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    # 1. Crisp neutral-ink binary mask (gray < 215, low saturation) so blue CAD dimension lines vanish
-    max_ch = np.max(img, axis=2)
-    min_ch = np.min(img, axis=2)
-    sat = max_ch.astype(np.int16) - min_ch.astype(np.int16)
-    binary = np.where((gray < 215) & (sat < 45), np.uint8(255), np.uint8(0))
-
-    # For architectural walls: keep only dark neutral-black ink (gray < 145, low saturation)
-    wall_input = np.where((gray < 145) & (sat < 35), np.uint8(255), np.uint8(0))
-    # Clear thin outer image border (4px) so JPG frame lines don't turn L-shapes into rectangles
-    wall_input[:4, :] = 0
-    wall_input[-4:, :] = 0
-    wall_input[:, :4] = 0
-    wall_input[:, -4:] = 0
-    if trim_box is not None:
-        tl, tt, tr, tb = trim_box
-        if tt > 0:
-            wall_input[:tt, :] = 0
-        if tb < ih:
-            wall_input[tb:, :] = 0
-        if tl > 0:
-            wall_input[:, :tl] = 0
-        if tr < iw:
-            wall_input[:, tr:] = 0
+    wall_input = _apply_trim_box(wall_input_raw, trim_box, border_px=4)
+    shaded_walls = _apply_trim_box(shaded_walls_raw, trim_box, border_px=4)
+    double_walls = _apply_trim_box(double_walls_raw, trim_box, border_px=4)
 
     # 2. Isolate thick architectural walls: tiled CubiCasa5k Mask2Former wall segmentation, fallback to OpenCV ink mask
-    dl_walls = predict_cubicasa_wall_mask_tiled(img, progress_cb=progress_cb)
+    dl_walls = predict_cubicasa_wall_mask_tiled(work_img, progress_cb=progress_cb)
     used_cubicasa = dl_walls is not None
     if used_cubicasa:
-        thick_walls = dl_walls
-        if trim_box is not None:
-            tl, tt, tr, tb = trim_box
-            if tt > 0:
-                thick_walls[:tt, :] = 0
-            if tb < ih:
-                thick_walls[tb:, :] = 0
-            if tl > 0:
-                thick_walls[:, :tl] = 0
-            if tr < iw:
-                thick_walls[:, tr:] = 0
+        thick_walls = _apply_trim_box(dl_walls, trim_box, border_px=0)
     else:
-        wall_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
-        thick_walls = cv2.morphologyEx(wall_input, cv2.MORPH_OPEN, wall_kernel, iterations=1)
+        open3 = cv2.morphologyEx(wall_input, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)), iterations=1)
+        if min(iw, ih) >= 480:
+            open5 = cv2.morphologyEx(wall_input, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5)), iterations=1)
+            open4 = cv2.morphologyEx(wall_input, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (4, 4)), iterations=1)
+            if int(np.count_nonzero(open5)) >= max(200, int(np.count_nonzero(open3) * 0.22)):
+                solid_walls = open5
+            elif int(np.count_nonzero(open4)) >= max(200, int(np.count_nonzero(open3) * 0.25)):
+                solid_walls = open4
+            else:
+                solid_walls = open3
+        else:
+            solid_walls = open3
+        # Augment sparse dark walls with gray-filled CAD walls (and double-line walls if both solid & shaded are empty)
+        if float(np.mean(solid_walls > 0)) < 0.012:
+            if float(np.mean(shaded_walls > 0)) >= 0.008:
+                thick_walls = cv2.bitwise_or(solid_walls, shaded_walls)
+            else:
+                thick_walls = cv2.bitwise_or(solid_walls, double_walls)
+        else:
+            thick_walls = solid_walls
 
-    # Pure thick dark-ink architectural walls:
-    # Require >= 3px thick black ink (erosion by 2x2) intersected with CubiCasa5k so 1-2px shelf/counter borders
-    # and gray-filled checkout counters are NEVER mistaken for Partition Walls.
+    # Intersect CubiCasa5k with thick dark OR gray-filled wall bands when that preserves structure;
+    # otherwise trust CubiCasa5k directly (prevents faint/gray/colored walls from erasing DL masks).
     if used_cubicasa:
-        black_ink = np.where((gray < 105) & (sat < 35), np.uint8(255), np.uint8(0))
-        black_ink[:4, :] = 0
-        black_ink[-4:, :] = 0
-        black_ink[:, :4] = 0
-        black_ink[:, -4:] = 0
-        if trim_box is not None:
-            tl, tt, tr, tb = trim_box
-            if tt > 0:
-                black_ink[:tt, :] = 0
-            if tb < ih:
-                black_ink[tb:, :] = 0
-            if tl > 0:
-                black_ink[:, :tl] = 0
-            if tr < iw:
-                black_ink[:, tr:] = 0
-        thick_black = cv2.erode(black_ink, cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2)), iterations=1)
+        black_ink = _apply_trim_box(black_ink_raw, trim_box, border_px=4)
+        erode2 = cv2.erode(black_ink, cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2)), iterations=1)
+        if min(iw, ih) >= 650:
+            erode4 = cv2.erode(black_ink, cv2.getStructuringElement(cv2.MORPH_RECT, (4, 4)), iterations=1)
+            erode3 = cv2.erode(black_ink, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)), iterations=1)
+            if int(np.count_nonzero(erode4)) >= max(200, int(np.count_nonzero(erode2) * 0.22)):
+                thick_black = erode4
+            elif int(np.count_nonzero(erode3)) >= max(200, int(np.count_nonzero(erode2) * 0.25)):
+                thick_black = erode3
+            else:
+                thick_black = erode2
+        else:
+            thick_black = erode2
         thick_black_dil = cv2.dilate(thick_black, cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5)), iterations=1)
-        arch_walls_raw = cv2.bitwise_and(thick_walls, thick_black_dil)
-        # Keep only elongated wall components (>= 8% of image span) so small dark icons (ATM, POS boxes) aren't treated as walls
-        arch_walls = np.zeros_like(arch_walls_raw)
-        aw_cnts, _ = cv2.findContours(arch_walls_raw, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        min_wall_px = max(24, int(min(iw, ih) * 0.08))
-        for ac in aw_cnts:
-            _, _, abw, abh = cv2.boundingRect(ac)
-            if max(abw, abh) >= min_wall_px:
-                cv2.drawContours(arch_walls, [ac], -1, 255, -1)
+        structural_ink = cv2.bitwise_or(thick_black_dil, shaded_walls)
+        inter_walls = cv2.bitwise_and(thick_walls, structural_ink)
+        tw_nz = max(1, int(np.count_nonzero(thick_walls)))
+        arch_walls_raw = inter_walls if int(np.count_nonzero(inter_walls)) >= max(300, int(tw_nz * 0.06)) else thick_walls
+        # Augment with shaded_walls components that are long or touch existing walls (ignores isolated furniture endcaps)
+        if float(np.mean(shaded_walls > 0)) >= 0.008:
+            wall_touch = cv2.dilate(cv2.bitwise_or(arch_walls_raw, thick_walls), cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5)))
+            long_min = max(30, int(min(iw, ih) * 0.14))
+            num_s, s_lbl, s_stats, _ = cv2.connectedComponentsWithStats(shaded_walls, connectivity=8)
+            for sid in range(1, num_s):
+                sx = int(s_stats[sid, cv2.CC_STAT_LEFT])
+                sy = int(s_stats[sid, cv2.CC_STAT_TOP])
+                sw = int(s_stats[sid, cv2.CC_STAT_WIDTH])
+                sh = int(s_stats[sid, cv2.CC_STAT_HEIGHT])
+                if max(sw, sh) >= long_min or np.any(wall_touch[sy : sy + sh, sx : sx + sw] > 0):
+                    arch_walls_raw[sy : sy + sh, sx : sx + sw][s_lbl[sy : sy + sh, sx : sx + sw] == sid] = 255
+        min_wall_px = max(20, int(min(iw, ih) * 0.06))
+        arch_walls = _filter_components_by_span(arch_walls_raw, min_wall_px)
     else:
-        arch_walls = thick_walls
+        long_min = max(30, int(min(iw, ih) * 0.14))
+        arch_walls = _filter_components_by_span(thick_walls, long_min)
+        if not np.any(arch_walls):
+            arch_walls = thick_walls
 
-    seal_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (7 if used_cubicasa else 5, 7 if used_cubicasa else 5))
-    # Combine CubiCasa5k walls with trimmed neutral-dark CAD ink so thin entrance/glass wall lines never leak floodFill
-    wall_union = cv2.bitwise_or(thick_walls, wall_input)
-    wall_sealed = cv2.morphologyEx(wall_union, cv2.MORPH_CLOSE, seal_kernel, iterations=1)
+    # Prefer thick/shaded/double-line walls for outer perimeter flood-fill so 1px outer dimension lines don't warp floorPolygon;
+    # fall back to including raw wall_input only if thick walls alone fail to enclose a solid interior.
+    wall_union_clean = cv2.bitwise_or(thick_walls, cv2.bitwise_or(shaded_walls, double_walls))
+    wall_sealed, interior_mask, poly_mask, wall_contours, stripped_frame = _extract_outer_interior(
+        wall_union_clean, iw, ih, used_cubicasa
+    )
+    cnt_ok = bool(wall_contours) and cv2.contourArea(max(wall_contours, key=cv2.contourArea)) >= iw * ih * 0.08
+    if cnt_ok:
+        oc = max(wall_contours, key=cv2.contourArea)
+        _, _, ocbw, ocbh = cv2.boundingRect(oc)
+        cnt_ok = (cv2.contourArea(oc) / max(1.0, float(ocbw * ocbh))) >= 0.42
+    if not cnt_ok:
+        wall_in_scoped = wall_input.copy()
+        clean_nz = cv2.findNonZero(wall_union_clean)
+        if clean_nz is not None:
+            cx, cy, cw_c, ch_c = cv2.boundingRect(clean_nz)
+            if cw_c >= iw * 0.45 and ch_c >= ih * 0.45:
+                scoped_mask = np.zeros_like(wall_input)
+                scoped_mask[max(0, cy - 4) : min(ih, cy + ch_c + 4), max(0, cx - 4) : min(iw, cx + cw_c + 4)] = 255
+                wall_in_scoped = cv2.bitwise_and(wall_input, scoped_mask)
+        wall_union = cv2.bitwise_or(wall_union_clean, wall_in_scoped)
+        wall_sealed, interior_mask, poly_mask, wall_contours, stripped_frame = _extract_outer_interior(
+            wall_union, iw, ih, used_cubicasa
+        )
+    if stripped_frame is not None:
+        frame_dil = cv2.dilate(stripped_frame, cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5)), iterations=1)
+        binary = cv2.subtract(binary, frame_dil)
+        arch_walls = cv2.subtract(arch_walls, frame_dil)
+        thick_walls = cv2.subtract(thick_walls, frame_dil)
 
-    # Pad by 2px so flood-fill from (0, 0) wraps cleanly around the entire exterior
-    padded = cv2.copyMakeBorder(wall_sealed, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=0)
-    ff_mask = np.zeros((padded.shape[0] + 2, padded.shape[1] + 2), dtype=np.uint8)
-    cv2.floodFill(padded, ff_mask, (0, 0), 128)
-    interior_mask = np.where(padded[2:-2, 2:-2] != 128, np.uint8(255), np.uint8(0))
-
-    # Smooth tiny 2-3px dimension-tick spikes on interior_mask before tracing outer floorPolygon
-    poly_mask = cv2.morphologyEx(interior_mask, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5)), iterations=1)
-    wall_contours, _ = cv2.findContours(poly_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    if not wall_contours:
-        wall_contours, _ = cv2.findContours(wall_sealed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     floor_poly: list[list[float]] | None = None
     rx0, ry0, rw_px, rh_px = 0, 0, iw, ih
 
@@ -2194,12 +2890,19 @@ def _parse_raster_image(
             rh_px = max(1, rh_px)
 
     # Compute exact room dimensions using cropped room bounds (priority: user override > calibrationLine > OCR > RANSAC > default)
-    if m_per_px is None and (not ocr_w or not ocr_h):
-        ransac_mpp = _estimate_scale_ransac(ocr_items, binary, rx0, ry0, rw_px, rh_px)
-        if ransac_mpp is not None:
-            rw_cand, rh_cand = rw_px * ransac_mpp, rh_px * ransac_mpp
-            if 3.0 <= rw_cand <= 40.0 and 3.0 <= rh_cand <= 40.0:
-                m_per_px = ransac_mpp
+    if m_per_px is None:
+        need_ransac = (not ocr_w or not ocr_h)
+        if not need_ransac and ocr_w and ocr_h:
+            img_asp = rw_px / max(1, rh_px)
+            ocr_asp = ocr_w / max(0.1, ocr_h)
+            if max(img_asp / ocr_asp, ocr_asp / img_asp) > 1.45:
+                need_ransac = True
+        if need_ransac:
+            ransac_mpp = _estimate_scale_ransac(ocr_items, binary, rx0, ry0, rw_px, rh_px)
+            if ransac_mpp is not None:
+                rw_cand, rh_cand = rw_px * ransac_mpp, rh_px * ransac_mpp
+                if 3.0 <= rw_cand <= 40.0 and 3.0 <= rh_cand <= 40.0:
+                    m_per_px = ransac_mpp
 
     if width_override and height_override:
         width_m, height_m = width_override, height_override
@@ -2274,13 +2977,19 @@ def _parse_raster_image(
     # 4. Inside the room crop, subtract ONLY perimeter wall band + thin interior partition lines (never erase interior shelves!)
     room_bin = binary[ry0 : ry0 + rh_px, rx0 : rx0 + rw_px].copy()
     room_int = interior_mask[ry0 : ry0 + rh_px, rx0 : rx0 + rw_px]
-    perim_pad = max(6, int(min(rw_px, rh_px) * 0.024))
+    perim_pad = max(
+        3,
+        min(
+            int(min(rw_px, rh_px) * 0.020),
+            max(4, int((0.14 / max(1.0, min(width_m, height_m))) * min(rw_px, rh_px))),
+        ),
+    )
     perim_band = cv2.subtract(room_int, cv2.erode(room_int, cv2.getStructuringElement(cv2.MORPH_RECT, (perim_pad * 2 + 1, perim_pad * 2 + 1))))
     wall_sub = cv2.dilate(cv2.bitwise_or(perim_band, wall_lines_mask), cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)), iterations=1)
     room_fixtures = cv2.bitwise_and(cv2.subtract(room_bin, wall_sub), room_int)
     room_fixtures = _clean_fixture_mask(
         room_fixtures,
-        gray[ry0 : ry0 + rh_px, rx0 : rx0 + rw_px],
+        norm_gray[ry0 : ry0 + rh_px, rx0 : rx0 + rw_px],
         arch_walls[ry0 : ry0 + rh_px, rx0 : rx0 + rw_px],
         ocr_items,
         rx0,
@@ -2293,10 +3002,92 @@ def _parse_raster_image(
     ext_contours, hierarchy = cv2.findContours(shelf_close, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
     hier = hierarchy[0] if hierarchy is not None else None
 
-    for idx, cnt in enumerate(ext_contours):
+    def _emit_rect_fixture(
+        ox: float,
+        oy: float,
+        ow: float,
+        oh: float,
+        ang: float,
+        px_x: int,
+        px_y: int,
+        px_bw: int,
+        px_bh: int,
+        fill_ratio: float | None = None,
+    ) -> None:
+        is_pos_ocr = any((rx0 + px_x) <= pcx <= (rx0 + px_x + px_bw) and (ry0 + px_y) <= pcy <= (ry0 + px_y + px_bh) for pcx, pcy in pos_centers)
+        near_wall = ox < 0.45 or oy < 0.45 or (ox + ow) > (width_m - 0.45) or (oy + oh) > (height_m - 0.45)
+        aspect = max(ow, oh) / max(0.1, min(ow, oh))
+        if is_pos_ocr:
+            item = {"type": "pos", "x": ox, "y": oy, "w": ow, "h": oh, "elev": 1.1, "angle": ang}
+        elif aspect >= 6.0 and min(ow, oh) <= 0.28:
+            item = {"type": "shelf", "fixture": "partition", "x": ox, "y": oy, "w": ow, "h": oh, "elev": ceiling_height, "angle": ang}
+        elif ow <= 0.65 and oh <= 0.65 and aspect <= 1.6:
+            roi_ink = float(np.mean(room_fixtures[px_y : px_y + px_bh, px_x : px_x + px_bw] > 0)) if px_bw > 0 and px_bh > 0 else 1.0
+            is_round_stool = fill_ratio is not None and 0.64 <= fill_ratio <= 0.84 and roi_ink < 0.48
+            if is_round_stool and not near_wall:
+                item = {"type": "shelf", "fixture": "chair", "x": ox, "y": oy, "w": ow, "h": oh, "elev": DEFAULT_ELEV["chair"], "angle": ang}
+            else:
+                item = {"type": "shelf", "fixture": "column", "x": ox, "y": oy, "w": ow, "h": oh, "elev": ceiling_height, "angle": ang}
+        elif near_wall and min(ow, oh) <= 0.75:
+            item = {"type": "shelf", "fixture": "wall-shelf", "x": ox, "y": oy, "w": ow, "h": oh, "elev": 1.8, "angle": ang}
+        elif 0.72 <= min(ow, oh) and max(ow, oh) <= 1.65 and aspect <= 1.5 and not near_wall:
+            item = {"type": "shelf", "fixture": "promo-island", "x": ox, "y": oy, "w": ow, "h": oh, "elev": DEFAULT_ELEV["promo-island"], "angle": ang}
+        else:
+            item = {"type": "shelf", "fixture": "gondola", "x": ox, "y": oy, "w": ow, "h": oh, "elev": 1.45, "angle": ang}
+        candidates.append((ow * oh, item))
+
+    norm_gray_crop = norm_gray[ry0 : ry0 + rh_px, rx0 : rx0 + rw_px]
+    bg_ref_crop = float(np.percentile(norm_gray_crop, 92)) if norm_gray_crop.size else 255.0
+    wall_thresh_crop = min(155, int(round(bg_ref_crop * 0.60)))
+
+    def _try_split_shaded_web(web_cnt: np.ndarray, web_area: float) -> list[np.ndarray]:
+        """Split abutting gray-shaded CAD shelves that welded across dark divider lines."""
+        w_mask = np.zeros_like(shelf_close)
+        cv2.drawContours(w_mask, [web_cnt], -1, 255, -1)
+        w_mask = cv2.bitwise_and(w_mask, shelf_close)
+        mask_px = int(np.count_nonzero(w_mask))
+        if mask_px < 120:
+            return []
+        shaded_fill = np.where((w_mask > 0) & (norm_gray_crop >= wall_thresh_crop), np.uint8(255), np.uint8(0))
+        shaded_px = int(np.count_nonzero(shaded_fill))
+        dark_px = mask_px - shaded_px
+        if (shaded_px / max(1, mask_px)) < 0.35 or (dark_px / max(1, mask_px)) < 0.03:
+            return []
+        sub_cnts, _ = cv2.findContours(shaded_fill, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        valid_subs: list[np.ndarray] = []
+        valid_area = 0.0
+        for sc in sub_cnts:
+            sc_area = cv2.contourArea(sc)
+            if sc_area < 80:
+                continue
+            _, _, sbw, sbh = cv2.boundingRect(sc)
+            sow = (sbw / rw_px) * width_m
+            soh = (sbh / rh_px) * height_m
+            if sow > width_m * 0.88 or soh > height_m * 0.88 or (sow * soh) > (width_m * height_m) * 0.18:
+                continue
+            if min(sow, soh) < 0.24 or max(sow, soh) < 0.45:
+                continue
+            s_rect = cv2.minAreaRect(sc)
+            s_obb_area = max(1.0, float(s_rect[1][0] * s_rect[1][1]))
+            s_aabb_area = max(1.0, float(sbw * sbh))
+            s_use_obb = s_obb_area < s_aabb_area * 0.80 and min(s_rect[1]) > 4
+            s_fill = sc_area / (s_obb_area if s_use_obb else s_aabb_area)
+            if s_fill < 0.60:
+                continue
+            valid_subs.append(sc)
+            valid_area += sc_area
+        if len(valid_subs) >= 2 and valid_area >= max(1.0, web_area) * 0.42:
+            return valid_subs
+        return []
+
+    contour_queue: list[tuple[np.ndarray, int, int]] = [
+        (cnt, int(hier[idx][3]) if hier is not None else -1, idx)
+        for idx, cnt in enumerate(ext_contours)
+    ]
+
+    for cnt, parent_idx, orig_idx in contour_queue:
         # Skip inner holes of normal-sized fixtures (prevents gondola sub-cell fragmentation);
         # ONLY process holes when their parent outer contour is an oversized web (e.g. shelves linked by 1px CAD dimension lines).
-        parent_idx = int(hier[idx][3]) if hier is not None else -1
         if parent_idx != -1:
             _, _, pbw, pbh = cv2.boundingRect(ext_contours[parent_idx])
             pow_m = (pbw / rw_px) * width_m
@@ -2321,20 +3112,72 @@ def _parse_raster_image(
 
         eff_w = obb_w_m if use_obb else ow
         eff_h = obb_h_m if use_obb else oh
+        rect_fill_raw = area / (obb_area if use_obb else aabb_area)
+        is_long_clean_shelf = (
+            min(eff_w, eff_h) <= 1.25
+            and (eff_w * eff_h) <= (width_m * height_m) * 0.16
+            and ow <= width_m * 0.88
+            and oh <= height_m * 0.88
+            and rect_fill_raw >= 0.72
+        )
 
-        if ow > width_m * 0.65 or oh > height_m * 0.65:
-            continue
-        if (eff_w * eff_h) > (width_m * height_m) * 0.20:
+        is_oversized = (
+            (not is_long_clean_shelf and (ow > width_m * 0.65 or oh > height_m * 0.65))
+            or (eff_w * eff_h) > (width_m * height_m) * 0.20
+        )
+        if is_oversized:
+            # Break 1-2px CAD leader/dimension lines or dark dividers merging shaded fixtures into one giant web
+            if parent_idx == -1 and orig_idx >= 0:
+                shaded_subs = _try_split_shaded_web(cnt, area)
+                if shaded_subs:
+                    contour_queue.extend((sc, -1, -2) for sc in shaded_subs)
+                    continue
+                web_mask = np.zeros_like(shelf_close)
+                cv2.drawContours(web_mask, [cnt], -1, 255, -1)
+                web_mask = cv2.bitwise_and(web_mask, shelf_close)
+                split_k = 3 if min(rw_px, rh_px) < 1200 else 5
+                split_web = cv2.morphologyEx(
+                    web_mask, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (split_k, split_k)), iterations=1
+                )
+                sub_cnts, _ = cv2.findContours(split_web, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                for sc in sub_cnts:
+                    _, _, sbw, sbh = cv2.boundingRect(sc)
+                    sow = (sbw / rw_px) * width_m
+                    soh = (sbh / rh_px) * height_m
+                    if sow <= width_m * 0.85 and soh <= height_m * 0.85 and (sow * soh) <= (width_m * height_m) * 0.20:
+                        contour_queue.append((sc, -1, -2))
             continue
         if max(eff_w, eff_h) < 0.35 or min(eff_w, eff_h) < 0.18:
             continue
         if parent_idx != -1 and (max(eff_w, eff_h) > 5.0 or min(eff_w, eff_h) > 2.2):
             continue
 
-        rect_fill = area / (obb_area if use_obb else aabb_area)
+        rect_fill = rect_fill_raw
         if rect_fill < (0.55 if parent_idx != -1 else 0.52):
-            # Bent / L-shaped counter -> emit a single seamless custom polygon obstacle!
+            # Recover open-bordered wireframe CAD fixtures (1-2px border with small gaps)
+            if parent_idx == -1 and rect_fill < 0.18 and 0.35 <= max(ow, oh) <= 5.5 and 0.18 <= min(ow, oh) <= 3.0:
+                wf_roi = cv2.copyMakeBorder(room_fixtures[y : y + bh, x : x + bw], 4, 4, 4, 4, cv2.BORDER_CONSTANT, value=0)
+                wf_k = max(11, close_k + 8) | 1
+                wf_closed = cv2.morphologyEx(
+                    wf_roi, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (wf_k, wf_k)), iterations=1
+                )
+                wf_cnts, _ = cv2.findContours(wf_closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                if len(wf_cnts) == 1:
+                    wf_area = cv2.contourArea(wf_cnts[0])
+                    if wf_area / aabb_area >= 0.55:
+                        _emit_rect_fixture(ox, oy, ow, oh, 0.0, x, y, bw, bh)
+                continue
+            # Bent / L-shaped counter -> split abutting shaded perimeter shelves first, else emit single polygon obstacle
             if parent_idx == -1 and 0.18 <= rect_fill < 0.52 and max(ow, oh) >= 1.1:
+                has_pos_in_bbox = any(
+                    (rx0 + x) <= pcx <= (rx0 + x + bw) and (ry0 + y) <= pcy <= (ry0 + y + bh)
+                    for pcx, pcy in pos_centers
+                )
+                if orig_idx >= 0 and max(ow, oh) >= 1.8 and not has_pos_in_bbox:
+                    shaded_subs = _try_split_shaded_web(cnt, area)
+                    if shaded_subs:
+                        contour_queue.extend((sc, -1, -2) for sc in shaded_subs)
+                        continue
                 cand_mask = np.zeros_like(shelf_close)
                 cv2.drawContours(cand_mask, [cnt], -1, 255, -1)
                 cand_mask = cv2.bitwise_and(cand_mask, shelf_close)
@@ -2346,9 +3189,55 @@ def _parse_raster_image(
                     iterations=1,
                 )
                 open_cnts, _ = cv2.findContours(opened, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-                poly_cnt = max(open_cnts, key=cv2.contourArea) if open_cnts else cnt
-                if cv2.contourArea(poly_cnt) < area * 0.35:
-                    poly_cnt = cnt
+                best_open = max(open_cnts, key=cv2.contourArea) if open_cnts else None
+                open_area = cv2.contourArea(best_open) if best_open is not None else 0.0
+                if open_area < area * 0.28 and not has_pos_in_bbox:
+                    # Hollow wireframe web linked by thin dimension lines (not a solid L-shaped counter):
+                    # extract clean inner shelf holes / solid sub-blocks instead of emitting a giant polygon.
+                    if hier is not None and orig_idx >= 0:
+                        for c_idx, c_cnt in enumerate(ext_contours):
+                            if int(hier[c_idx][3]) != orig_idx:
+                                continue
+                            hx, hy, hbw, hbh = cv2.boundingRect(c_cnt)
+                            hw_m = (hbw / rw_px) * width_m
+                            hh_m = (hbh / rh_px) * height_m
+                            h_area = cv2.contourArea(c_cnt)
+                            if (
+                                h_area / max(1.0, float(hbw * hbh)) >= 0.55
+                                and 0.18 <= min(hw_m, hh_m) <= 2.2
+                                and 0.35 <= max(hw_m, hh_m) <= 5.0
+                                and (hw_m * hh_m) <= 5.5
+                            ):
+                                _emit_rect_fixture((hx / rw_px) * width_m, (hy / rh_px) * height_m, hw_m, hh_m, 0.0, hx, hy, hbw, hbh)
+                    else:
+                        sub_h, sub_hier = cv2.findContours(cand_mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+                        sh0 = sub_hier[0] if sub_hier is not None else None
+                        emitted_inner = False
+                        if sh0 is not None:
+                            for s_idx, s_cnt in enumerate(sub_h):
+                                if int(sh0[s_idx][3]) == -1:
+                                    continue
+                                hx, hy, hbw, hbh = cv2.boundingRect(s_cnt)
+                                hw_m = (hbw / rw_px) * width_m
+                                hh_m = (hbh / rh_px) * height_m
+                                h_area = cv2.contourArea(s_cnt)
+                                if (
+                                    h_area / max(1.0, float(hbw * hbh)) >= 0.58
+                                    and 0.18 <= min(hw_m, hh_m) <= 2.2
+                                    and 0.35 <= max(hw_m, hh_m) <= 5.0
+                                    and (hw_m * hh_m) <= 5.5
+                                ):
+                                    _emit_rect_fixture((hx / rw_px) * width_m, (hy / rh_px) * height_m, hw_m, hh_m, 0.0, hx, hy, hbw, hbh)
+                                    emitted_inner = True
+                        if not emitted_inner:
+                            for oc_sub in open_cnts:
+                                _, _, sbw, sbh = cv2.boundingRect(oc_sub)
+                                sow, soh = (sbw / rw_px) * width_m, (sbh / rh_px) * height_m
+                                if 0.24 <= min(sow, soh) <= 2.2 and 0.40 <= max(sow, soh) <= 5.0:
+                                    contour_queue.append((oc_sub, -1, -2))
+                    continue
+
+                poly_cnt = best_open if (best_open is not None and open_area >= area * 0.35) else cnt
                 px_b, py_b, pbw_b, pbh_b = cv2.boundingRect(poly_cnt)
                 pox_m = (px_b / rw_px) * width_m
                 poy_m = (py_b / rh_px) * height_m
@@ -2378,9 +3267,9 @@ def _parse_raster_image(
                         "angle": 0.0,
                     }))
                     # Extract enclosed hollow child cabinets attached to this bent contour (e.g. Magazines, Lotto)
-                    if hier is not None:
+                    if hier is not None and orig_idx >= 0:
                         for c_idx, c_cnt in enumerate(ext_contours):
-                            if int(hier[c_idx][3]) != idx:
+                            if int(hier[c_idx][3]) != orig_idx:
                                 continue
                             hx, hy, hbw, hbh = cv2.boundingRect(c_cnt)
                             h_area = cv2.contourArea(c_cnt)
@@ -2419,21 +3308,28 @@ def _parse_raster_image(
         else:
             ang = 0.0
 
-        is_pos_ocr = any((rx0 + x) <= pcx <= (rx0 + x + bw) and (ry0 + y) <= pcy <= (ry0 + y + bh) for pcx, pcy in pos_centers)
-        near_wall = ox < 0.45 or oy < 0.45 or (ox + ow) > (width_m - 0.45) or (oy + oh) > (height_m - 0.45)
-        aspect = max(ow, oh) / max(0.1, min(ow, oh))
-        if is_pos_ocr:
-            item = {"type": "pos", "x": ox, "y": oy, "w": ow, "h": oh, "elev": 1.1, "angle": ang}
-        elif aspect >= 6.0 and min(ow, oh) <= 0.28:
-            item = {"type": "shelf", "fixture": "partition", "x": ox, "y": oy, "w": ow, "h": oh, "elev": ceiling_height, "angle": ang}
-        elif ow <= 0.65 and oh <= 0.65 and aspect <= 1.6:
-            item = {"type": "shelf", "fixture": "column", "x": ox, "y": oy, "w": ow, "h": oh, "elev": ceiling_height, "angle": ang}
-        elif near_wall and min(ow, oh) <= 0.75:
-            item = {"type": "shelf", "fixture": "wall-shelf", "x": ox, "y": oy, "w": ow, "h": oh, "elev": 1.8, "angle": ang}
-        else:
-            item = {"type": "shelf", "fixture": "gondola", "x": ox, "y": oy, "w": ow, "h": oh, "elev": 1.45, "angle": ang}
+        has_pos_rect = any((rx0 + x) <= pcx <= (rx0 + x + bw) and (ry0 + y) <= pcy <= (ry0 + y + bh) for pcx, pcy in pos_centers)
+        ink_dens = float(np.mean(room_fixtures[y : y + bh, x : x + bw] > 0)) if bw > 0 and bh > 0 else 1.0
+        if not has_pos_rect and min(eff_w, eff_h) >= 1.25 and max(eff_w, eff_h) >= 2.2 and ink_dens < 0.28:
+            sub_roi = shelf_close[y : y + bh, x : x + bw]
+            sub_h, sub_hier = cv2.findContours(sub_roi, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+            sh0 = sub_hier[0] if sub_hier is not None else None
+            inner_rects: list[tuple[int, int, int, int, float, float]] = []
+            if sh0 is not None:
+                for s_idx, s_cnt in enumerate(sub_h):
+                    if int(sh0[s_idx][3]) == -1:
+                        continue
+                    hx, hy, hbw, hbh = cv2.boundingRect(s_cnt)
+                    hw_m, hh_m = (hbw / rw_px) * width_m, (hbh / rh_px) * height_m
+                    h_area = cv2.contourArea(s_cnt)
+                    if h_area / max(1.0, float(hbw * hbh)) >= 0.72 and min(hw_m, hh_m) >= 0.28 and max(hw_m, hh_m) >= 0.45 and (hw_m * hh_m) >= 0.30:
+                        inner_rects.append((x + hx, y + hy, hbw, hbh, hw_m, hh_m))
+            if len(inner_rects) >= 2:
+                for rx_i, ry_i, rw_i, rh_i, rwm_i, rhm_i in inner_rects:
+                    _emit_rect_fixture((rx_i / rw_px) * width_m, (ry_i / rh_px) * height_m, rwm_i, rhm_i, 0.0, rx_i, ry_i, rw_i, rh_i)
+                continue
 
-        candidates.append((ow * oh, item))
+        _emit_rect_fixture(ox, oy, ow, oh, ang, x, y, bw, bh, fill_ratio=rect_fill)
 
     # 4b. Extract enclosed perimeter cooler/counter pockets bounded by wall_sub on 1 side & fixture lines on 3 sides
     pocket_fixtures = room_fixtures.copy()
@@ -2451,7 +3347,17 @@ def _parse_raster_image(
     pocket_occ = cv2.bitwise_or(pocket_close, wall_sub_crop)
     pockets = cv2.bitwise_and(cv2.bitwise_not(pocket_occ), room_int)
     p_cnts, _ = cv2.findContours(pockets, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    wall_touch_zone = cv2.dilate(wall_sub_crop, cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5)), iterations=1)
+    rim_k = max(13, perim_pad * 2 + 5) | 1
+    room_rim = cv2.subtract(
+        room_int,
+        cv2.erode(room_int, cv2.getStructuringElement(cv2.MORPH_RECT, (rim_k, rim_k)), borderType=cv2.BORDER_CONSTANT, borderValue=0),
+    )
+    wall_touch_zone = cv2.bitwise_or(
+        cv2.dilate(cv2.bitwise_or(wall_sub_crop, arch_crop_full), cv2.getStructuringElement(cv2.MORPH_RECT, (11, 11)), iterations=1),
+        room_rim,
+    )
+    swing_pockets: list[dict[str, Any]] = []
+    swing_door_zones: list[tuple[float, float, float, float]] = []
     for pc in p_cnts:
         parea = cv2.contourArea(pc)
         px, py, pbw, pbh = cv2.boundingRect(pc)
@@ -2460,16 +3366,81 @@ def _parse_raster_image(
         pow_m = (pbw / rw_px) * width_m
         poh_m = (pbh / rh_px) * height_m
         parea_m = pow_m * poh_m
-        if parea_m > 5.5 or min(pow_m, poh_m) < 0.20 or min(pow_m, poh_m) > 1.25 or max(pow_m, poh_m) < 0.40 or max(pow_m, poh_m) > 4.5:
-            continue
-        if parea / max(1.0, float(pbw * pbh)) < 0.65:
-            continue
-        # Must touch a wall on at least one edge (distinguishes perimeter coolers/counters from empty floor bays)
+        p_fill = parea / max(1.0, float(pbw * pbh))
         roi_touch = wall_touch_zone[py : py + pbh, px : px + pbw]
-        if float(np.mean(roi_touch > 0)) < 0.04:
-            continue
+        touch_px = int(np.count_nonzero(roi_touch))
+        touch_ratio = float(touch_px) / max(1.0, float(pbw * pbh))
         pox_m = (px / rw_px) * width_m
         poy_m = (py / rh_px) * height_m
+
+        # Recover white-filled angled/L-shaped POS counters enclosed against perimeter wall
+        is_pos_pocket = any(
+            (rx0 + px) <= pcx <= (rx0 + px + pbw) and (ry0 + py) <= pcy <= (ry0 + py + pbh)
+            for pcx, pcy in pos_centers
+        )
+        if is_pos_pocket and 0.20 <= p_fill <= 0.92 and parea_m >= 0.35 and max(pow_m, poh_m) <= 6.0 and touch_px >= 12:
+            eps_pos = 0.012 * cv2.arcLength(pc, True)
+            approx_pos = cv2.approxPolyDP(pc, eps_pos, True)
+            pos_item: dict[str, Any] = {
+                "type": "pos",
+                "x": pox_m,
+                "y": poy_m,
+                "w": pow_m,
+                "h": poh_m,
+                "elev": 1.05,
+                "angle": 0.0,
+            }
+            if p_fill < 0.68 and len(approx_pos) >= 4:
+                pos_item["fixture"] = "food-counter"
+                pos_item["polygon"] = [
+                    [_round2(((pt[0][0] - px) / rw_px) * width_m), _round2(((pt[0][1] - py) / rh_px) * height_m)]
+                    for pt in approx_pos
+                ]
+            candidates.append((parea_m + 3.0, pos_item))
+            continue
+
+        # Detect quarter-circle white door-swing pockets flush against continuous solid perimeter walls
+        wall_dists = {
+            "top": poy_m,
+            "bottom": max(0.0, height_m - (poy_m + poh_m)),
+            "left": pox_m,
+            "right": max(0.0, width_m - (pox_m + pow_m)),
+        }
+        wall_side, min_wall_d = min(wall_dists.items(), key=lambda kv: kv[1])
+        swing_aspect = max(pow_m, poh_m) / max(0.1, min(pow_m, poh_m))
+        has_lbl_inside = any(
+            (rx0 + px) <= lbl["cx"] <= (rx0 + px + pbw) and (ry0 + py) <= lbl["cy"] <= (ry0 + py + pbh)
+            for lbl in ocr_labels
+        )
+        white_fill_ratio = float(np.mean(norm_gray_crop[py : py + pbh, px : px + pbw] > 225))
+        approx_sw = cv2.approxPolyDP(pc, 0.018 * cv2.arcLength(pc, True), True)
+        if (
+            (min_wall_d <= 0.22 or (min_wall_d <= 0.35 and touch_ratio >= 0.02))
+            and 0.38 <= min(pow_m, poh_m) <= 1.20
+            and max(pow_m, poh_m) <= 1.30
+            and swing_aspect <= 1.55
+            and 0.48 <= p_fill <= 0.88
+            and len(approx_sw) >= 5
+            and not has_lbl_inside
+            and white_fill_ratio >= 0.68
+        ):
+            swing_pockets.append({
+                "wall": wall_side,
+                "x0": pox_m,
+                "y0": poy_m,
+                "x1": pox_m + pow_m,
+                "y1": poy_m + poh_m,
+            })
+            swing_door_zones.append((pox_m, poy_m, pox_m + pow_m, poy_m + poh_m))
+            continue
+
+        if parea_m > 5.5 or min(pow_m, poh_m) < 0.20 or min(pow_m, poh_m) > 1.25 or max(pow_m, poh_m) < 0.40 or max(pow_m, poh_m) > 4.5:
+            continue
+        if p_fill < 0.65:
+            continue
+        # Must touch a wall on at least one edge (distinguishes perimeter coolers/counters from empty floor bays)
+        if touch_ratio < 0.04:
+            continue
         candidates.append((parea_m + 0.5, {
             "type": "shelf",
             "fixture": "wall-shelf",
@@ -2481,36 +3452,78 @@ def _parse_raster_image(
             "angle": 0.0,
         }))
 
-    # 5. If outer contour still collapsed to a 4-point rectangle (e.g. JPEG dimension frame around an L-shape notch),
-    # check if any corner quadrant is empty exterior space bounded by interior walls and carve a 6-point L-shape.
+    swing_doors: list[dict[str, Any]] = []
+    for side in ("top", "bottom", "left", "right"):
+        side_sw = [s for s in swing_pockets if s["wall"] == side]
+        if not side_sw:
+            continue
+        horiz = side in ("top", "bottom")
+        side_sw.sort(key=lambda s: s["x0"] if horiz else s["y0"])
+        groups: list[list[dict[str, Any]]] = []
+        for sw in side_sw:
+            if not groups:
+                groups.append([sw])
+                continue
+            prev = groups[-1][-1]
+            if horiz:
+                gap = sw["x0"] - prev["x1"]
+                perp_ov = min(prev["y1"], sw["y1"]) - max(prev["y0"], sw["y0"])
+                span = sw["x1"] - groups[-1][0]["x0"]
+            else:
+                gap = sw["y0"] - prev["y1"]
+                perp_ov = min(prev["x1"], sw["x1"]) - max(prev["x0"], sw["x0"])
+                span = sw["y1"] - groups[-1][0]["y0"]
+            if gap <= 0.35 and perp_ov >= 0.25 and span <= 2.6:
+                groups[-1].append(sw)
+            else:
+                groups.append([sw])
+        for grp in groups:
+            mx0 = min(s["x0"] for s in grp)
+            my0 = min(s["y0"] for s in grp)
+            mx1 = max(s["x1"] for s in grp)
+            my1 = max(s["y1"] for s in grp)
+            if horiz:
+                dw = max(0.75, min(2.6, mx1 - mx0))
+                dh = 0.26
+                dx = max(0.0, min(width_m - dw, mx0))
+                dy = max(0.0, my0 - 0.14) if side == "top" else max(0.0, min(height_m - dh, my1 - 0.12))
+            else:
+                dw = 0.26
+                dh = max(0.75, min(2.6, my1 - my0))
+                dy = max(0.0, min(height_m - dh, my0))
+                dx = max(0.0, mx0 - 0.14) if side == "left" else max(0.0, min(width_m - dw, mx1 - 0.12))
+            swing_doors.append({
+                "name": "Main Entrance" if len(grp) >= 2 else "Door",
+                "type": "entrance",
+                "x": dx,
+                "y": dy,
+                "w": dw,
+                "h": dh,
+                "elev": 2.2,
+                "angle": 0.0,
+            })
+
+    # 5. If outer contour still collapsed to a 4-point rectangle (e.g. dimension frame bridging an L-notch),
+    # check all 4 corner quadrants symmetrically and carve a 6-point L-shape if enclosed by interior walls.
     if floor_poly and len(floor_poly) == 4 and wall_lines_mask.any():
-        y_lo, y_hi = int(rh_px * 0.14), int(rh_px * 0.42)
-        x_lo, x_hi = int(rw_px * 0.25), int(rw_px * 0.62)
-        if y_hi > y_lo and x_hi > x_lo:
-            top_right_outer = thick_walls[ry0 : ry0 + max(4, int(rh_px * 0.04)), rx0 + int(rw_px * 0.55) : rx0 + rw_px]
-            right_top_outer = thick_walls[ry0 : ry0 + int(rh_px * 0.22), rx0 + rw_px - max(4, int(rw_px * 0.04)) : rx0 + rw_px]
-            if np.mean(top_right_outer > 0) < 0.08 and np.mean(right_top_outer > 0) < 0.08:
-                row_sums = np.sum(room_walls[y_lo:y_hi, int(rw_px * 0.45) :] > 0, axis=1)
-                col_sums = np.sum(room_walls[:y_hi, x_lo:x_hi] > 0, axis=0)
-                if len(row_sums) and np.max(row_sums) > rw_px * 0.25 and len(col_sums) and np.max(col_sums) > rh_px * 0.12:
-                    y_cut_px = y_lo + int(np.argmax(row_sums))
-                    x_cut_px = x_lo + int(np.argmax(col_sums))
-                    nx = _round2((x_cut_px / rw_px) * width_m)
-                    ny = _round2((y_cut_px / rh_px) * height_m)
-                    has_obs_in_notch = any((o["x"] + o["w"] * 0.5) > nx + 0.3 and (o["y"] + o["h"] * 0.5) < ny - 0.3 for _, o in candidates)
-                    if not has_obs_in_notch and 2.0 < nx < width_m - 2.0 and 1.2 < ny < height_m - 2.0:
-                        floor_poly = [
-                            [0.0, 0.0],
-                            [nx, 0.0],
-                            [nx, ny],
-                            [_round2(width_m), ny],
-                            [_round2(width_m), _round2(height_m)],
-                            [0.0, _round2(height_m)],
-                        ]
+        floor_poly = _carve_l_notch_if_present(
+            floor_poly, thick_walls, room_walls, candidates, rx0, ry0, rw_px, rh_px, width_m, height_m
+        )
 
     # 5b. Add CAD doors detected by tiled RT-DETRv2 + geometric wall-gap/swing-arc fallback
-    thin_ink = cv2.subtract(binary, cv2.dilate(arch_walls, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))))
-    dl_doors = predict_cad_doors_tiled(img, threshold=0.25, progress_cb=progress_cb)
+    thin_ink = cv2.subtract(
+        binary,
+        cv2.dilate(cv2.bitwise_or(arch_walls, double_walls), cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))),
+    )
+    # Erase recognized OCR text glyphs from thin_ink so shelf/room labels never mimic door swing arcs
+    for it in ocr_items:
+        tx0 = max(0, int(it["x0"]) - 2)
+        ty0 = max(0, int(it["y0"]) - 2)
+        tx1 = min(iw, int(it["x1"]) + 2)
+        ty1 = min(ih, int(it["y1"]) + 2)
+        if tx1 > tx0 and ty1 > ty0 and (tx1 - tx0) < iw * 0.35 and (ty1 - ty0) < ih * 0.20:
+            thin_ink[ty0:ty1, tx0:tx1] = 0
+    dl_doors = predict_cad_doors_tiled(work_img, threshold=0.25, progress_cb=progress_cb)
     detected_doors: list[dict[str, Any]] = []
     for d in dl_doors:
         dx0 = ((d["x0"] - rx0) / rw_px) * width_m
@@ -2536,6 +3549,86 @@ def _parse_raster_image(
         detected_doors.append(gd)
         candidates.append((gd["w"] * gd["h"] + 7.5, gd))
 
+    # Append quarter-circle perimeter swing doors not already covered by DL or wall-gap detection
+    for sd in swing_doors:
+        scx = sd["x"] + sd["w"] * 0.5
+        scy = sd["y"] + sd["h"] * 0.5
+        dup_door = any(
+            abs((dd["x"] + dd["w"] * 0.5) - scx) < 0.90 and abs((dd["y"] + dd["h"] * 0.5) - scy) < 0.90
+            for dd in detected_doors
+        )
+        if not dup_door:
+            detected_doors.append(sd)
+            candidates.append((sd["w"] * sd["h"] + 7.2, sd))
+
+    # Suppress short door-leaf partitions and phantom door-arc column/shelf boxes overlapping swing zones,
+    # as well as thin (non-structural) short partition stubs that merely trace shelf dividers or POS counter edges.
+    fixture_boxes_m = [
+        (float(o["x"]), float(o["y"]), float(o["x"]) + float(o["w"]), float(o["y"]) + float(o["h"]))
+        for _, o in candidates
+        if o.get("type") in ("shelf", "pos") and o.get("fixture") != "partition"
+    ]
+    pos_boxes_m = [
+        (float(o["x"]), float(o["y"]), float(o["x"]) + float(o["w"]), float(o["y"]) + float(o["h"]))
+        for _, o in candidates
+        if o.get("type") == "pos"
+    ]
+    filtered_cands_sw: list[tuple[float, dict[str, Any]]] = []
+    for score, cand in candidates:
+        is_default_part = cand.get("fixture") == "partition" and (
+            not cand.get("name") or cand.get("name") == "Partition Wall"
+        )
+        px0, py0, px1, py1 = cand["x"], cand["y"], cand["x"] + cand["w"], cand["y"] + cand["h"]
+        pcx, pcy = (px0 + px1) * 0.5, (py0 + py1) * 0.5
+        parea_c = max(1e-4, cand["w"] * cand["h"])
+
+        if swing_door_zones and cand.get("type") != "entrance":
+            is_door_artifact = (is_default_part and max(cand["w"], cand["h"]) <= 1.25) or (
+                not cand.get("name") and cand.get("fixture") in ("column", "wall-shelf") and max(cand["w"], cand["h"]) <= 1.25
+            )
+            if is_door_artifact:
+                inside_sw = False
+                for zx0, zy0, zx1, zy1 in swing_door_zones:
+                    ex0, ey0, ex1, ey1 = zx0 - 0.22, zy0 - 0.22, zx1 + 0.22, zy1 + 0.22
+                    if ex0 <= pcx <= ex1 and ey0 <= pcy <= ey1:
+                        inside_sw = True
+                        break
+                    ix = max(0.0, min(px1, ex1) - max(px0, ex0))
+                    iy = max(0.0, min(py1, ey1) - max(py0, ey0))
+                    if (ix * iy) / parea_c >= 0.35:
+                        inside_sw = True
+                        break
+                if inside_sw:
+                    continue
+
+        if is_default_part and max(cand["w"], cand["h"]) <= 4.0 and min(cand["w"], cand["h"]) <= 0.25:
+            ax0 = max(0, min(rw_px - 1, int((px0 / max(0.1, width_m)) * rw_px)))
+            ay0 = max(0, min(rh_px - 1, int((py0 / max(0.1, height_m)) * rh_px)))
+            ax1 = max(ax0 + 1, min(rw_px, int((px1 / max(0.1, width_m)) * rw_px)))
+            ay1 = max(ay0 + 1, min(rh_px, int((py1 / max(0.1, height_m)) * rh_px)))
+            arch_roi = room_walls[ay0:ay1, ax0:ax1]
+            arch_fill = float(np.mean(arch_roi > 0)) if arch_roi.size else 0.0
+            if arch_fill < 0.35:
+                horiz_p = cand["w"] >= cand["h"]
+                p_len = max(1e-4, cand["w"] if horiz_p else cand["h"])
+                def _max_span(boxes: list[tuple[float, float, float, float]]) -> float:
+                    best = 0.0
+                    for fx0, fy0, fx1, fy1 in boxes:
+                        if horiz_p:
+                            if py0 <= fy1 + 0.20 and py1 >= fy0 - 0.20:
+                                best = max(best, min(px1, fx1 + 0.20) - max(px0, fx0 - 0.20))
+                        else:
+                            if px0 <= fx1 + 0.20 and px1 >= fx0 - 0.20:
+                                best = max(best, min(py1, fy1 + 0.20) - max(py0, fy0 - 0.20))
+                    return best
+                if (pos_boxes_m and (_max_span(pos_boxes_m) / p_len) >= 0.70) or (
+                    max(cand["w"], cand["h"]) <= 1.25 and fixture_boxes_m and (_max_span(fixture_boxes_m) / p_len) >= 0.70
+                ):
+                    continue
+
+        filtered_cands_sw.append((score, cand))
+    candidates = filtered_cands_sw
+
     # 5b2. Segment enclosed multi-room zones via planar wall-graph polygonize (fallback to mask flood segmentation)
     if progress_cb:
         progress_cb("rooms", 74, "Đang tách vùng phòng & phân loại không gian thương mại…")
@@ -2552,6 +3645,65 @@ def _parse_raster_image(
         height_m,
         structure_plan=structure_plan,
     )
+    # Drop false sub-rooms enclosed only by thin non-structural lines around counters/furniture (e.g. 4px CASHIER outline)
+    if len(rooms) >= 2 and wall_segments and np.any(arch_crop_full):
+        arch_tol = cv2.dilate(arch_crop_full, cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7)), iterations=1)
+        room_bin_full = binary[ry0 : ry0 + rh_px, rx0 : rx0 + rw_px]
+        false_room_polys: list[list[list[float]]] = []
+        max_r_area = max(float(r.get("areaM2", 0.0)) for r in rooms)
+        for r in rooms:
+            rpoly = r.get("polygon") or []
+            r_area = float(r.get("areaM2", 0.0))
+            if len(rpoly) < 3 or r_area >= max_r_area * 0.45:
+                continue
+            pts_px = np.array(
+                [[int((p[0] / max(0.1, width_m)) * rw_px), int((p[1] / max(0.1, height_m)) * rh_px)] for p in rpoly],
+                dtype=np.int32,
+            )
+            rmask = np.zeros((rh_px, rw_px), dtype=np.uint8)
+            cv2.fillPoly(rmask, [pts_px], 255)
+            # Only measure interior boundary segments (erode perimeter outer rim away)
+            ring = cv2.dilate(rmask, cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))) - cv2.erode(
+                rmask, cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+            )
+            ring_int = cv2.bitwise_and(ring, eroded_int_crop)
+            ring_px = int(np.count_nonzero(ring_int))
+            if ring_px < 20:
+                continue
+            arch_hit = float(np.count_nonzero(cv2.bitwise_and(ring_int, arch_tol))) / float(ring_px)
+            if arch_hit < 0.40:
+                fill_r = float(np.mean(room_bin_full[rmask > 0] > 0)) if np.any(rmask) else 0.0
+                if r.get("kind") == "cashier" or (r_area < 12.0 and fill_r >= 0.30):
+                    false_room_polys.append(rpoly)
+        if false_room_polys:
+            cleaned_segs: list[Any] = []
+            for seg in wall_segments:
+                if isinstance(seg, dict):
+                    sx1, sy1, sx2, sy2 = float(seg["x1"]), float(seg["y1"]), float(seg["x2"]), float(seg["y2"])
+                else:
+                    (sx1, sy1), (sx2, sy2) = seg[0], seg[1]
+                smx = 0.5 * (float(sx1) + float(sx2))
+                smy = 0.5 * (float(sy1) + float(sy2))
+                px_m = max(0, min(rw_px - 1, int((smx / max(0.1, width_m)) * rw_px)))
+                py_m = max(0, min(rh_px - 1, int((smy / max(0.1, height_m)) * rh_px)))
+                on_arch = bool(arch_tol[py_m, px_m] > 0)
+                if not on_arch and any(_dist_point_to_poly_boundary(smx, smy, fp) <= 0.15 for fp in false_room_polys):
+                    continue
+                cleaned_segs.append(seg)
+            if len(cleaned_segs) < len(wall_segments):
+                rooms = polygonize_rooms_from_wall_graph(
+                    cleaned_segs,
+                    floor_poly,
+                    detected_doors,
+                    raw_ocr_words,
+                    rx0,
+                    ry0,
+                    rw_px,
+                    rh_px,
+                    width_m,
+                    height_m,
+                    structure_plan=structure_plan,
+                )
     if not rooms:
         rooms = _extract_rooms_from_walls(room_int, wall_lines_mask, detected_doors, raw_ocr_words, rx0, ry0, rw_px, rh_px, width_m, height_m, structure_plan=structure_plan, floor_poly=floor_poly, partitions=raw_partitions)
     restroom_polys = [r["polygon"] for r in rooms if r.get("kind") == "restroom"]
@@ -2604,15 +3756,66 @@ def _parse_raster_image(
                 if cls[1]:
                     if not (cand.get("polygon") and cand.get("fixture") == "food-counter" and cls[1] == "gondola"):
                         cand["fixture"] = cls[1]
-                    if cls[1] == "fridge":
-                        cand["elev"] = 2.0
-                    elif cand.get("fixture") == "food-counter":
-                        cand["elev"] = 1.05
+                    fix_key = cand.get("fixture") or cls[0]
+                    cand["elev"] = ceiling_height if fix_key in ("partition", "column") else DEFAULT_ELEV.get(fix_key, 1.45)
                 elif cls[0] == "pos":
                     cand.pop("fixture", None)
                     cand["elev"] = 1.1
 
-    # 5d. Ensure critical POS & retail shelf anchors seen by OCR (e.g. ATM, KỆ RAU, 1200X920) are recovered offline
+    # 5c-spatial. Promote unlabeled geometric fixtures using convenience-store spatial context
+    def _box_gap(a: dict[str, Any], b: dict[str, Any]) -> float:
+        gx = max(0.0, max(a["x"], b["x"]) - min(a["x"] + a["w"], b["x"] + b["w"]))
+        gy = max(0.0, max(a["y"], b["y"]) - min(a["y"] + a["h"], b["y"] + b["h"]))
+        return math.hypot(gx, gy)
+
+    seating_anchors = [o for _, o in candidates if o.get("fixture") in ("seating", "snack-bar", "food-counter")]
+    pos_anchors = [o for _, o in candidates if o.get("type") == "pos"]
+    gondola_anchors = [o for _, o in candidates if o.get("type") == "shelf" and o.get("fixture") == "gondola" and max(o["w"], o["h"]) >= 1.50]
+    for _, cand in candidates:
+        if cand.get("name") or cand.get("type") != "shelf":
+            continue
+        fix = cand.get("fixture")
+        if fix == "column" and seating_anchors:
+            if any(_box_gap(cand, s) <= 0.45 for s in seating_anchors):
+                cand["fixture"] = "chair"
+                cand["elev"] = DEFAULT_ELEV["chair"]
+                continue
+        if fix in ("gondola", "wall-shelf") and min(cand["w"], cand["h"]) <= 0.55 and max(cand["w"], cand["h"]) <= 1.60 and pos_anchors:
+            if any(_box_gap(cand, p) <= 0.40 for p in pos_anchors):
+                cand["fixture"] = "checkout-rack"
+                cand["elev"] = DEFAULT_ELEV["checkout-rack"]
+                continue
+        if fix == "gondola" and 0.30 <= min(cand["w"], cand["h"]) <= 0.70 and 0.65 <= max(cand["w"], cand["h"]) <= 1.60 and gondola_anchors:
+            cand_horiz = cand["w"] >= cand["h"]
+            for g in gondola_anchors:
+                if g is cand:
+                    continue
+                g_horiz = g["w"] >= g["h"]
+                if cand_horiz != g_horiz and _box_gap(cand, g) <= 0.25:
+                    cand["fixture"] = "endcap"
+                    cand["elev"] = DEFAULT_ELEV["endcap"]
+                    break
+
+    _FALLBACK_FIXTURE_DIMS: dict[str, tuple[float, float]] = {
+        "gondola": (1.15, 0.55),
+        "wall-shelf": (1.20, 0.45),
+        "fridge": (1.20, 0.65),
+        "freezer": (1.35, 0.75),
+        "locked-cabinet": (1.00, 0.50),
+        "endcap": (0.90, 0.50),
+        "promo-island": (1.00, 1.00),
+        "checkout-rack": (0.85, 0.38),
+        "food-counter": (1.20, 0.60),
+        "snack-bar": (1.30, 0.65),
+        "bakery-case": (1.10, 0.60),
+        "seating": (1.10, 0.75),
+        "chair": (0.48, 0.48),
+        "atm": (0.65, 0.60),
+        "basket-stand": (0.55, 0.55),
+        "locker": (1.00, 0.48),
+    }
+
+    # 5d. Ensure critical POS & retail fixture anchors seen by OCR (e.g. ATM, SNACK BAR, BAKERY, CHAIR, KỆ RAU) are recovered offline
     for lbl in ocr_labels:
         cls = _classify_label(lbl["text"])
         if not cls:
@@ -2626,7 +3829,7 @@ def _parse_raster_image(
         covered = any((o["x"] - 0.20) <= lx <= (o["x"] + o["w"] + 0.20) and (o["y"] - 0.20) <= ly <= (o["y"] + o["h"] + 0.20) for _, o in candidates)
         if covered:
             continue
-        # Zone headers printed in open floor (e.g. 'Ordering Counter', 'Seating Area') should promote nearby unlabeled counters rather than spawning phantom boxes
+        # Zone headers printed in open floor (e.g. 'Ordering Counter', 'Seating Area') should promote nearby unlabeled items rather than spawning phantom boxes
         if _ZONE_HEADER_RE.search(lbl["text"]):
             if cls[0] == "pos":
                 nearby = [
@@ -2644,6 +3847,19 @@ def _parse_raster_image(
                     best_c.pop("fixture", None)
                     best_c["name"] = lbl["text"][:40]
                     best_c["elev"] = 1.05
+            elif cls[1] in ("seating", "snack-bar", "food-counter"):
+                nearby_f = [
+                    o for _, o in candidates
+                    if o.get("fixture") not in ("partition", "column")
+                    and o.get("type") != "entrance"
+                    and not o.get("name")
+                    and math.hypot((o["x"] + o["w"] * 0.5) - lx, (o["y"] + o["h"] * 0.5) - ly) <= 1.6
+                ]
+                if nearby_f:
+                    best_f = min(nearby_f, key=lambda o: math.hypot((o["x"] + o["w"] * 0.5) - lx, (o["y"] + o["h"] * 0.5) - ly))
+                    best_f["fixture"] = cls[1]
+                    best_f["name"] = lbl["text"][:40]
+                    best_f["elev"] = DEFAULT_ELEV.get(cls[1], 1.05)
             continue
         if cls[0] == "pos":
             candidates.append((0.45 * 0.45 + 6.0, {
@@ -2656,9 +3872,8 @@ def _parse_raster_image(
                 "elev": 1.1,
                 "angle": 0.0,
             }))
-        elif cls[1] in ("gondola", "food-counter", "fridge"):
-            # Recover missed retail shelf/island (e.g. KỆ RAU with dense text splitting its contour)
-            sw, sh = (1.15, 0.55) if cls[1] == "gondola" else (1.20, 0.60)
+        elif cls[1] in _FALLBACK_FIXTURE_DIMS:
+            sw, sh = _FALLBACK_FIXTURE_DIMS[cls[1]]
             candidates.append((sw * sh + 2.0, {
                 "name": lbl["text"][:40],
                 "type": "shelf",
@@ -2667,7 +3882,7 @@ def _parse_raster_image(
                 "y": max(0.0, min(height_m - sh, ly - sh * 0.5)),
                 "w": sw,
                 "h": sh,
-                "elev": 1.45 if cls[1] == "gondola" else 1.05,
+                "elev": DEFAULT_ELEV.get(cls[1], 1.45),
                 "angle": 0.0,
             }))
 
@@ -2783,47 +3998,74 @@ def _parse_pdf(
     page = doc[0]
     drawings = page.get_drawings()
 
+    pr = page.rect
+    pw = max(1.0, float(pr.width))
+    ph = max(1.0, float(pr.height))
+
     # Check if vector PDF has meaningful architectural geometry
     rect_items: list[tuple[float, float, float, float]] = []
     line_items: list[tuple[tuple[float, float], tuple[float, float]]] = []
     for d in drawings:
         r = d.get("rect")
-        if r and (r.width > 5 or r.height > 5):
+        items_list = d.get("items") or []
+        is_box_shape = any(it and it[0] in ("re", "qu") for it in items_list) or len(items_list) >= 3
+        if r and is_box_shape and (r.width > 5 and r.height > 5):
             rect_items.append((float(r.x0), float(r.y0), float(r.x1), float(r.y1)))
-        for item in d.get("items") or []:
+        for item in items_list:
             if item and item[0] == "l" and len(item) >= 3:
                 p1, p2 = item[1], item[2]
                 if math.hypot(float(p2.x) - float(p1.x), float(p2.y) - float(p1.y)) > 6.0:
                     line_items.append(((float(p1.x), float(p1.y)), (float(p2.x), float(p2.y))))
 
-    if len(rect_items) >= 5 and not calibration_line:
+    if (len(rect_items) >= 3 or len(line_items) >= 12) and not calibration_line:
         if progress_cb:
             progress_cb("parse", 25, "Đang trích xuất hình học vector từ PDF…")
-        pr = page.rect
-        pw = max(1.0, float(pr.width))
-        ph = max(1.0, float(pr.height))
-        # Try extracting dimension numbers from text words
-        words = page.get_text("words")
-        dim_vals = []
-        for w in words:
-            m = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*m?", str(w[4]).strip(), flags=re.IGNORECASE)
-            if m:
-                val = float(m.group(1).replace(",", "."))
-                if 2000 <= val <= 40000:
-                    val *= 0.001
-                if 3.0 <= val <= 40.0:
-                    dim_vals.append(val)
-        width_m = width_override or (max(dim_vals) if dim_vals else 10.0)
-        height_m = height_override or (width_m * (ph / pw))
 
-        outer = max(rect_items, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))
-        ox0, oy0, ox1, oy1 = outer
+        # Exclude full-page sheet border frames when an inner building footprint exists
+        non_frame_rects = [
+            r for r in rect_items if not ((r[2] - r[0]) >= pw * 0.92 and (r[3] - r[1]) >= ph * 0.92)
+        ]
+        building_rects = non_frame_rects if any(
+            (r[2] - r[0]) * (r[3] - r[1]) >= pw * ph * 0.12 for r in non_frame_rects
+        ) else rect_items
+
+        if building_rects:
+            outer = max(building_rects, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))
+            ox0, oy0, ox1, oy1 = outer
+        else:
+            all_lpts = [pt for seg in line_items for pt in seg]
+            ox0 = min(p[0] for p in all_lpts)
+            oy0 = min(p[1] for p in all_lpts)
+            ox1 = max(p[0] for p in all_lpts)
+            oy1 = max(p[1] for p in all_lpts)
+            outer = (ox0, oy0, ox1, oy1)
+
         span_w = max(1.0, ox1 - ox0)
         span_h = max(1.0, oy1 - oy0)
 
+        # Extract dimension numbers from vector PDF text words using unified _parse_dim_value
+        words = page.get_text("words")
+        h_dims: list[float] = []
+        v_dims: list[float] = []
+        all_dims: list[float] = []
+        for w in words:
+            val = _parse_dim_value(str(w[4]))
+            if val is None or not (3.0 <= val <= 40.0):
+                continue
+            wx = (float(w[0]) + float(w[2])) * 0.5
+            wy = (float(w[1]) + float(w[3])) * 0.5
+            all_dims.append(val)
+            if wy < oy0 + span_h * 0.15 or wy > oy1 - span_h * 0.15:
+                h_dims.append(val)
+            elif wx < ox0 + span_w * 0.15 or wx > ox1 - span_w * 0.15:
+                v_dims.append(val)
+
+        width_m = width_override or (max(h_dims) if h_dims else (max(all_dims) if all_dims else 10.0))
+        height_m = height_override or (max(v_dims) if v_dims else (width_m * (span_h / span_w)))
+
         obstacles: list[dict[str, Any]] = []
         pdf_wall_segs: list[tuple[tuple[float, float], tuple[float, float], float]] = []
-        for rx0, ry0, rx1, ry1 in rect_items:
+        for rx0, ry0, rx1, ry1 in building_rects:
             if (rx0, ry0, rx1, ry1) == outer:
                 continue
             ow = ((rx1 - rx0) / span_w) * width_m
@@ -2834,6 +4076,8 @@ def _parse_pdf(
                 continue
             ox = ((rx0 - ox0) / span_w) * width_m
             oy = ((ry0 - oy0) / span_h) * height_m
+            if ox < -0.1 or oy < -0.1 or (ox + ow) > width_m + 0.1 or (oy + oh) > height_m + 0.1:
+                continue
             if max(ow, oh) >= 1.15 and min(ow, oh) <= 0.35:
                 obstacles.append({
                     "name": "Partition Wall",
@@ -2858,8 +4102,22 @@ def _parse_pdf(
             if not (0.05 < ax < width_m - 0.05 and 0.05 < ay < height_m - 0.05 and 0.05 < bx < width_m - 0.05 and 0.05 < by < height_m - 0.05):
                 continue
             seg_len = math.hypot(bx - ax, by - ay)
-            if seg_len >= 1.15:
+            if seg_len >= 0.80:
                 pdf_wall_segs.append(((ax, ay), (bx, by), 0.15))
+                if len(building_rects) < 5:
+                    cx, cy = (ax + bx) * 0.5, (ay + by) * 0.5
+                    ang = math.degrees(math.atan2(by - ay, bx - ax))
+                    obstacles.append({
+                        "name": "Partition Wall",
+                        "type": "shelf",
+                        "fixture": "partition",
+                        "x": cx - seg_len * 0.5,
+                        "y": cy - 0.075,
+                        "w": seg_len,
+                        "h": 0.15,
+                        "elev": ceiling_height,
+                        "angle": ang,
+                    })
 
         pdf_rooms: list[dict[str, Any]] | None = None
         if pdf_wall_segs:
@@ -2898,7 +4156,7 @@ def _parse_pdf(
             obstacles=obstacles,
             mode="local-vector-pdf",
             confidence=0.82,
-            warnings=[] if width_override or dim_vals else ["PDF vector chưa rõ tỷ lệ; hãy kiểm tra lại Rộng/Dài."],
+            warnings=[] if width_override or all_dims else ["PDF vector chưa rõ tỷ lệ; hãy kiểm tra lại Rộng/Dài."],
             underlay_data_url=underlay,
             rooms=pdf_rooms,
         )

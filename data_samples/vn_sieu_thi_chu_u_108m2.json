@@ -15,20 +15,20 @@
       "label": "Cửa đôi mặt tiền",
       "x": 5.2,
       "y": 0,
-      "w": 2.0,
+      "w": 2,
       "h": 0.12,
       "elev": 2.4,
       "angle": 0,
       "riskWmax": 5,
       "riskR0": 0.8,
-      "riskR": 2.0
+      "riskR": 2
     },
     {
       "id": "pos-1",
       "type": "pos",
       "label": "Thu ngân chính",
-      "x": 2.0,
-      "y": 1.0,
+      "x": 2,
+      "y": 1,
       "w": 2.4,
       "h": 0.8,
       "elev": 1.1,
@@ -55,7 +55,7 @@
       "id": "col-1",
       "type": "shelf",
       "label": "Cột sảnh",
-      "x": 6.0,
+      "x": 6,
       "y": 3.2,
       "w": 0.45,
       "h": 0.45,
@@ -69,9 +69,9 @@
       "type": "shelf",
       "label": "Kệ A",
       "x": 2.2,
-      "y": 3.0,
+      "y": 3,
       "w": 0.8,
-      "h": 3.0,
+      "h": 3,
       "elev": 1.45,
       "angle": 0,
       "fixture": "gondola",
@@ -82,9 +82,9 @@
       "type": "shelf",
       "label": "Kệ B",
       "x": 4.6,
-      "y": 3.0,
+      "y": 3,
       "w": 0.8,
-      "h": 3.0,
+      "h": 3,
       "elev": 1.45,
       "angle": 0,
       "fixture": "gondola",
@@ -95,9 +95,9 @@
       "type": "shelf",
       "label": "Kệ C",
       "x": 7.8,
-      "y": 3.0,
+      "y": 3,
       "w": 0.8,
-      "h": 3.0,
+      "h": 3,
       "elev": 1.45,
       "angle": 0,
       "fixture": "gondola",
@@ -107,7 +107,7 @@
       "id": "wall-1",
       "type": "shelf",
       "label": "Mỹ phẩm & Thẻ",
-      "x": 0.0,
+      "x": 0,
       "y": 2.6,
       "w": 0.42,
       "h": 3.2,
@@ -120,8 +120,8 @@
       "id": "part-1",
       "type": "shelf",
       "label": "Vách kho đệm trái",
-      "x": 0.0,
-      "y": 7.0,
+      "x": 0,
+      "y": 7,
       "w": 3.2,
       "h": 0.18,
       "elev": 2.2,
@@ -134,7 +134,7 @@
       "type": "shelf",
       "label": "Vách kho đệm phải",
       "x": 8.8,
-      "y": 7.0,
+      "y": 7,
       "w": 3.2,
       "h": 0.18,
       "elev": 2.2,
@@ -146,11 +146,11 @@
       "id": "fridge-1",
       "type": "shelf",
       "label": "Tủ mát chữ U",
-      "x": 4.0,
+      "x": 4,
       "y": 8.3,
-      "w": 4.0,
+      "w": 4,
       "h": 0.7,
-      "elev": 2.0,
+      "elev": 2,
       "angle": 0,
       "fixture": "fridge",
       "riskCategory": "standard"
@@ -161,12 +161,168 @@
       "label": "Khu ngồi chờ",
       "x": 10.6,
       "y": 2.8,
-      "w": 1.0,
+      "w": 1,
       "h": 2.2,
       "elev": 0.8,
       "angle": 0,
       "fixture": "seating",
       "riskCategory": "bulky"
+    },
+    {
+      "id": "uu-bakery",
+      "type": "shelf",
+      "fixture": "bakery-case",
+      "label": "Tủ bánh ngọt",
+      "x": 10.75,
+      "y": 0.9,
+      "w": 0.75,
+      "h": 0.7,
+      "elev": 1.35,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "uu-promo",
+      "type": "shelf",
+      "fixture": "promo-island",
+      "label": "Đảo khuyến mãi trung tâm",
+      "x": 5.9,
+      "y": 5.5,
+      "w": 1,
+      "h": 0.9,
+      "elev": 1.15,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "uu-grab",
+      "type": "shelf",
+      "fixture": "fridge",
+      "label": "Tủ mở Đồ uống & Tráng miệng",
+      "x": 0.04,
+      "y": 0.25,
+      "w": 0.52,
+      "h": 1.8,
+      "elev": 1.9,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "uu-basket",
+      "type": "shelf",
+      "fixture": "basket-stand",
+      "label": "Giỏ hàng",
+      "x": 4.4,
+      "y": 0.3,
+      "w": 0.5,
+      "h": 0.5,
+      "elev": 0.75,
+      "angle": 0,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "uu-freezer",
+      "type": "shelf",
+      "fixture": "freezer",
+      "label": "Tủ đông kem",
+      "x": 0.4,
+      "y": 8.2,
+      "w": 1.4,
+      "h": 0.7,
+      "elev": 0.95,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "uu-locker-r",
+      "type": "shelf",
+      "fixture": "locker",
+      "label": "Tủ kho phải",
+      "x": 11.35,
+      "y": 7.35,
+      "w": 0.55,
+      "h": 1.5,
+      "elev": 1.85,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gond-1-end-t1",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Kệ A",
+      "x": 2.2,
+      "y": 2.54,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gond-1-end-b2",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Kệ A",
+      "x": 2.2,
+      "y": 6.04,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gond-2-end-t3",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Kệ B",
+      "x": 4.6,
+      "y": 2.54,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gond-2-end-b4",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Kệ B",
+      "x": 4.6,
+      "y": 6.04,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gond-3-end-t5",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Kệ C",
+      "x": 7.8,
+      "y": 2.54,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gond-3-end-b6",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Kệ C",
+      "x": 7.8,
+      "y": 6.04,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
     }
   ],
   "optimization": {
@@ -230,7 +386,7 @@
   "people": [
     {
       "id": "PERSON-01",
-      "x": 3.0,
+      "x": 3,
       "y": 0.45
     },
     {
@@ -246,7 +402,7 @@
     {
       "id": "PERSON-04",
       "x": 9.2,
-      "y": 2.0
+      "y": 2
     },
     {
       "id": "PERSON-05",
@@ -276,7 +432,7 @@
     {
       "id": "PERSON-10",
       "x": 2.2,
-      "y": 8.0
+      "y": 8
     },
     {
       "id": "PERSON-11",
@@ -287,6 +443,60 @@
       "id": "PERSON-12",
       "x": 9.8,
       "y": 3.6
+    }
+  ],
+  "rooms": [
+    {
+      "id": "ROOM-ST-L",
+      "name": "Kho trái",
+      "kind": "storage",
+      "polygon": [
+        [
+          0,
+          7
+        ],
+        [
+          3.2,
+          7
+        ],
+        [
+          3.2,
+          9
+        ],
+        [
+          0,
+          9
+        ]
+      ],
+      "monitor": true,
+      "riskWeight": 1,
+      "doriTarget": "observe"
+    },
+    {
+      "id": "ROOM-ST-R",
+      "name": "Kho phải",
+      "kind": "storage",
+      "polygon": [
+        [
+          8.8,
+          7
+        ],
+        [
+          12,
+          7
+        ],
+        [
+          12,
+          9
+        ],
+        [
+          8.8,
+          9
+        ]
+      ],
+      "monitor": true,
+      "riskWeight": 1,
+      "doriTarget": "observe"
     }
   ]
 }

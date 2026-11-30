@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import cs20Sample from '../../../data_samples/cstore_60x40_223m2.json';
 import { PRESETS, withManualCams } from '../data/presets';
 import { addObstacle, resizeRoom } from './editor';
 import { floorArea, floorOutline, footprintFits, pointInFloor, projectToSegment, segmentInFloor } from './footprint';
@@ -103,5 +104,22 @@ describe('Concave floor geometry', () => {
     const result=resizeRoom({...layout,obstacles:[],cameras:[]},12,10);
     expect(floorArea(result)).toBeCloseTo(70*1.2*10/9,1);
     expect(result.walkways).toBeUndefined();
+  });
+});
+
+describe('CS 20 layout enclosed backrooms', () => {
+  it('excludes out-of-view enclosed back rooms from coverage grading', () => {
+    const layout = normalizeLayout(cs20Sample);
+    const backRooms = (layout.rooms ?? []).filter(r => ['ROOM-COLD', 'ROOM-BRK', 'ROOM-OFF', 'ROOM-WC'].includes(r.id));
+    expect(backRooms).toHaveLength(4);
+    expect(backRooms.every(r => r.monitor === false)).toBe(true);
+
+    const zones = buildZones(layout);
+    const coldCells = zones.filter(c => c.cx > 3.5 && c.cx < 13.0 && c.cy > 0.3 && c.cy < 2.8);
+    expect(coldCells.length).toBeGreaterThan(0);
+    expect(coldCells.every(c => c.solid)).toBe(true);
+    const brkCells = zones.filter(c => c.cx > 15.6 && c.cx < 18.0 && c.cy > 0.3 && c.cy < 2.8);
+    expect(brkCells.length).toBeGreaterThan(0);
+    expect(brkCells.every(c => c.solid)).toBe(true);
   });
 });

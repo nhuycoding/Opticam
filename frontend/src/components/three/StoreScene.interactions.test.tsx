@@ -123,4 +123,14 @@ describe('scene editing and navigation guards', () => {
     expect(cameras[1].props.enabled).toBe(false);
   });
 
+  it('uses low ambient fill with multi-zone aisle LEDs in realistic mode and flat bright lighting in full-bright mode', () => {
+    const p = props();
+    act(() => { renderer = create(<StoreScene {...p} />); });
+    expect(renderer.root.findByType('ambientLight' as any).props.intensity).toBeLessThan(0.15);
+    expect(renderer.root.findAllByType('pointLight' as any).length).toBeGreaterThanOrEqual(2);
+    act(() => renderer.update(<StoreScene {...p} fullBright />));
+    expect(renderer.root.findByType('ambientLight' as any).props.intensity).toBeGreaterThan(0.5);
+    expect(renderer.root.findAllByType('pointLight' as any)).toHaveLength(0);
+  });
+
 });

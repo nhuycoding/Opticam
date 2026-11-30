@@ -393,3 +393,295 @@ def test_area_sqm_scaling_short_stubs_and_interior_door_risk():
     assert by_name["Main Entrance"]["riskWmax"] == 5
     assert by_name["Table"]["elev"] <= 0.75 and by_name["Table"]["riskWmax"] == 1.5
     assert "Wall Shelf" not in by_name
+
+
+def test_import_dark_mode_and_colored_raster_blueprints():
+    # 1. Dark-mode CAD export (white/cyan lines on near-black background)
+    dark_img = np.full((600, 900, 3), 22, dtype=np.uint8)
+    cv2.rectangle(dark_img, (80, 70), (820, 530), (240, 240, 240), 10)
+    cv2.line(dark_img, (320, 70), (320, 310), (240, 240, 240), 8)
+    cv2.line(dark_img, (80, 310), (210, 310), (240, 240, 240), 8)
+    cv2.line(dark_img, (275, 310), (320, 310), (240, 240, 240), 8)
+    cv2.rectangle(dark_img, (440, 180), (640, 240), (230, 220, 140), -1)
+    cv2.rectangle(dark_img, (440, 320), (640, 380), (230, 220, 140), -1)
+    ok_d, buf_d = cv2.imencode(".png", dark_img)
+    assert ok_d
+    resp_d = client.post(
+        "/api/v1/import/blueprint",
+        files={"file": ("dark_cad.png", buf_d.tobytes(), "image/png")},
+        data={"widthM": "12", "heightM": "8", "preferOffline": "true"},
+    )
+    assert resp_d.status_code == 200
+    lay_d = resp_d.json()["layout"]
+    assert len(lay_d.get("floorPolygon") or []) >= 4
+    assert len(lay_d.get("rooms") or []) >= 2
+    assert any(o.get("fixture") != "partition" and o["type"] == "shelf" for o in lay_d["obstacles"])
+
+    # 2. All-blue / low-contrast blueprint (colored walls & shelves on off-white paper)
+    blue_img = np.full((540, 820, 3), (235, 228, 220), dtype=np.uint8)
+    cv2.rectangle(blue_img, (70, 60), (750, 480), (195, 95, 45), 10)
+    cv2.rectangle(blue_img, (220, 160), (380, 230), (195, 95, 45), -1)
+    cv2.rectangle(blue_img, (480, 160), (600, 340), (195, 95, 45), -1)
+    ok_b, buf_b = cv2.imencode(".png", blue_img)
+    assert ok_b
+    resp_b = client.post(
+        "/api/v1/import/blueprint",
+        files={"file": ("blue_scan.png", buf_b.tobytes(), "image/png")},
+        data={"widthM": "11", "heightM": "7", "preferOffline": "true"},
+    )
+    assert resp_b.status_code == 200
+    lay_b = resp_b.json()["layout"]
+    assert len(lay_b.get("floorPolygon") or []) >= 4
+    assert len([o for o in lay_b["obstacles"] if o["type"] == "shelf"]) >= 2
+
+
+def test_import_framed_sheet_open_front_and_wireframe_fixtures():
+    img = np.full((700, 1000, 3), 255, dtype=np.uint8)
+    # Outer sheet border frame around page margin
+    cv2.rectangle(img, (10, 10), (990, 690), (0, 0, 0), 3)
+    # Inner store perimeter with a wide open entrance gap at bottom (x=420..560)
+    cv2.line(img, (120, 100), (880, 100), (0, 0, 0), 10)
+    cv2.line(img, (880, 100), (880, 580), (0, 0, 0), 10)
+    cv2.line(img, (120, 100), (120, 580), (0, 0, 0), 10)
+    cv2.line(img, (120, 580), (420, 580), (0, 0, 0), 10)
+    cv2.line(img, (560, 580), (880, 580), (0, 0, 0), 10)
+    # Hollow wireframe shelf with a small 3px gap on top border
+    cv2.rectangle(img, (240, 220), (420, 310), (0, 0, 0), 2)
+    cv2.line(img, (320, 220), (324, 220), (255, 255, 255), 4)
+    # Solid shelf
+    cv2.rectangle(img, (540, 220), (740, 310), (30, 30, 30), -1)
+
+    ok, buf = cv2.imencode(".png", img)
+    assert ok
+    resp = client.post(
+        "/api/v1/import/blueprint",
+        files={"file": ("framed_open.png", buf.tobytes(), "image/png")},
+        data={"widthM": "12", "heightM": "8", "preferOffline": "true"},
+    )
+    assert resp.status_code == 200
+    lay = resp.json()["layout"]
+    shelves = [o for o in lay["obstacles"] if o["type"] == "shelf" and o.get("fixture") != "partition"]
+    assert len(shelves) >= 2
+
+
+def test_import_dxf_with_insert_blocks_and_circles():
+    doc = ezdxf.new("R2010")
+    doc.header["$INSUNITS"] = 6
+    blk = doc.blocks.new(name="GONDOLA_UNIT")
+    blk.add_lwpolyline([(0, 0), (2.0, 0), (2.0, 0.8), (0, 0.8)], close=True)
+    blk.add_circle((3.0, 0.4), radius=0.25)
+
+    msp = doc.modelspace()
+    msp.add_lwpolyline([(0, 0), (12, 0), (12, 8), (0, 8)], close=True, dxfattribs={"layer": "A-WALL"})
+    msp.add_blockref("GONDOLA_UNIT", (3.0, 3.0))
+    msp.add_blockref("GONDOLA_UNIT", (3.0, 5.0))
+    stream = io.StringIO()
+    doc.write(stream)
+
+    resp = client.post(
+        "/api/v1/import/blueprint",
+        files={"file": ("blocks_plan.dxf", stream.getvalue().encode("utf-8"), "application/dxf")},
+        data={"preferOffline": "true"},
+    )
+    assert resp.status_code == 200
+    lay = resp.json()["layout"]
+    assert abs(lay["widthM"] - 12.0) < 0.2
+    assert len(lay["obstacles"]) >= 4
+
+
+def test_import_vector_pdf_with_page_border_frame():
+    doc = fitz.open()
+    page = doc.new_page(width=600, height=400)
+    # Full-page border frame (should be excluded when picking building perimeter)
+    page.draw_rect(fitz.Rect(5, 5, 595, 395), color=(0, 0, 0), width=1)
+    # Actual building outline + interior shelves
+    page.draw_rect(fitz.Rect(80, 60, 520, 340), color=(0, 0, 0), width=2)
+    page.draw_rect(fitz.Rect(140, 120, 220, 180), color=(0, 0, 0), width=1.5)
+    page.draw_rect(fitz.Rect(280, 110, 330, 260), color=(0, 0, 0), width=1.5)
+    page.draw_rect(fitz.Rect(390, 110, 440, 260), color=(0, 0, 0), width=1.5)
+    page.insert_text((270, 40), "12000mm")
+
+    resp = client.post(
+        "/api/v1/import/blueprint",
+        files={"file": ("framed_vec.pdf", doc.tobytes(), "application/pdf")},
+        data={"preferOffline": "true"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["meta"]["mode"] == "local-vector-pdf"
+    assert data["layout"]["widthM"] == 12.0
+    assert len(data["layout"]["obstacles"]) >= 3
+
+
+def test_import_shaded_abutting_shelves_angled_pos_and_flush_swing_doors():
+    """Shaded abutting perimeter shelves should split along dark dividers, white angled POS counters recover as polygons, and flush quarter-circle swing doors detect without spawning phantom partitions."""
+    img = np.full((600, 800, 3), 255, dtype=np.uint8)
+    # 8px continuous solid perimeter walls (no wall gaps at doors)
+    cv2.rectangle(img, (20, 20), (780, 580), (0, 0, 0), 8)
+
+    # Shaded gray=217 abutting perimeter shelves separated by 3px dark dividers
+    shaded_rects = [
+        (24, 24, 500, 74),    # Top left shelf
+        (580, 24, 776, 74),   # Top right shelf
+        (24, 74, 74, 300),    # Upper left shelf
+        (24, 300, 74, 576),   # Lower left shelf
+        (726, 74, 776, 320),  # Upper right shelf
+        (200, 160, 310, 320), # Central island
+    ]
+    for rx0, ry0, rx1, ry1 in shaded_rects:
+        cv2.rectangle(img, (rx0, ry0), (rx1, ry1), (217, 217, 217), -1)
+        cv2.rectangle(img, (rx0, ry0), (rx1, ry1), (0, 0, 0), 2)
+
+    # White-filled angled POS counter (3-4px outline) touching bottom wall with centered POS label inside
+    pos_pts = np.array([[560, 576], [560, 405], [670, 305], [710, 340], [635, 428], [635, 576]], dtype=np.int32)
+    cv2.fillPoly(img, [pos_pts], (255, 255, 255))
+    cv2.polylines(img, [pos_pts], True, (0, 0, 0), 2)
+    cv2.putText(img, "POS", (576, 515), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 2)
+
+    # Flush single top swing door (quarter-circle against continuous top wall)
+    cv2.line(img, (558, 24), (558, 74), (0, 0, 0), 2)
+    cv2.ellipse(img, (558, 24), (48, 50), 0, 90, 180, (0, 0, 0), 2)
+
+    # Flush twin bottom swing doors (double quarter-circle against continuous bottom wall)
+    cv2.line(img, (380, 576), (380, 526), (0, 0, 0), 2)
+    cv2.ellipse(img, (380, 576), (48, 50), 0, 270, 360, (0, 0, 0), 2)
+    cv2.line(img, (480, 576), (480, 526), (0, 0, 0), 2)
+    cv2.ellipse(img, (480, 576), (48, 50), 0, 180, 270, (0, 0, 0), 2)
+
+    ok, enc = cv2.imencode(".png", img)
+    assert ok
+    resp = client.post(
+        "/api/v1/import/blueprint",
+        files={"file": ("shaded_store.png", enc.tobytes(), "image/png")},
+        data={"widthM": "10.0", "heightM": "7.5", "preferOffline": "true"},
+    )
+    assert resp.status_code == 200
+    lay = resp.json()["layout"]
+    assert len(lay.get("rooms", [])) == 1
+
+    obs = lay["obstacles"]
+    entrances = [o for o in obs if o.get("type") == "entrance"]
+    shelves = [o for o in obs if o.get("type") == "shelf" and o.get("fixture") != "partition"]
+    partitions = [o for o in obs if o.get("fixture") == "partition"]
+    pos_items = [o for o in obs if o.get("type") == "pos"]
+
+    assert len(entrances) == 2
+    assert any(e["y"] < 1.0 for e in entrances)
+    assert any(e["y"] > 6.5 and e["w"] >= 1.0 for e in entrances)
+    assert len(shelves) >= 5
+    assert len(partitions) == 0
+    assert any(len(p.get("polygon", [])) >= 4 for p in pos_items)
+
+
+def test_convenience_store_furniture_recognition():
+    """All 18 convenience-store fixtures classify cleanly from OCR, DXF, normalization, and floor-plan geometry."""
+    from importers.blueprint import VALID_FIXTURES, _classify_label, normalize_layout_draft
+
+    assert _classify_label("Chair") == ("shelf", "chair")
+    assert _classify_label("Bar Stool") == ("shelf", "chair")
+    assert _classify_label("Ghế ngồi") == ("shelf", "chair")
+    assert _classify_label("Wheel Chair Turning Radius") is None
+    assert _classify_label("Seating Area") == ("shelf", "seating")
+    assert _classify_label("Bàn ăn / Bàn ghế") == ("shelf", "seating")
+    assert _classify_label("Snack Bar") == ("shelf", "snack-bar")
+    assert _classify_label("Quầy ăn vặt") == ("shelf", "snack-bar")
+    assert _classify_label("Bakery Case") == ("shelf", "bakery-case")
+    assert _classify_label("Tủ bánh ngọt") == ("shelf", "bakery-case")
+    assert _classify_label("ATM") == ("shelf", "atm")
+    assert _classify_label("Basket Stand") == ("shelf", "basket-stand")
+    assert _classify_label("Giỏ hàng") == ("shelf", "basket-stand")
+    assert _classify_label("Frozen Food") == ("shelf", "freezer")
+    assert _classify_label("Soft Drinks") == ("shelf", "fridge")
+    assert _classify_label("Tobacco") == ("shelf", "locked-cabinet")
+    assert _classify_label("Promo Island") == ("shelf", "promo-island")
+    assert _classify_label("Endcap") == ("shelf", "endcap")
+    assert _classify_label("Checkout Rack") == ("shelf", "checkout-rack")
+    assert _classify_label("Register / Cashier") == ("pos", None)
+    assert _classify_label("Snacks") == ("shelf", "gondola")
+    assert _classify_label("Canned Food") == ("shelf", "gondola")
+    assert _classify_label("First Aid/Toiletries") == ("shelf", "gondola")
+    assert _classify_label("Parcel Locker") == ("shelf", "locker")
+
+    norm = normalize_layout_draft(
+        name="C-Store Furniture",
+        width_m=10.0,
+        height_m=8.0,
+        ceiling_height=3.2,
+        floor_polygon=None,
+        obstacles=[
+            {"type": "shelf", "fixture": "chair", "name": "Chair", "x": 1.0, "y": 1.0, "w": 0.48, "h": 0.48},
+            {"type": "shelf", "fixture": "seating", "name": "Dining Table", "x": 2.0, "y": 1.0, "w": 1.1, "h": 0.75},
+            {"type": "shelf", "fixture": "snack-bar", "name": "Snack Bar", "x": 3.5, "y": 1.0, "w": 1.4, "h": 0.7},
+            {"type": "shelf", "fixture": "bakery-case", "name": "Bakery Case", "x": 5.2, "y": 1.0, "w": 1.1, "h": 0.6},
+            {"type": "shelf", "fixture": "atm", "name": "ATM", "x": 6.8, "y": 1.0, "w": 0.65, "h": 0.6},
+            {"type": "shelf", "fixture": "basket-stand", "name": "Basket Stand", "x": 8.0, "y": 1.0, "w": 0.55, "h": 0.55},
+            {"type": "shelf", "fixture": "locked-cabinet", "name": "Tobacco", "x": 1.0, "y": 3.0, "w": 1.2, "h": 0.5},
+            {"type": "shelf", "fixture": "promo-island", "name": "Promo Island", "x": 3.0, "y": 3.0, "w": 1.0, "h": 1.0},
+            {"type": "shelf", "fixture": "endcap", "name": "Endcap", "x": 4.5, "y": 3.0, "w": 0.9, "h": 0.45},
+            {"type": "shelf", "fixture": "checkout-rack", "name": "Checkout Rack", "x": 6.0, "y": 3.0, "w": 0.9, "h": 0.35},
+            {"type": "shelf", "fixture": "freezer", "name": "Frozen Food", "x": 1.0, "y": 5.0, "w": 1.4, "h": 0.8},
+            {"type": "shelf", "fixture": "fridge", "name": "Drinks Cooler", "x": 3.0, "y": 5.0, "w": 1.4, "h": 0.7},
+            {"type": "shelf", "fixture": "locker", "name": "Locker", "x": 5.0, "y": 5.0, "w": 1.0, "h": 0.48},
+        ],
+        mode="local-opencv",
+        confidence=0.9,
+        warnings=[],
+    )["layout"]["obstacles"]
+    by_fix = {o["fixture"]: o for o in norm}
+    assert set(by_fix.keys()) <= set(VALID_FIXTURES)
+    assert by_fix["chair"]["elev"] <= 0.60 and by_fix["chair"]["riskWmax"] == 1.5
+    assert by_fix["seating"]["elev"] <= 0.75 and by_fix["seating"]["riskWmax"] == 1.5
+    assert by_fix["atm"]["riskWmax"] == 5 and by_fix["atm"]["riskCategory"] == "high"
+    assert by_fix["locked-cabinet"]["riskWmax"] == 5 and by_fix["locked-cabinet"]["riskCategory"] == "high"
+    assert by_fix["checkout-rack"]["riskWmax"] == 4 and by_fix["checkout-rack"]["riskCategory"] == "high"
+    assert by_fix["basket-stand"]["riskWmax"] == 1.5 and by_fix["basket-stand"]["riskCategory"] == "bulky"
+    assert by_fix["freezer"]["elev"] == 0.95
+    assert by_fix["snack-bar"]["elev"] == 1.05
+    assert by_fix["bakery-case"]["elev"] == 1.35
+
+    # Geometric raster extraction test: hollow round chairs/stools, interior promo island square, and aisle + unlabeled endcap
+    img = np.full((600, 800, 3), 255, dtype=np.uint8)
+    cv2.rectangle(img, (20, 20), (780, 580), (0, 0, 0), 8)
+    # Hollow circular stools on open sales floor (~0.45m diameter on 10m x 7.5m floor => ~18px radius)
+    cv2.circle(img, (200, 440), 18, (0, 0, 0), 2)
+    cv2.circle(img, (260, 440), 18, (0, 0, 0), 2)
+    # Free-standing 1.0m x 1.0m promo island square (76px x 76px)
+    cv2.rectangle(img, (380, 390), (460, 470), (210, 210, 210), -1)
+    cv2.rectangle(img, (380, 390), (460, 470), (0, 0, 0), 2)
+    # Long horizontal gondola (2.6m x 0.75m -> 198px x 57px) with abutting unlabeled vertical endcap (0.50m x 0.9m -> 38px x 68px, 10px = 0.13m gap)
+    cv2.rectangle(img, (180, 150), (378, 207), (210, 210, 210), -1)
+    cv2.rectangle(img, (180, 150), (378, 207), (0, 0, 0), 2)
+    cv2.rectangle(img, (388, 145), (426, 213), (210, 210, 210), -1)
+    cv2.rectangle(img, (388, 145), (426, 213), (0, 0, 0), 2)
+
+    ok, enc = cv2.imencode(".png", img)
+    assert ok
+    resp = client.post(
+        "/api/v1/import/blueprint",
+        files={"file": ("cstore_geom.png", enc.tobytes(), "image/png")},
+        data={"widthM": "10.0", "heightM": "7.5", "preferOffline": "true"},
+    )
+    assert resp.status_code == 200
+    geom_fixtures = [o.get("fixture") for o in resp.json()["layout"]["obstacles"]]
+    assert "chair" in geom_fixtures
+    assert "promo-island" in geom_fixtures
+    assert "endcap" in geom_fixtures
+    assert "gondola" in geom_fixtures
+
+    # Ensure multi-room false sub-room cleanup handles tuple wall_segments without TypeError
+    assert _classify_label("Aice") == ("shelf", "freezer")
+    assert _classify_label("Showcase 2 Pintu") == ("shelf", "fridge")
+    assert _classify_label("Rak Rokok") == ("shelf", "locked-cabinet")
+
+    up_img = cv2.resize(img, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+    # Draw a solid dark false sub-room enclosure to exercise false_room_polys cleanup on tuple wall_segments
+    cv2.rectangle(up_img, (100, 760), (340, 1020), (0, 0, 0), 8)
+    cv2.rectangle(up_img, (112, 772), (328, 1008), (120, 120, 120), -1)
+    ok_up, enc_up = cv2.imencode(".png", up_img)
+    assert ok_up
+    resp_up = client.post(
+        "/api/v1/import/blueprint",
+        files={"file": ("false_subroom.png", enc_up.tobytes(), "image/png")},
+        data={"widthM": "10.0", "heightM": "7.5", "preferOffline": "true"},
+    )
+    assert resp_up.status_code == 200

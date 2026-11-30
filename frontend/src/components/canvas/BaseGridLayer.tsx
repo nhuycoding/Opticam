@@ -1,10 +1,18 @@
 import { floorOutline } from '../../core/footprint';
 import { traceOutline } from './planDrawing';
 import { useEffect, useState } from 'react';
-import { Circle, Group, Image as KImage, Layer, Rect, Shape } from 'react-konva';
+import { Circle, Group, Image as KImage, Layer, Shape } from 'react-konva';
 import type { Layout } from '../../types';
 import type { Pt } from '../../core/geometry';
 import { PAD } from './shared';
+
+const ZONE_FILL: Record<string, string> = {
+  restroom: 'rgba(176, 202, 212, 0.24)',
+  cashier: 'rgba(218, 198, 162, 0.16)',
+  storage: 'rgba(176, 184, 168, 0.22)',
+  backroom: 'rgba(176, 184, 168, 0.22)',
+  office: 'rgba(196, 200, 178, 0.18)',
+};
 
 function useImg(src?: string) {
   const [img, set] = useState<HTMLImageElement>();
@@ -37,6 +45,19 @@ export function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors, hasUn
           }
         }
       }} />
+      {(L.rooms ?? []).map((room) => {
+        const zoneFill = ZONE_FILL[room.kind ?? ''];
+        if (!zoneFill || room.polygon.length < 3) return null;
+        return (
+          <Shape
+            key={room.id}
+            sceneFunc={(ctx, shape) => { traceOutline(ctx, room.polygon, ppm); ctx.fillStrokeShape(shape); }}
+            fill={zoneFill}
+            stroke="rgba(116, 128, 104, 0.22)"
+            strokeWidth={0.8}
+          />
+        );
+      })}
       {bg && L.background?.visible && <Group clipX={0} clipY={0} clipWidth={W} clipHeight={H}><KImage image={bg} width={px(L.background.widthM)} height={(px(L.background.widthM) * bg.height) / bg.width} opacity={L.background.opacity} /></Group>}
       {showGrid && <Shape sceneFunc={(ctx) => {
         ctx.beginPath();

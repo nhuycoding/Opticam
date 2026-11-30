@@ -215,7 +215,82 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-function defaultGoodsByFixtureAndLevel(fixture: Fixture | undefined, tierIndex: number, tierCount: number, fallbackCat: ShelfRiskCategory): string[] {
+function goodsBySectionHint(
+  label: string | undefined,
+  id: string | undefined,
+  fixture: Fixture | undefined,
+  tierIndex: number,
+  tierCount: number,
+): string[] | null {
+  const text = `${label ?? ''} ${id ?? ''}`.toLowerCase();
+  const isTop = tierIndex === tierCount - 1;
+  const isBottom = tierIndex === 0;
+  const isUpper = tierIndex >= Math.max(1, tierCount - 2);
+
+  if (/thuốc kê đơn|dược mỹ phẩm|dược|thực phẩm chức năng|y tế|medical|first aid|vitamin/.test(text)) {
+    if (isBottom) return ['pharma-otc', 'home-care-small'];
+    if (isTop) return ['milk-formula', 'cosmetics'];
+    return ['pharma-otc', 'cosmetics'];
+  }
+  if (/tã sữa|mẹ & bé|dairy|bỉm|sữa/.test(text) && !/nước & sữa|nước \/ sữa|thịt & sữa/.test(text)) {
+    return isBottom ? ['tissue-diapers'] : isTop ? ['home-care-small'] : ['milk-formula'];
+  }
+  if (/thuốc lá|rượu|tobacco|rak rokok/.test(text)) {
+    return isBottom ? ['accessories', 'cosmetics'] : ['alcohol-tobacco'];
+  }
+  if (/mỹ phẩm|chăm sóc cá nhân|personal|cosmetic|dao cạo|nước hoa/.test(text)) {
+    return isBottom ? ['home-care-small'] : isTop ? ['cosmetics'] : ['cosmetics', 'razors-personal'];
+  }
+  if (/văn phòng|sách|magazine|news|thẻ/.test(text)) {
+    return isBottom ? ['stationery'] : isTop ? ['accessories'] : ['stationery', 'accessories'];
+  }
+  if (/gia dụng|hóa phẩm|household|nhớt|phụ tùng|automotive|car care|giặt/.test(text)) {
+    return isBottom ? ['detergent-jug'] : isTop ? ['tissue-diapers'] : ['home-care-small', 'detergent-jug'];
+  }
+  if (/rau|trái cây|fruit|salad|sushi|bento|cơm|chế biến|thịt|hải sản|đồ ăn|deli|sandwich|thức ăn nhanh/.test(text)) {
+    return isBottom ? ['water-pack'] : isTop ? ['beverages'] : ['fresh-food'];
+  }
+  if (/bia|beer|soft drink|nước giải khát|nước đóng chai|nước & sữa|nước \/ sữa|kệ nước/.test(text)) {
+    return isBottom ? ['water-pack'] : isTop ? ['milk-formula'] : ['beverages'];
+  }
+  if (/snack|bánh|kẹo|candy|chips|biscuit|jerky|đặc sản|donuts|cookies/.test(text)) {
+    return isBottom ? ['coffee-tea'] : isTop ? ['snacks-candy'] : ['snacks-candy', 'beverages'];
+  }
+  if (/mì|đồ khô|gia vị|thực phẩm|dry|cereal|gạo|đồ hộp/.test(text)) {
+    return isBottom ? ['rice-grain'] : isTop ? ['coffee-tea'] : ['fresh-food', 'coffee-tea'];
+  }
+  if (/cà phê|coffee|trà/.test(text)) {
+    return isBottom ? ['snacks-candy'] : ['coffee-tea'];
+  }
+  // Distinguish unlabeled/lettered gondolas across aisles (A/1, B/2, C/3, D/4) so adjacent aisles carry distinct departments.
+  if (fixture === 'gondola' || fixture === 'endcap' || fixture === 'wall-shelf') {
+    if (/(kệ a\b|đôi 1\b|trước 1\b|phải 1\b|tường 1|trái\b)/.test(text)) {
+      return isBottom ? ['water-pack'] : isTop ? ['coffee-tea'] : ['snacks-candy', 'beverages'];
+    }
+    if (/(kệ b\b|đôi 2\b|trước 2\b|phải 2\b|tường 2|trung tâm)/.test(text)) {
+      return isBottom ? ['rice-grain'] : isTop ? ['coffee-tea'] : ['fresh-food', 'coffee-tea'];
+    }
+    if (/(kệ c\b|đôi 3\b|phải 3\b|phải\b|cánh)/.test(text)) {
+      return isBottom ? ['detergent-jug'] : isUpper ? ['home-care-small', 'cosmetics'] : ['tissue-diapers', 'home-care-small'];
+    }
+    if (/(kệ 4|đôi 4|sau\b|dưới\b)/.test(text)) {
+      return isBottom ? ['tissue-diapers'] : isTop ? ['stationery'] : ['milk-formula', 'home-care-small'];
+    }
+  }
+  return null;
+}
+
+function defaultGoodsByFixtureAndLevel(
+  fixture: Fixture | undefined,
+  tierIndex: number,
+  tierCount: number,
+  fallbackCat: ShelfRiskCategory,
+  label?: string,
+  id?: string,
+): string[] {
+  const hinted = goodsBySectionHint(label, id, fixture, tierIndex, tierCount);
+  if (hinted) return hinted;
+
   const isTop = tierIndex === tierCount - 1;
   const isBottom = tierIndex === 0;
   if (fixture === 'locked-cabinet') {
@@ -230,8 +305,11 @@ function defaultGoodsByFixtureAndLevel(fixture: Fixture | undefined, tierIndex: 
   if (fixture === 'freezer') {
     return isBottom ? ['water-pack'] : ['fresh-food'];
   }
-  if (fixture === 'food-counter') {
+  if (fixture === 'food-counter' || fixture === 'snack-bar') {
     return ['fresh-food', 'beverages'];
+  }
+  if (fixture === 'bakery-case') {
+    return ['snacks-candy', 'fresh-food'];
   }
   if (fixture === 'endcap' || fixture === 'promo-island') {
     return fallbackCat === 'high' ? ['cosmetics', 'snacks-candy'] : isBottom ? ['water-pack'] : ['snacks-candy', 'beverages'];
@@ -254,7 +332,7 @@ export function tierCountForObstacle(obstacle: Pick<Obstacle, 'elev' | 'fixture'
 }
 
 /** Build ordered vertical shelf tiers from floor (`t1`) to top (`tN`). */
-export function defaultTiersForObstacle(obstacle: Pick<Obstacle, 'type' | 'fixture' | 'elev' | 'riskCategory'>): ShelfTier[] {
+export function defaultTiersForObstacle(obstacle: Pick<Obstacle, 'type' | 'fixture' | 'elev' | 'riskCategory'> & { label?: string; id?: string }): ShelfTier[] {
   if (!isMerchandisable(obstacle)) return [];
   const count = tierCountForObstacle(obstacle);
   const elev = Math.max(0.4, obstacle.elev || 1.5);
@@ -278,7 +356,7 @@ export function defaultTiersForObstacle(obstacle: Pick<Obstacle, 'type' | 'fixtu
       name: `Tầng ${idx + 1} · ${nameTable[idx] ?? `Mức ${idx + 1}`}`,
       zMin,
       zMax,
-      goodsIds: defaultGoodsByFixtureAndLevel(obstacle.fixture, idx, count, fallbackCat),
+      goodsIds: defaultGoodsByFixtureAndLevel(obstacle.fixture, idx, count, fallbackCat, obstacle.label, obstacle.id),
     };
   });
 }

@@ -59,4 +59,16 @@ describe('3D observation view controls', () => {
     expect(buttonWith(' Camera trần').props.disabled).toBe(true);
   });
 
+  it('toggles between realistic interior lighting and full-bright inspection mode', () => {
+    const p = props();
+    act(() => { renderer = create(<Store3D {...p} />); });
+    expect(renderer.root.findByType(StoreScene).props.fullBright).toBe(false);
+    expect(buttonWith(' Sáng đều').props['aria-pressed']).toBe(false);
+    act(() => buttonWith(' Sáng đều').props.onClick());
+    expect(renderer.root.findByType(StoreScene).props.fullBright).toBe(true);
+    expect(buttonWith(' Sáng đều').props['aria-pressed']).toBe(true);
+    act(() => buttonWith(' Sáng đều').props.onClick());
+    expect(renderer.root.findByType(StoreScene).props.fullBright).toBe(false);
+  });
+
 });

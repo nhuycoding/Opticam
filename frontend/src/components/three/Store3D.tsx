@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { ACESFilmicToneMapping } from 'three';
-import { Camera as CameraIcon, Eye, Move, Plus, RotateCcw, Scan, ScanEye, PanelsTopLeft, UserRound, Grid2X2 } from 'lucide-react';
+import { Camera as CameraIcon, Eye, Move, Plus, RotateCcw, Scan, ScanEye, PanelsTopLeft, Sun, UserRound, Grid2X2 } from 'lucide-react';
 import { cameraProjection } from '../../core/camera';
 import { FURNITURE_CATALOG } from '../../core/fixtures';
 import { StudioSelect } from '../StudioSelect';
@@ -9,7 +9,7 @@ import { StoreScene, type StoreSceneProps } from './StoreScene';
 import { SceneFailure } from './SceneBoundary';
 import './three-editor.css';
 
-type Props = Omit<StoreSceneProps, 'reset' | 'cutaway' | 'editMode' | 'observationView' | 'imageEffectSupported' | 'showCeilingGrid'> & { onOverview: () => void; onEditPlan: () => void };
+type Props = Omit<StoreSceneProps, 'reset' | 'cutaway' | 'fullBright' | 'editMode' | 'observationView' | 'imageEffectSupported' | 'showCeilingGrid'> & { onOverview: () => void; onEditPlan: () => void };
 
 const FURNITURE = FURNITURE_CATALOG;
 
@@ -24,7 +24,7 @@ function ContextMonitor({ onLost }: { onLost: () => void }) {
 }
 
 export default function Store3D(props: Props) {
-  const [reset, setReset] = useState(0), [cutaway, setCutaway] = useState(true);
+  const [reset, setReset] = useState(0), [cutaway, setCutaway] = useState(true), [fullBright, setFullBright] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [editMode, setEditMode] = useState<'orbit' | 'move' | 'ceiling'>('orbit');
   const cameraPlacementAvailable = Boolean(props.onAddCamera);
@@ -87,6 +87,7 @@ export default function Store3D(props: Props) {
         <button disabled={Boolean(props.cameraView) || combinedView} className={showCeilingGrid ? 'on' : ''} aria-pressed={showCeilingGrid}
           onClick={() => { setShowCeilingGrid(value => !value); if (showCeilingGrid && editMode === 'ceiling') setEditMode('orbit'); }} title="Hiện lưới vị trí lắp camera trên trần"><Grid2X2 size={14} /> Lưới trần</button>
         <button disabled={Boolean(props.cameraView)} aria-pressed={cutaway} title="Tự ẩn tường phía trước theo góc nhìn" onClick={() => setCutaway(value => !value)}><Eye size={14} /> Tường tự ẩn</button>
+        <button disabled={combinedView} className={fullBright ? 'on' : ''} aria-pressed={fullBright} title="Bật ánh sáng đều không đổ bóng để kiểm tra mặt bằng" onClick={() => setFullBright(value => !value)}><Sun size={14} /> Sáng đều</button>
         <button disabled={Boolean(props.cameraView)} title="Đặt lại góc nhìn tổng thể" aria-label="Đặt lại góc nhìn 3D" onClick={() => setReset(value => value + 1)}><RotateCcw size={14} /></button>
       </div>
     </div>
@@ -122,13 +123,13 @@ export default function Store3D(props: Props) {
     <div className="three-stage" ref={viewportRef} role="region" style={{ cursor: activeEditMode === 'ceiling' ? 'crosshair' : activeEditMode === 'move' ? 'move' : props.cameraView ? 'default' : 'grab' }} aria-label={props.cameraView ? `Góc nhìn 3D từ ${props.cameraView.id}` : 'Mô hình 3D cửa hàng'}>
       <div className="three-render-frame" style={{ width: frameWidth, height: frameHeight }}>
         {contextLost ? <SceneFailure onEditPlan={props.onEditPlan} /> :
-          <Canvas frameloop="demand" dpr={[1, 2]} shadows={props.layout.obstacles.length <= 100 ? 'soft' : false}
+          <Canvas frameloop="demand" dpr={[1, 2]} shadows={props.layout.obstacles.length <= 100 && !fullBright ? 'soft' : false}
             onCreated={({ gl }) => setImageEffectSupported(gl.extensions.has('EXT_color_buffer_float'))}
             camera={{ position: [15, 15, 18], fov: 43, near: 0.03, far: 500 }}
-            gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.04 }}
+            gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: ACESFilmicToneMapping, toneMappingExposure: 0.92 }}
             fallback={<span>Mô hình không gian cửa hàng 3D</span>}>
             <ContextMonitor onLost={() => setContextLost(true)} />
-            <StoreScene {...props} showCeilingGrid={showCeilingGrid} reset={reset} cutaway={cutaway} editMode={activeEditMode} observationView={combinedView} imageEffectSupported={imageEffectSupported} />
+            <StoreScene {...props} showCeilingGrid={showCeilingGrid} reset={reset} cutaway={cutaway} fullBright={fullBright} editMode={activeEditMode} observationView={combinedView} imageEffectSupported={imageEffectSupported} />
           </Canvas>
         }
       </div>

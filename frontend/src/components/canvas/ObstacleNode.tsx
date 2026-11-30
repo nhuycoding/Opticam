@@ -116,7 +116,7 @@ export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScal
       ) : (
         <>
           <Rect width={wPx} height={hPx} fill={OBS_FILL[o.type]} cornerRadius={2} shadowColor="#38412c" shadowBlur={3} shadowOffsetX={2} shadowOffsetY={3} shadowOpacity={.09} stroke={border} strokeWidth={selected ? 2 : 1} />
-          {o.fixture && o.fixture !== 'gondola' && o.type !== 'pos' && <FixtureArt obstacle={o} width={wPx} height={hPx} ppm={ppm} roomW={roomW} roomH={roomH} />}
+          {o.fixture && o.fixture !== 'gondola' && o.type !== 'pos' && <FixtureArt obstacle={o} width={wPx} height={hPx} ppm={ppm} roomW={roomW} roomH={roomH} floorPolygon={floorPolygon} obstacles={all} />}
         </>
       )}
       {!o.polygon?.length && isShelf && wPx > 12 && hPx > 12 && <>
@@ -153,36 +153,45 @@ export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScal
           </>}
         {Array.from({ length: shelfSections - 1 }, (_, index) => {
           const position = ((index + 1) * shelfLength) / shelfSections;
-          return <Line key={index} points={shelfAlongY ? [5, position, wPx - 5, position] : [position, 5, position, hPx - 5]}
-            stroke="#9ca78c" strokeWidth={1} listening={false} />;
+          return <Group key={index} listening={false}>
+            <Line points={shelfAlongY ? [5, position, wPx - 5, position] : [position, 5, position, hPx - 5]}
+              stroke="#9ca78c" strokeWidth={1} />
+            <Circle x={shelfAlongY ? wPx / 2 : position} y={shelfAlongY ? position : hPx / 2} radius={1.6} fill="#7e8b6f" />
+          </Group>;
         })}
         {shelfAlongY
           ? <>
             <Line points={[wPx * 0.28, 5, wPx * 0.28, hPx - 5]} stroke="#bdc4ad" strokeWidth={0.7} listening={false} />
+            <Line points={[wPx * 0.5, 5, wPx * 0.5, hPx - 5]} stroke="#8c977d" strokeWidth={1.1} listening={false} />
             <Line points={[wPx * 0.72, 5, wPx * 0.72, hPx - 5]} stroke="#bdc4ad" strokeWidth={0.7} listening={false} />
           </>
           : <>
             <Line points={[5, hPx * 0.28, wPx - 5, hPx * 0.28]} stroke="#bdc4ad" strokeWidth={0.7} listening={false} />
+            <Line points={[5, hPx * 0.5, wPx - 5, hPx * 0.5]} stroke="#8c977d" strokeWidth={1.1} listening={false} />
             <Line points={[5, hPx * 0.72, wPx - 5, hPx * 0.72]} stroke="#bdc4ad" strokeWidth={0.7} listening={false} />
           </>}
       </>}
       {!o.polygon?.length && isPos && <>
         <Rect x={4} y={hPx * 0.7} width={Math.max(0, wPx - 8)} height={Math.max(0, hPx * 0.25 - 4)} fill="#b99b70" cornerRadius={2} listening={false} />
-        <Line points={[4, hPx * 0.7, wPx - 4, hPx * 0.7]} stroke="#987b56" strokeWidth={1} listening={false} />
+        <Line points={[4, hPx * 0.7, wPx - 4, hPx * 0.7]} stroke="#987b56" strokeWidth={1.2} listening={false} />
         {wPx >= 70 && hPx >= 35 && <>
-          <Rect x={wPx - 30} y={6} width={21} height={16} fill="#53604b" cornerRadius={2} listening={false} />
-          <Rect x={wPx - 27} y={9} width={15} height={9} fill="#b7c8ae" cornerRadius={1} listening={false} />
+          <Rect x={wPx - 30} y={6} width={21} height={16} fill="#44523d" cornerRadius={2} listening={false} />
+          <Rect x={wPx - 27} y={9} width={15} height={9} fill="#b8d4c5" cornerRadius={1} listening={false} />
           <Line points={[wPx-19.5,22,wPx-19.5,28,wPx-27,28,wPx-12,28]} stroke="#6c725b" strokeWidth={2} listening={false} />
+          <Rect x={wPx - 40} y={8} width={7} height={11} cornerRadius={1.5} fill="#313d37" listening={false} />
+          <Rect x={wPx - 38.5} y={9.5} width={4} height={4.5} fill="#88b4b8" listening={false} />
           <Rect x={7} y={7} width={20} height={13} fill="#e5dcc9" stroke="#ab946f" strokeWidth={.7} cornerRadius={1} listening={false} />
           <Line points={[11,11,23,11,11,15,23,15]} stroke="#bdac8c" strokeWidth={1} listening={false} />
+          <Circle x={32} y={13} radius={2.2} fill="#4d6752" listening={false} />
         </>}
       </>}
       {isEntrance && <>
         <Rect x={2} y={2} width={Math.max(0, wPx - 4)} height={Math.max(0, hPx - 4)} fill="#e1e7d7" stroke="#9aa78a" strokeWidth={1} listening={false} />
-        <Line points={[2, doorHingeY, wPx - 2, doorHingeY]} stroke="#fff" strokeWidth={2} listening={false} />
+        <Line points={[2, doorHingeY, wPx - 2, doorHingeY]} stroke="#f6faf4" strokeWidth={2.4} listening={false} />
         <Line points={[doorHingeX, doorHingeY, doorHingeX, doorHingeY + entranceInside * doorLeafLength]}
-          stroke="#748b61" strokeWidth={2} listening={false} />
-        <Circle x={doorHingeX} y={doorHingeY} radius={2} fill="#748b61" listening={false} />
+          stroke="#5c754d" strokeWidth={2.2} listening={false} />
+        <Circle x={doorHingeX} y={doorHingeY} radius={2.2} fill="#5c754d" listening={false} />
+        <Circle x={doorHingeX} y={doorHingeY + entranceInside * (doorLeafLength * 0.78)} radius={1.6} fill="#8c9d92" listening={false} />
         <Shape listening={false} sceneFunc={(ctx) => {
           ctx.beginPath();
           ctx.arc(doorHingeX, doorHingeY, doorLeafLength, 0, entranceInside * Math.PI / 2, entranceInside < 0);

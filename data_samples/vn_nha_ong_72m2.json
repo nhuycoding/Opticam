@@ -47,7 +47,7 @@
     {
       "id": "counter-back",
       "type": "shelf",
-      "fixture": "food-counter",
+      "fixture": "snack-bar",
       "label": "Pha chế / đồ nóng",
       "x": 0,
       "y": 0.35,
@@ -63,15 +63,15 @@
     {
       "id": "impulse",
       "type": "shelf",
-      "fixture": "gondola",
+      "fixture": "checkout-rack",
       "label": "Kẹo / pin",
       "x": 2.3,
       "y": 1.4,
       "w": 0.35,
       "h": 0.65,
-      "elev": 1.35,
+      "elev": 1.15,
       "angle": 0,
-      "riskCategory": "custom",
+      "riskCategory": "high",
       "riskWmax": 4.5,
       "riskR0": 0.45,
       "riskR": 1.4
@@ -212,13 +212,104 @@
       "x": 0.65,
       "y": 0.05,
       "w": 1.7,
-      "h": 0.45,
+      "h": 0.58,
       "elev": 0.8,
       "angle": 0,
       "riskCategory": "custom",
       "riskWmax": 1,
       "riskR0": 0.45,
       "riskR": 1.4
+    },
+    {
+      "id": "ong-bakery",
+      "type": "shelf",
+      "fixture": "bakery-case",
+      "label": "Tủ bánh & Bánh bao",
+      "x": 0.04,
+      "y": 3.22,
+      "w": 0.52,
+      "h": 0.72,
+      "elev": 1.35,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "ong-basket",
+      "type": "shelf",
+      "fixture": "basket-stand",
+      "label": "Kệ giỏ hàng",
+      "x": 4.18,
+      "y": 0.25,
+      "w": 0.48,
+      "h": 0.48,
+      "elev": 0.75,
+      "angle": 0,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "ong-hotwater",
+      "type": "shelf",
+      "fixture": "snack-bar",
+      "label": "Quầy nước sôi & Mì ly",
+      "x": 4.35,
+      "y": 1.4,
+      "w": 0.42,
+      "h": 1.4,
+      "elev": 1,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gondola-1-end-t1",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Bánh kẹo",
+      "x": 1.8,
+      "y": 3.74,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gondola-1-end-b2",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Bánh kẹo",
+      "x": 1.8,
+      "y": 6.64,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gondola-2-end-t3",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Thực phẩm khô",
+      "x": 1.8,
+      "y": 7.54,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gondola-2-end-b4",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Thực phẩm khô",
+      "x": 1.8,
+      "y": 10.54,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
     }
   ],
   "cameras": [
@@ -308,7 +399,7 @@
     {
       "id": "PERSON-01",
       "x": 1.63,
-      "y": 1.0
+      "y": 1
     },
     {
       "id": "PERSON-02",
@@ -339,6 +430,34 @@
       "id": "PERSON-07",
       "x": 3.2,
       "y": 12.2
+    }
+  ],
+  "rooms": [
+    {
+      "id": "ROOM-DIN",
+      "name": "Thu ngân & F&B",
+      "kind": "cashier",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4.8,
+          0
+        ],
+        [
+          4.8,
+          3.2
+        ],
+        [
+          0,
+          3.2
+        ]
+      ],
+      "monitor": true,
+      "riskWeight": 2.5,
+      "doriTarget": "identify"
     }
   ]
 }

@@ -69,4 +69,19 @@ describe('Tiered CRAVED merchandising model', () => {
     expect(normalized.obstacles[0].riskCategory).toBe('high');
     expect(normalized.obstacles[0].riskWmax).toBeGreaterThanOrEqual(4);
   });
+
+  it('assigns distinct section-accurate merchandise across labeled shelves and aisles', () => {
+    const pharma = defaultTiersForObstacle({ id: 'high-1', type: 'shelf', fixture: 'locked-cabinet', label: 'Tủ thuốc kê đơn', elev: 1.9 });
+    const snacks = defaultTiersForObstacle({ id: 'gond-1', type: 'shelf', fixture: 'gondola', label: 'Kệ đôi 1 · Bánh kẹo', elev: 1.45 });
+    const household = defaultTiersForObstacle({ id: 'wall-2', type: 'shelf', fixture: 'wall-shelf', label: 'Kệ gia dụng trái', elev: 1.8 });
+    const drinks = defaultTiersForObstacle({ id: 'fridge-1', type: 'shelf', fixture: 'fridge', label: 'Tủ mát nước giải khát', elev: 2.0 });
+    const aisleA = defaultTiersForObstacle({ id: 'gond-1', type: 'shelf', fixture: 'gondola', label: 'Kệ A', elev: 1.45 });
+    const aisleC = defaultTiersForObstacle({ id: 'gond-3', type: 'shelf', fixture: 'gondola', label: 'Kệ C', elev: 1.45 });
+
+    expect(pharma.flatMap(t => t.goodsIds)).toContain('pharma-otc');
+    expect(snacks.flatMap(t => t.goodsIds)).toContain('snacks-candy');
+    expect(household.flatMap(t => t.goodsIds)).toContain('detergent-jug');
+    expect(drinks.flatMap(t => t.goodsIds)).toContain('beverages');
+    expect(aisleA[1].goodsIds).not.toEqual(aisleC[1].goodsIds);
+  });
 });

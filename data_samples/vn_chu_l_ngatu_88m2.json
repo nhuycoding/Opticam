@@ -21,7 +21,7 @@
       "angle": 0,
       "riskWmax": 5,
       "riskR0": 0.8,
-      "riskR": 2.0
+      "riskR": 2
     },
     {
       "id": "pos-1",
@@ -44,7 +44,7 @@
       "label": "Quầy rau củ tươi",
       "x": 3.6,
       "y": 1.6,
-      "w": 1.0,
+      "w": 1,
       "h": 2.2,
       "elev": 1.2,
       "angle": 0,
@@ -55,10 +55,10 @@
       "id": "wall-1",
       "type": "shelf",
       "label": "Kệ gia vị & Đồ khô",
-      "x": 0.0,
-      "y": 3.0,
+      "x": 0,
+      "y": 3,
       "w": 0.42,
-      "h": 6.0,
+      "h": 6,
       "elev": 1.8,
       "angle": 0,
       "fixture": "wall-shelf",
@@ -85,7 +85,7 @@
       "y": 4.8,
       "w": 0.7,
       "h": 5.2,
-      "elev": 2.0,
+      "elev": 2,
       "angle": 0,
       "fixture": "fridge",
       "riskCategory": "standard"
@@ -94,11 +94,11 @@
       "id": "freezer-1",
       "type": "shelf",
       "label": "Tủ đông thực phẩm",
-      "x": 1.0,
+      "x": 1,
       "y": 10.8,
-      "w": 2.0,
+      "w": 2,
       "h": 0.8,
-      "elev": 1.0,
+      "elev": 1,
       "angle": 0,
       "fixture": "freezer",
       "riskCategory": "high"
@@ -107,7 +107,7 @@
       "id": "part-1",
       "type": "shelf",
       "label": "Vách kho hậu",
-      "x": 0.0,
+      "x": 0,
       "y": 12.6,
       "w": 3.4,
       "h": 0.18,
@@ -115,6 +115,137 @@
       "angle": 0,
       "fixture": "partition",
       "riskCategory": "bulky"
+    },
+    {
+      "id": "wm-snack",
+      "type": "shelf",
+      "fixture": "snack-bar",
+      "label": "Quầy đồ nóng WinMart",
+      "x": 0.04,
+      "y": 0.15,
+      "w": 0.5,
+      "h": 0.95,
+      "elev": 1.05,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "wm-basket",
+      "type": "shelf",
+      "fixture": "basket-stand",
+      "label": "Giỏ kéo WinMart",
+      "x": 4.35,
+      "y": 0.3,
+      "w": 0.48,
+      "h": 0.48,
+      "elev": 0.75,
+      "angle": 0,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "wm-fresh-chiller",
+      "type": "shelf",
+      "fixture": "fridge",
+      "label": "Tủ mát Trái cây & Salad",
+      "x": 0.04,
+      "y": 9.25,
+      "w": 0.48,
+      "h": 1.3,
+      "elev": 1.85,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "wm-promo",
+      "type": "shelf",
+      "fixture": "promo-island",
+      "label": "Đảo khuyến mãi gia dụng",
+      "x": 3.5,
+      "y": 10.65,
+      "w": 0.85,
+      "h": 0.85,
+      "elev": 1.15,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "wm-locker",
+      "type": "shelf",
+      "fixture": "locker",
+      "label": "Tủ kho nhân viên",
+      "x": 0.1,
+      "y": 13,
+      "w": 0.5,
+      "h": 1.6,
+      "elev": 1.85,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "wm-door-back",
+      "type": "entrance",
+      "label": "Cửa kho hậu",
+      "x": 3.45,
+      "y": 12.6,
+      "w": 0.9,
+      "h": 0.18,
+      "elev": 2.1,
+      "angle": 0,
+      "riskWmax": 1,
+      "riskR0": 0.4,
+      "riskR": 0.8
+    },
+    {
+      "id": "fresh-1-end-t1",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Quầy rau củ tươi",
+      "x": 3.6,
+      "y": 1.14,
+      "w": 1,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "fresh-1-end-b2",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Quầy rau củ tươi",
+      "x": 3.6,
+      "y": 3.84,
+      "w": 1,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gond-1-end-t3",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Kệ đôi trung tâm",
+      "x": 1.8,
+      "y": 4.04,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gond-1-end-b4",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Kệ đôi trung tâm",
+      "x": 1.8,
+      "y": 9.04,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
     }
   ],
   "optimization": {
@@ -214,12 +345,40 @@
     {
       "id": "PERSON-08",
       "x": 2.2,
-      "y": 10.0
+      "y": 10
     },
     {
       "id": "PERSON-09",
-      "x": 4.0,
+      "x": 4,
       "y": 13.6
+    }
+  ],
+  "rooms": [
+    {
+      "id": "ROOM-BACK",
+      "name": "Kho hậu",
+      "kind": "storage",
+      "polygon": [
+        [
+          0,
+          12.6
+        ],
+        [
+          5,
+          12.6
+        ],
+        [
+          5,
+          15
+        ],
+        [
+          0,
+          15
+        ]
+      ],
+      "monitor": true,
+      "riskWeight": 1,
+      "doriTarget": "observe"
     }
   ]
 }

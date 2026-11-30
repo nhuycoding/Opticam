@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
-  BufferGeometry, CanvasTexture, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, MOUSE,
-  PerspectiveCamera, PMREMGenerator, RepeatWrapping, SRGBColorSpace, type Texture
+  ACESFilmicToneMapping, BoxGeometry, BufferGeometry, CanvasTexture, DirectionalLight, DoubleSide,
+  Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, MOUSE, NoToneMapping,
+  PerspectiveCamera, PMREMGenerator, RepeatWrapping, Scene, SRGBColorSpace, type Texture
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer, N8AO, Bloom, BrightnessContrast, HueSaturation, SMAA, ToneMapping } from '@react-three/postprocessing';
+import { ToneMappingMode } from 'postprocessing';
 import type { Camera, Cell, Fixture, Layout, ObsType, Person } from '../../types';
 import { cameraMount, cameraProjection, ceilingHeightFor } from '../../core/camera';
 import { floorOutline } from '../../core/footprint';
@@ -13,7 +15,7 @@ import { wallAnchors } from '../../core/geometry';
 import { DORI_COLOR, priorityBand, riskColor, type PriorityBand, type Selection, type ViewMode } from '../canvas/shared';
 import { Block, Fixture3D } from './Fixtures3D';
 import { cameraBasis, cameraPose, floorShape, wallSegments, type WallSegment } from './sceneGeometry';
-import { createCeilingTileTexture, createFloorTileTexture, createWallPlasterTexture, createWoodTexture } from './proceduralTextures';
+import { createCeilingTileTexture, createFloorRoughnessTexture, createFloorTileTexture, createSoftShadowTexture, createWallPlasterTexture, createWoodTexture } from './proceduralTextures';
 import { CameraModel3D } from './CameraModel3D';
 import { PersonModel3D } from './PersonModel3D';
 import { DraggableObject3D } from './DraggableObject3D';
@@ -23,7 +25,7 @@ export interface StoreSceneProps {
   layout: Layout; cells: Cell[]; view: ViewMode; selected: Selection; people: Person[];
   showGrid: boolean; showAnchors: boolean; riskFilter: PriorityBand | null;
   focusCell: { r: number; c: number } | null;
-  cameraView: Camera | null; reset: number; cutaway: boolean;
+  cameraView: Camera | null; reset: number; cutaway: boolean; fullBright?: boolean;
   onSelect: (selection: Selection) => void;
   onCameraView: (id: string) => void;
   readOnly?: boolean; editMode?: 'orbit' | 'move' | 'ceiling'; showCeilingGrid?: boolean; observationView?: boolean; imageEffectSupported?: boolean;
@@ -95,32 +97,73 @@ function CameraController({ layout, cameraView, reset, focusCell, controlsRef, d
   return null;
 }
 
-function StudioEnvironment({ observationView }: { observationView: boolean }) {
+function StudioEnvironment({ observationView, fullBright }: { observationView: boolean; fullBright: boolean }) {
   const { gl, scene, invalidate } = useThree();
   useEffect(() => {
     if (!scene || !gl || typeof (gl as { getContext?: unknown }).getContext !== 'function') return;
     const pmrem = new PMREMGenerator(gl);
-    const roomEnv = new RoomEnvironment();
-    const renderTarget = pmrem.fromScene(roomEnv, 0.04);
+    const storeEnv = new Scene();
+    const disposables: { dispose: () => void }[] = [];
+    const addBox = (size: [number, number, number], pos: [number, number, number], params: ConstructorParameters<typeof MeshStandardMaterial>[0]) => {
+      const geo = new BoxGeometry(...size);
+      const mat = new MeshStandardMaterial(params);
+      const mesh = new Mesh(geo, mat);
+      mesh.position.set(...pos);
+      storeEnv.add(mesh);
+      disposables.push(geo, mat);
+    };
+    // Warm-slate floor bounce, parallel ceiling LED strips, cool entrance daylight glass, neutral plaster bounce cards
+    addBox([16, 0.2, 16], [0, -1.6, 0], { color: '#39403a', roughness: 0.92 });
+    addBox([10, 0.12, 1.35], [0, 4.2, -2.1], { color: '#fff8ea', emissive: '#fff3d6', emissiveIntensity: 1.85 });
+    addBox([10, 0.12, 1.35], [0, 4.2, 2.1], { color: '#fff8ea', emissive: '#fff3d6', emissiveIntensity: 1.85 });
+    addBox([11, 3.2, 0.18], [0, 1.6, 6.4], { color: '#cfe8ff', emissive: '#b9e0ff', emissiveIntensity: 1.35 });
+    addBox([0.18, 4.4, 13], [-7, 1.5, 0], { color: '#dfdacf', emissive: '#eae5d8', emissiveIntensity: 0.45 });
+    addBox([0.18, 4.4, 13], [7, 1.5, 0], { color: '#dfdacf', emissive: '#eae5d8', emissiveIntensity: 0.45 });
+
+    const renderTarget = pmrem.fromScene(storeEnv, 0.035);
+    disposables.forEach(d => d.dispose());
     const prevEnv = scene.environment;
     scene.environment = renderTarget.texture;
     invalidate();
     return () => {
       scene.environment = prevEnv;
       renderTarget.dispose();
-      roomEnv.dispose();
       pmrem.dispose();
     };
   }, [gl, scene, invalidate]);
   useEffect(() => {
-    if (!scene) return;
-    scene.environmentIntensity = observationView ? 0.42 : 0.62;
+    if (scene) scene.environmentIntensity = observationView ? 0.42 : fullBright ? 0.78 : 0.42;
+    if (gl && typeof gl === 'object' && 'toneMappingExposure' in gl) {
+      (gl as { toneMappingExposure: number }).toneMappingExposure = observationView ? 1.04 : fullBright ? 1.08 : 0.98;
+    }
     invalidate();
-  }, [scene, observationView, invalidate]);
+  }, [gl, scene, observationView, fullBright, invalidate]);
   return null;
 }
 
-function Wall({ segment, height, cutaway, wallTex }: { segment: WallSegment; height: number; cutaway: boolean; wallTex: Texture | null }) {
+function StoreEffects({ enabled }: { enabled: boolean }) {
+  const { gl } = useThree();
+  const hasWebGL = Boolean(gl && typeof (gl as { getContext?: unknown }).getContext === 'function');
+  useEffect(() => {
+    if (!enabled || !hasWebGL) return;
+    const prevToneMapping = gl.toneMapping;
+    gl.toneMapping = NoToneMapping;
+    return () => { gl.toneMapping = prevToneMapping ?? ACESFilmicToneMapping; };
+  }, [enabled, hasWebGL, gl]);
+  if (!enabled || !hasWebGL) return null;
+  return (
+    <EffectComposer multisampling={0} enableNormalPass={false}>
+      <N8AO aoRadius={0.34} distanceFalloff={0.8} intensity={1.18} quality="low" />
+      <Bloom mipmapBlur luminanceThreshold={1.4} intensity={0.16} />
+      <BrightnessContrast brightness={-0.015} contrast={0.08} />
+      <HueSaturation saturation={0.16} />
+      <SMAA />
+      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+    </EffectComposer>
+  );
+}
+
+function Wall({ segment, height, cutaway, fullBright, wallTex }: { segment: WallSegment; height: number; cutaway: boolean; fullBright: boolean; wallTex: Texture | null }) {
   const group = useRef<Group>(null);
   const [ax, az] = segment.start, [bx, bz] = segment.end;
   const cx = (ax + bx) / 2, cz = (az + bz) / 2, length = Math.hypot(bx - ax, bz - az);
@@ -128,13 +171,23 @@ function Wall({ segment, height, cutaway, wallTex }: { segment: WallSegment; hei
     if (group.current) group.current.visible = !cutaway || (camera.position.x - cx) * segment.outward[0] + (camera.position.z - cz) * segment.outward[1] < 0.05;
   });
   return <group position={[cx, 0, cz]} rotation={[0, -Math.atan2(bz - az, bx - ax), 0]}>
-    {!segment.opening && <Block size={[length + 0.015, 0.13, 0.13]} at={[0, 0.065, 0]} color="#9fa194" roughness={0.55} metalness={0.08} />}
+    {!segment.opening && <>
+      <Block size={[length + 0.018, 0.095, 0.138]} at={[0, 0.0475, 0]} color="#7f857b" roughness={0.5} metalness={0.14} />
+      <Block size={[length + 0.015, 0.04, 0.132]} at={[0, 0.115, 0]} color="#9fa194" roughness={0.58} metalness={0.08} />
+      <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => {}}>
+        <planeGeometry args={[length + 0.04, 0.34]} />
+        <meshBasicMaterial color="#1b211b" transparent opacity={fullBright ? 0.04 : 0.14} depthWrite={false} />
+      </mesh>
+    </>}
     <group ref={group} userData={{ observationWall: true }}>
       {segment.opening
-        ? <Block size={[length, Math.max(0.06, height - 2.4), 0.12]} at={[0, 2.4 + Math.max(0.06, height - 2.4) / 2, 0]} color={wallTex ? '#f3f1e7' : '#e1dfd3'} map={wallTex} roughness={0.86} />
+        ? <>
+          <Block size={[length, Math.max(0.06, height - 2.4), 0.12]} at={[0, 2.4 + Math.max(0.06, height - 2.4) / 2, 0]} color={wallTex ? '#f3f1e7' : '#e1dfd3'} map={wallTex} roughness={0.86} />
+          <Block size={[length + 0.02, 0.045, 0.14]} at={[0, 2.4, 0]} color="#6c7a74" roughness={0.38} metalness={0.42} />
+        </>
         : <>
-          <Block size={[length + 0.015, height - 0.13, 0.12]} at={[0, (height + 0.13) / 2, 0]} color={wallTex ? '#f8f6ed' : '#e8e5d9'} map={wallTex} roughness={0.86} />
-          <Block size={[length + 0.028, 0.048, 0.156]} at={[0, height, 0]} color="#c2bfb0" roughness={0.65} metalness={0.05} />
+          <Block size={[length + 0.015, height - 0.135, 0.12]} at={[0, (height + 0.135) / 2, 0]} color={wallTex ? '#f8f6ed' : '#e8e5d9'} map={wallTex} roughness={0.86} />
+          <Block size={[length + 0.028, 0.048, 0.156]} at={[0, height, 0]} color="#c2bfb0" roughness={0.62} metalness={0.08} />
         </>}
     </group>
   </group>;
@@ -246,18 +299,25 @@ export function StoreScene(props: StoreSceneProps) {
   const anchors = useMemo(() => props.showAnchors ? wallAnchors(layout.widthM, layout.heightM, Math.max(0.5, layout.gridM), layout.floorPolygon) : [], [props.showAnchors, layout.widthM, layout.heightM, layout.gridM, layout.floorPolygon]);
   const wallHeight = ceilingHeightFor(layout);
   const placingCamera = !props.readOnly && !cameraView && !observationView && props.editMode === 'ceiling';
-  const productLimit = Math.min(72, Math.floor(2400 / Math.max(1, layout.obstacles.length)));
+  const productLimit = Math.min(480, Math.floor(9600 / Math.max(1, layout.obstacles.length)));
   const selectedCamera = selected?.kind === 'cam' ? layout.cameras.find(c => c.id === selected.id) : undefined;
 
   const floorTex = useMemo(() => createFloorTileTexture(), []);
+  const floorRoughTex = useMemo(() => createFloorRoughnessTexture(), []);
   const wallTex = useMemo(() => createWallPlasterTexture(), []);
   const woodTex = useMemo(() => createWoodTexture(), []);
   const ceilingTex = useMemo(() => createCeilingTileTexture(), []);
-  useEffect(() => () => { floorTex?.dispose(); wallTex?.dispose(); woodTex?.dispose(); ceilingTex?.dispose(); }, [floorTex, wallTex, woodTex, ceilingTex]);
+  const shadowTex = useMemo(() => createSoftShadowTexture(), []);
+  useEffect(() => () => { floorTex?.dispose(); floorRoughTex?.dispose(); wallTex?.dispose(); woodTex?.dispose(); ceilingTex?.dispose(); shadowTex?.dispose(); }, [floorTex, floorRoughTex, wallTex, woodTex, ceilingTex, shadowTex]);
 
+  const fullBright = Boolean(props.fullBright) && !observationView;
   const cx = layout.widthM / 2, cz = layout.heightM / 2;
   const maxDim = Math.max(layout.widthM, layout.heightM);
-  const shadowSpan = Math.max(10, maxDim * 0.95);
+  const shadowSpan = Math.max(7, maxDim * 0.68);
+  const ledColsX = Math.max(1, Math.min(3, Math.round(layout.widthM / 4.5)));
+  const ledColsZ = Math.max(1, Math.min(2, Math.round(layout.heightM / 4.5)));
+  const coolerAnchor = layout.obstacles.find(o => o.fixture === 'fridge' || o.fixture === 'freezer');
+  const warmAnchor = layout.obstacles.find(o => o.fixture === 'bakery-case' || o.fixture === 'snack-bar' || o.type === 'pos');
   useLayoutEffect(() => {
     const light = keyLightRef.current;
     if (!light || !light.target) return;
@@ -270,29 +330,66 @@ export function StoreScene(props: StoreSceneProps) {
   }, [cx, cz, scene]);
 
   return <>
-    <color attach="background" args={[observationView ? '#000000' : cameraView ? '#e2e8e3' : '#ecebe2']} />
-    {!observationView && !cameraView && <fog attach="fog" args={['#ecebe2', Math.max(28, maxDim * 2.4), Math.max(76, maxDim * 5.8)]} />}
-    <StudioEnvironment observationView={observationView} />
-    <ambientLight intensity={0.32} />
-    <hemisphereLight args={['#fffdf5', '#9ba89f', 0.95]} />
-    <directionalLight
-      ref={keyLightRef}
-      position={[cx - shadowSpan * 0.55, 16, cz + shadowSpan * 0.65]}
-      intensity={1.9}
-      color="#fffaf0"
-      castShadow
-      shadow-mapSize={[2048, 2048]}
-      shadow-bias={-0.0003}
-      shadow-normalBias={0.025}
-      shadow-radius={3}
-      shadow-camera-left={-shadowSpan}
-      shadow-camera-right={shadowSpan}
-      shadow-camera-top={shadowSpan}
-      shadow-camera-bottom={-shadowSpan}
-      shadow-camera-near={1}
-      shadow-camera-far={60}
-    />
-    <directionalLight position={[cx + shadowSpan * 0.7, 10, cz - shadowSpan * 0.6]} intensity={0.48} color="#dfeaf5" />
+    <color attach="background" args={[observationView ? '#000000' : cameraView ? '#e2e8e3' : '#e5e4da']} />
+    {!observationView && !cameraView && <fog attach="fog" args={['#e5e4da', Math.max(48, maxDim * 4.5), Math.max(115, maxDim * 9)]} />}
+    <StudioEnvironment observationView={observationView} fullBright={fullBright} />
+    {fullBright ? <>
+      <ambientLight intensity={0.65} />
+      <hemisphereLight args={['#ffffff', '#cdd3c8', 1.15]} />
+      <directionalLight ref={keyLightRef} position={[cx - shadowSpan * 0.55, 16, cz + shadowSpan * 0.65]} intensity={1.1} color="#ffffff" />
+      <directionalLight position={[cx + shadowSpan * 0.7, 12, cz - shadowSpan * 0.6]} intensity={0.68} color="#f5f8fc" />
+    </> : <>
+      <ambientLight intensity={0.11} />
+      <hemisphereLight args={['#fffdf6', '#6e786e', 0.45]} />
+      <directionalLight
+        ref={keyLightRef}
+        position={[cx - shadowSpan * 0.5, 13, cz + shadowSpan * 0.55]}
+        intensity={1.58}
+        color="#fff8ea"
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.00018}
+        shadow-normalBias={0.009}
+        shadow-radius={2}
+        shadow-camera-left={-shadowSpan}
+        shadow-camera-right={shadowSpan}
+        shadow-camera-top={shadowSpan}
+        shadow-camera-bottom={-shadowSpan}
+        shadow-camera-near={1}
+        shadow-camera-far={50}
+      />
+      <directionalLight position={[cx + shadowSpan * 0.65, 9, cz - shadowSpan * 0.55]} intensity={0.38} color="#d6e8fb" />
+      {Array.from({ length: ledColsX }, (_, ix) =>
+        Array.from({ length: ledColsZ }, (__, iz) => (
+          <pointLight
+            key={`aisle-light-${ix}-${iz}`}
+            position={[((ix + 0.5) * layout.widthM) / ledColsX, Math.max(2.5, wallHeight - 0.18), ((iz + 0.5) * layout.heightM) / ledColsZ]}
+            intensity={1.85}
+            distance={8.2}
+            decay={1.75}
+            color="#fff5df"
+          />
+        ))
+      )}
+      {coolerAnchor && (
+        <pointLight
+          position={[coolerAnchor.x + coolerAnchor.w / 2, Math.min(wallHeight - 0.25, coolerAnchor.elev + 0.3), coolerAnchor.y + coolerAnchor.h / 2]}
+          intensity={0.72}
+          distance={4.2}
+          decay={1.8}
+          color="#bce7ff"
+        />
+      )}
+      {warmAnchor && (
+        <pointLight
+          position={[warmAnchor.x + warmAnchor.w / 2, Math.min(wallHeight - 0.25, warmAnchor.elev + 0.6), warmAnchor.y + warmAnchor.h / 2]}
+          intensity={0.82}
+          distance={4.5}
+          decay={1.8}
+          color="#ffd394"
+        />
+      )}
+    </>}
     <CameraController layout={layout} cameraView={cameraView} reset={props.reset} focusCell={props.focusCell} controlsRef={controlsRef} dragActive={dragActive} editMode={placingCamera ? 'ceiling' : canMove ? 'move' : 'orbit'} />
     {!observationView && !cameraView && (
       <mesh position={[cx, -0.154, cz]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow raycast={() => {}}>
@@ -306,7 +403,7 @@ export function StoreScene(props: StoreSceneProps) {
     </mesh>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]} receiveShadow onClick={event => { if (event.delta <= 5) props.onSelect(null); }}>
       <shapeGeometry args={[shape]} />
-      <meshStandardMaterial map={floorTex} color={floorTex ? '#ffffff' : '#f3f0df'} roughness={0.62} metalness={0.04} />
+      <meshStandardMaterial map={floorTex} roughnessMap={floorRoughTex} color={floorTex ? '#ffffff' : '#f3f0df'} roughness={0.62} metalness={0.08} />
     </mesh>
     {!observationView && <FloorOverlay layout={layout} cells={props.cells} view={props.view} showGrid={props.showGrid} riskFilter={props.riskFilter} />}
     <group visible={Boolean(cameraView)} userData={{ observationWall: true, physicalCeiling: true }}>
@@ -314,13 +411,26 @@ export function StoreScene(props: StoreSceneProps) {
         <shapeGeometry args={[shape]} />
         <meshStandardMaterial map={ceilingTex} color={ceilingTex ? '#ffffff' : '#eeecdf'} roughness={0.85} side={DoubleSide} />
       </mesh>
+      {(() => {
+        const colsX = Math.max(1, Math.min(4, Math.floor(layout.widthM / 3.2)));
+        const colsZ = Math.max(1, Math.min(3, Math.floor(layout.heightM / 3.2)));
+        return Array.from({ length: colsX }, (_, ix) =>
+          Array.from({ length: colsZ }, (__, iz) => {
+            const lx = ((ix + 0.5) * layout.widthM) / colsX;
+            const lz = ((iz + 0.5) * layout.heightM) / colsZ;
+            return (
+              <Block key={`led-${ix}-${iz}`} size={[1.15, 0.02, 0.28]} at={[lx, wallHeight - 0.015, lz]} color="#fffef7" emissive="#fff7df" emissiveIntensity={0.75} roughness={0.2} />
+            );
+          })
+        );
+      })()}
     </group>
     {!cameraView && !observationView && (props.showCeilingGrid || placingCamera) && <CeilingGrid layout={layout} placing={placingCamera} onAdd={props.onAddCamera} />}
-    {walls.map((wall, i) => <Wall key={i} segment={wall} height={wallHeight} cutaway={!cameraView && props.cutaway} wallTex={wallTex} />)}
+    {walls.map((wall, i) => <Wall key={i} segment={wall} height={wallHeight} cutaway={!cameraView && props.cutaway} fullBright={fullBright} wallTex={wallTex} />)}
     {layout.obstacles.map(o => <DraggableObject3D key={o.id} center={[o.x + o.w / 2, o.y + o.h / 2]}
       selection={{ kind: 'obs', id: o.id }} enabled={canMove && Boolean(props.onMoveObstacle)}
       onSelect={props.onSelect} onMove={(x, y) => props.onMoveObstacle?.(o.id, x, y)} onInteraction={onInteraction}>
-      <Fixture3D obstacle={o} outline={outline} productLimit={productLimit} woodTex={woodTex} selected={!observationView && selected?.kind === 'obs' && selected.id === o.id} onSelect={props.onSelect} />
+      <Fixture3D obstacle={o} outline={outline} obstacles={layout.obstacles} productLimit={productLimit} woodTex={woodTex} shadowTex={shadowTex} selected={!observationView && selected?.kind === 'obs' && selected.id === o.id} onSelect={props.onSelect} />
     </DraggableObject3D>)}
     {!cameraView && !observationView && layout.cameras.map(c => <DraggableObject3D key={c.id} center={[c.x, c.y]} planeHeight={c.height}
       selection={{ kind: 'cam', id: c.id }} enabled={canMove && cameraMount(c) === 'ceiling' && Boolean(props.onMoveCamera)}
@@ -334,11 +444,12 @@ export function StoreScene(props: StoreSceneProps) {
     {props.people.map(person => <DraggableObject3D key={person.id} center={[person.x, person.y]}
       selection={{ kind: 'person', id: person.id }} enabled={canMove && Boolean(props.onMovePerson)}
       onSelect={props.onSelect} onMove={(x, y) => props.onMovePerson?.({ ...person, x, y })} onInteraction={onInteraction}>
-      <PersonModel3D person={person} selected={!observationView && selected?.kind === 'person' && selected.id === person.id} onSelect={props.onSelect} />
+      <PersonModel3D person={person} obstacles={layout.obstacles} shadowTex={shadowTex} selected={!observationView && selected?.kind === 'person' && selected.id === person.id} onSelect={props.onSelect} />
     </DraggableObject3D>)}
     {(cameraView || observationView) && props.imageEffectSupported !== false && <CameraImageEffect layout={layout} people={props.people} cameraView={cameraView} />}
     {props.focusCell && !cameraView && !observationView && <mesh position={[(props.focusCell.c + 0.5) * layout.gridM, 0.025, (props.focusCell.r + 0.5) * layout.gridM]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => {}}>
       <ringGeometry args={[layout.gridM * 0.5, layout.gridM * 0.64, 32]} /><meshBasicMaterial color="#ac4f37" />
     </mesh>}
+    <StoreEffects enabled={!fullBright && !observationView && !cameraView} />
   </>;
 }

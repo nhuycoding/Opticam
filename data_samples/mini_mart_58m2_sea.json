@@ -1,0 +1,459 @@
+{
+  "version": "1.1",
+  "name": "CS 23 · Cửa hàng tiện lợi 58 m² (Aice / Walls / Showcase)",
+  "widthM": 9.0,
+  "heightM": 6.5,
+  "gridM": 0.25,
+  "pixelsPerMeter": 68,
+  "targetHeight": 1.6,
+  "ceilingHeight": 3.1,
+  "description": "Cửa hàng tiện lợi quy mô 58 m² gồm khu vệ sinh 6 m² góc trên trái, 4 dãy kệ đôi trung tâm, kệ thuốc lá cạnh quầy thu ngân chữ L, tủ kem Aice / Walls cạnh cửa vào và tủ mát kính Showcase 2 Pintu.",
+  "floorPolygon": [
+    [
+      0,
+      0
+    ],
+    [
+      9.0,
+      0
+    ],
+    [
+      9.0,
+      6.5
+    ],
+    [
+      0,
+      6.5
+    ]
+  ],
+  "rooms": [
+    {
+      "id": "ROOM-WC",
+      "name": "Toilet (6 m²)",
+      "kind": "restroom",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          2.25,
+          0
+        ],
+        [
+          2.25,
+          2.7
+        ],
+        [
+          0,
+          2.7
+        ]
+      ],
+      "monitor": false,
+      "riskWeight": 0.5,
+      "doriTarget": "detect"
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "mm58-part-wc-r",
+      "type": "shelf",
+      "fixture": "partition",
+      "label": "Vách phải WC",
+      "x": 2.18,
+      "y": 0.04,
+      "w": 0.14,
+      "h": 2.54,
+      "elev": 3.1,
+      "angle": 0,
+      "riskCategory": "custom"
+    },
+    {
+      "id": "mm58-part-wc-b",
+      "type": "shelf",
+      "fixture": "partition",
+      "label": "Vách dưới WC",
+      "x": 1.15,
+      "y": 2.62,
+      "w": 1.15,
+      "h": 0.14,
+      "elev": 3.1,
+      "angle": 0,
+      "riskCategory": "custom"
+    },
+    {
+      "id": "mm58-wc-door",
+      "type": "entrance",
+      "label": "Cửa WC",
+      "x": 0.25,
+      "y": 2.62,
+      "w": 0.85,
+      "h": 0.14,
+      "elev": 2.2,
+      "angle": 0,
+      "riskWmax": 1,
+      "riskR0": 0.4,
+      "riskR": 0.8
+    },
+    {
+      "id": "mm58-wc-toilet",
+      "type": "shelf",
+      "fixture": "food-counter",
+      "label": "Toilet",
+      "x": 0.45,
+      "y": 0.1,
+      "w": 0.5,
+      "h": 0.5,
+      "elev": 0.65,
+      "angle": 0,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "mm58-wc-counter",
+      "type": "shelf",
+      "fixture": "food-counter",
+      "label": "Kệ bồn rửa WC",
+      "x": 1.55,
+      "y": 0.35,
+      "w": 0.48,
+      "h": 1.65,
+      "elev": 0.85,
+      "angle": 0,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "mm58-entry",
+      "type": "entrance",
+      "label": "Cửa chính",
+      "x": 3.55,
+      "y": 6.34,
+      "w": 1.25,
+      "h": 0.16,
+      "elev": 2.3,
+      "angle": 0,
+      "riskWmax": 5,
+      "riskR0": 0.6,
+      "riskR": 1.8
+    },
+    {
+      "id": "mm58-ws-top",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ áp tường sau",
+      "x": 2.5,
+      "y": 0.04,
+      "w": 5.8,
+      "h": 0.45,
+      "elev": 1.8,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "mm58-ws-right",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ áp tường phải",
+      "x": 8.5,
+      "y": 0.7,
+      "w": 0.45,
+      "h": 2.4,
+      "elev": 1.8,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "mm58-g1",
+      "type": "shelf",
+      "fixture": "gondola",
+      "label": "Kệ đôi 1 · Đồ khô",
+      "x": 2.8,
+      "y": 1.15,
+      "w": 0.55,
+      "h": 2.25,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "mm58-g2",
+      "type": "shelf",
+      "fixture": "gondola",
+      "label": "Kệ đôi 2 · Bánh kẹo",
+      "x": 4.15,
+      "y": 1.15,
+      "w": 0.55,
+      "h": 2.25,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "mm58-g3",
+      "type": "shelf",
+      "fixture": "gondola",
+      "label": "Kệ đôi 3 · Nước đóng chai",
+      "x": 5.5,
+      "y": 1.15,
+      "w": 0.55,
+      "h": 2.45,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "mm58-g4",
+      "type": "shelf",
+      "fixture": "gondola",
+      "label": "Kệ đôi 4 · Mỹ phẩm & Gia dụng",
+      "x": 6.85,
+      "y": 1.15,
+      "w": 0.55,
+      "h": 2.25,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "mm58-tobacco",
+      "type": "shelf",
+      "fixture": "locked-cabinet",
+      "label": "Rak Rokok (Tủ thuốc lá)",
+      "x": 0.15,
+      "y": 4.7,
+      "w": 0.45,
+      "h": 1.4,
+      "elev": 1.85,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "mm58-pos",
+      "type": "pos",
+      "label": "Quầy thu ngân POS",
+      "x": 1.05,
+      "y": 4.35,
+      "w": 0.95,
+      "h": 1.3,
+      "elev": 1.1,
+      "angle": 0,
+      "riskCategory": "custom",
+      "riskWmax": 5,
+      "riskR0": 0.5,
+      "riskR": 1.6
+    },
+    {
+      "id": "mm58-promo-1",
+      "type": "shelf",
+      "fixture": "promo-island",
+      "label": "Ụ khuyến mãi 1",
+      "x": 2.85,
+      "y": 4.6,
+      "w": 0.48,
+      "h": 0.48,
+      "elev": 1.1,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "mm58-promo-2",
+      "type": "shelf",
+      "fixture": "promo-island",
+      "label": "Ụ khuyến mãi 2",
+      "x": 3.65,
+      "y": 4.6,
+      "w": 0.48,
+      "h": 0.48,
+      "elev": 1.1,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "mm58-promo-3",
+      "type": "shelf",
+      "fixture": "promo-island",
+      "label": "Ụ khuyến mãi 3",
+      "x": 4.45,
+      "y": 4.6,
+      "w": 0.48,
+      "h": 0.48,
+      "elev": 1.1,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "mm58-basket",
+      "type": "shelf",
+      "fixture": "basket-stand",
+      "label": "Giỏ mua hàng",
+      "x": 5.05,
+      "y": 5.75,
+      "w": 0.45,
+      "h": 0.45,
+      "elev": 0.75,
+      "angle": 0,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "mm58-aice",
+      "type": "shelf",
+      "fixture": "freezer",
+      "label": "Tủ kem Aice",
+      "x": 5.75,
+      "y": 5.5,
+      "w": 0.95,
+      "h": 0.7,
+      "elev": 0.95,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "mm58-walls",
+      "type": "shelf",
+      "fixture": "freezer",
+      "label": "Tủ kem Walls",
+      "x": 6.95,
+      "y": 5.5,
+      "w": 0.95,
+      "h": 0.7,
+      "elev": 0.95,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "mm58-showcase",
+      "type": "shelf",
+      "fixture": "fridge",
+      "label": "Showcase 2 Pintu",
+      "x": 8.25,
+      "y": 3.7,
+      "w": 0.65,
+      "h": 1.55,
+      "elev": 2.0,
+      "angle": 0,
+      "riskCategory": "standard"
+    }
+  ],
+  "cameras": [
+    {
+      "id": "CAM-01",
+      "x": 0.15,
+      "y": 6.35,
+      "pan": 325,
+      "fov": 92,
+      "res": 2560,
+      "range": 12,
+      "height": 2.7,
+      "tilt": 22,
+      "mount": "wall",
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Thu ngân, Rak Rokok & Cửa chính"
+    },
+    {
+      "id": "CAM-02",
+      "x": 8.85,
+      "y": 6.35,
+      "pan": 215,
+      "fov": 92,
+      "res": 2560,
+      "range": 12,
+      "height": 2.7,
+      "tilt": 22,
+      "mount": "wall",
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Tủ kem Aice/Walls, Showcase & Cửa chính"
+    },
+    {
+      "id": "CAM-03",
+      "x": 8.85,
+      "y": 0.15,
+      "pan": 135,
+      "fov": 92,
+      "res": 2560,
+      "range": 12,
+      "height": 2.7,
+      "tilt": 22,
+      "mount": "wall",
+      "model": "Dome IP 4MP (2560px)",
+      "target": "4 dãy kệ đôi & Lối đi sau"
+    },
+    {
+      "id": "CAM-04",
+      "x": 4.45,
+      "y": 4.05,
+      "pan": 180,
+      "fov": 98,
+      "res": 2560,
+      "range": 10,
+      "height": 2.95,
+      "tilt": 38,
+      "mount": "ceiling",
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Toàn cảnh trục giữa & Khu thu ngân"
+    }
+  ],
+  "walkways": [
+    {
+      "label": "Luồng mua sắm 58 m²",
+      "points": [
+        [
+          4.15,
+          5.9
+        ],
+        [
+          2.35,
+          5.4
+        ],
+        [
+          2.35,
+          4.0
+        ],
+        [
+          7.9,
+          4.0
+        ],
+        [
+          7.9,
+          5.1
+        ],
+        [
+          5.3,
+          5.1
+        ]
+      ]
+    }
+  ],
+  "people": [
+    {
+      "id": "PERSON-01",
+      "x": 1.45,
+      "y": 5.98
+    },
+    {
+      "id": "PERSON-02",
+      "x": 2.4,
+      "y": 5.05
+    },
+    {
+      "id": "PERSON-03",
+      "x": 4.15,
+      "y": 5.8
+    },
+    {
+      "id": "PERSON-04",
+      "x": 6.4,
+      "y": 5.05
+    },
+    {
+      "id": "PERSON-05",
+      "x": 7.75,
+      "y": 4.4
+    },
+    {
+      "id": "PERSON-06",
+      "x": 3.75,
+      "y": 2.35
+    }
+  ],
+  "risk": {},
+  "riskStrokes": []
+}

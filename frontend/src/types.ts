@@ -9,7 +9,12 @@ export type Fixture =
   | 'freezer'
   | 'locked-cabinet'
   | 'food-counter'
+  | 'snack-bar'
+  | 'bakery-case'
   | 'seating'
+  | 'chair'
+  | 'atm'
+  | 'basket-stand'
   | 'locker'
   | 'partition'
   | 'column';

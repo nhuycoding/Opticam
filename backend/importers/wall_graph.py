@@ -457,8 +457,8 @@ def extract_wall_segments_from_mask(
     Returns (wall_segments_m, partition_obstacles, wall_lines_mask).
     """
     room_walls = cv2.bitwise_and(arch_crop, eroded_interior_crop)
-    h_len = max(8, int(rw_px * 0.035))
-    v_len = max(8, int(rh_px * 0.035))
+    h_len = max(8, min(int(rw_px * 0.035), int((0.40 / max(1.0, width_m)) * rw_px)))
+    v_len = max(8, min(int(rh_px * 0.035), int((0.40 / max(1.0, height_m)) * rh_px)))
     h_walls = cv2.morphologyEx(room_walls, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (h_len, 1)))
     v_walls = cv2.morphologyEx(room_walls, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, v_len)))
 
@@ -532,9 +532,98 @@ def extract_wall_segments_from_mask(
         if max(pw, ph) >= 1.15:
             long_wall_lines.append(seg)
 
+    def _is_floating_gondola_spine(part: dict[str, Any], seg: tuple[tuple[float, float], tuple[float, float]]) -> bool:
+        ep_a, ep_b = seg
+        targets = [t for t in (perim_edges + long_wall_lines) if t != seg]
+        if min(_min_dist_to_segments(ep_a, targets), _min_dist_to_segments(ep_b, targets)) <= 0.45:
+            return False
+        if rw_px <= 0 or rh_px <= 0 or width_m <= 0 or height_m <= 0:
+            return False
+        x0, y0, pw, ph = float(part["x"]), float(part["y"]), float(part["w"]), float(part["h"])
+        is_h = pw >= ph
+        if is_h:
+            px0 = max(0, min(rw_px - 1, int(round((x0 / width_m) * rw_px))))
+            px1 = max(px0 + 1, min(rw_px, int(round(((x0 + pw) / width_m) * rw_px))))
+            cy_px = int(round(((y0 + ph * 0.5) / height_m) * rh_px))
+            d_lo = max(4, int(round((0.15 / height_m) * rh_px)))
+            d_hi = max(d_lo + 2, int(round((0.55 / height_m) * rh_px)))
+            above = ink_crop[max(0, cy_px - d_hi) : max(0, cy_px - d_lo), px0:px1]
+            below = ink_crop[min(rh_px, cy_px + d_lo) : min(rh_px, cy_px + d_hi), px0:px1]
+            cov_a = float(np.mean(np.any(above > 0, axis=0))) if above.size else 0.0
+            cov_b = float(np.mean(np.any(below > 0, axis=0))) if below.size else 0.0
+            return cov_a >= 0.45 and cov_b >= 0.45
+        py0 = max(0, min(rh_px - 1, int(round((y0 / height_m) * rh_px))))
+        py1 = max(py0 + 1, min(rh_px, int(round(((y0 + ph) / height_m) * rh_px))))
+        cx_px = int(round(((x0 + pw * 0.5) / width_m) * rw_px))
+        d_lo = max(4, int(round((0.15 / width_m) * rw_px)))
+        d_hi = max(d_lo + 2, int(round((0.55 / width_m) * rw_px)))
+        left = ink_crop[py0:py1, max(0, cx_px - d_hi) : max(0, cx_px - d_lo)]
+        right = ink_crop[py0:py1, min(rw_px, cx_px + d_lo) : min(rw_px, cx_px + d_hi)]
+        cov_l = float(np.mean(np.any(left > 0, axis=1))) if left.size else 0.0
+        cov_r = float(np.mean(np.any(right > 0, axis=1))) if right.size else 0.0
+        return cov_l >= 0.45 and cov_r >= 0.45
+
+    # Drop completely floating furniture/gondola clusters (>0.45m from perimeter) whose footprint is compact/shaded
+    n_parts = len(non_perim_parts)
+    if n_parts > 0:
+        adj: list[list[int]] = [[] for _ in range(n_parts)]
+        for i in range(n_parts):
+            a1, b1 = part_lines[i]
+            for j in range(i + 1, n_parts):
+                a2, b2 = part_lines[j]
+                if min(
+                    _min_dist_to_segments(a1, [part_lines[j]]),
+                    _min_dist_to_segments(b1, [part_lines[j]]),
+                    _min_dist_to_segments(a2, [part_lines[i]]),
+                    _min_dist_to_segments(b2, [part_lines[i]]),
+                ) <= 0.30:
+                    adj[i].append(j)
+                    adj[j].append(i)
+        visited = [False] * n_parts
+        floating_idx: set[int] = set()
+        for start in range(n_parts):
+            if visited[start]:
+                continue
+            comp: list[int] = []
+            stack = [start]
+            visited[start] = True
+            while stack:
+                cur = stack.pop()
+                comp.append(cur)
+                for nxt in adj[cur]:
+                    if not visited[nxt]:
+                        visited[nxt] = True
+                        stack.append(nxt)
+            touches_perim = any(
+                min(_min_dist_to_segments(part_lines[k][0], perim_edges), _min_dist_to_segments(part_lines[k][1], perim_edges)) <= 0.45
+                for k in comp
+            )
+            if touches_perim:
+                continue
+            xs_c = [float(non_perim_parts[k]["x"]) for k in comp] + [float(non_perim_parts[k]["x"]) + float(non_perim_parts[k]["w"]) for k in comp]
+            ys_c = [float(non_perim_parts[k]["y"]) for k in comp] + [float(non_perim_parts[k]["y"]) + float(non_perim_parts[k]["h"]) for k in comp]
+            cw_m = max(xs_c) - min(xs_c)
+            ch_m = max(ys_c) - min(ys_c)
+            if min(cw_m, ch_m) <= 2.3 and max(cw_m, ch_m) <= 4.6:
+                px0 = max(0, min(rw_px - 1, int(round((min(xs_c) / width_m) * rw_px))))
+                py0 = max(0, min(rh_px - 1, int(round((min(ys_c) / height_m) * rh_px))))
+                px1 = max(px0 + 1, min(rw_px, int(round((max(xs_c) / width_m) * rw_px))))
+                py1 = max(py0 + 1, min(rh_px, int(round((max(ys_c) / height_m) * rh_px))))
+                roi_ink = ink_crop[py0:py1, px0:px1]
+                ink_frac = float(np.mean(roi_ink > 0)) if roi_ink.size else 0.0
+                # Drop if gray-filled fixture island (>= 22% ink) or open single/T-shape shelf spine (< 2.2m2 room)
+                if ink_frac >= 0.22 or len(comp) <= 2 or (cw_m * ch_m) < 2.2:
+                    floating_idx.update(comp)
+        if floating_idx:
+            non_perim_parts = [p for idx_p, p in enumerate(non_perim_parts) if idx_p not in floating_idx]
+            part_lines = [s for idx_p, s in enumerate(part_lines) if idx_p not in floating_idx]
+            long_wall_lines = [s for p, s in zip(non_perim_parts, part_lines) if max(float(p["w"]), float(p["h"])) >= 1.15]
+
     kept_hv_partitions: list[dict[str, Any]] = []
     structural_targets = perim_edges + long_wall_lines
     for idx_p, p in enumerate(non_perim_parts):
+        if _is_floating_gondola_spine(p, part_lines[idx_p]):
+            continue
         long_s = max(float(p["w"]), float(p["h"]))
         if long_s >= 1.15:
             kept_hv_partitions.append(p)
@@ -572,12 +661,12 @@ def extract_wall_segments_from_mask(
         skel = _skeletonize_binary(diag_mask)
         dist_map = cv2.distanceTransform((arch_crop > 0).astype(np.uint8), cv2.DIST_L2, 3)
         m_per_px_avg = 0.5 * (width_m / max(1, rw_px) + height_m / max(1, rh_px))
-        min_len_px = max(16, int(0.85 / max(1e-4, m_per_px_avg)))
+        min_len_px = max(12, int(0.75 / max(1e-4, m_per_px_avg)))
         lines = cv2.HoughLinesP(
             skel,
             rho=1.0,
             theta=np.pi / 180.0,
-            threshold=max(16, int(min_len_px * 0.45)),
+            threshold=max(14, int(min_len_px * 0.42)),
             minLineLength=min_len_px,
             maxLineGap=6,
         )
@@ -591,7 +680,7 @@ def extract_wall_segments_from_mask(
                 x1_m, y1_m = (lx0 / rw_px) * width_m, (ly0 / rh_px) * height_m
                 x2_m, y2_m = (lx1 / rw_px) * width_m, (ly1 / rh_px) * height_m
                 seg_len_m = math.hypot(x2_m - x1_m, y2_m - y1_m)
-                if seg_len_m < 0.90:
+                if seg_len_m < 0.75:
                     continue
 
                 # Sample thickness & arch ink support along segment
@@ -696,7 +785,9 @@ def classify_commercial_room(
         return "restroom", []
     if is_minority and any(k in joined for k in ("CHANGING", "FITTING", "THU DO", "THỬ ĐỒ", "PHONG THU", "PHÒNG THỬ")):
         return "changing_room", []
-    if area_m2 <= 50.0 and any(k in joined for k in ("THU NGAN", "THU NGÂN", "KVTHU", "CASHIER", "CHECKOUT", "QUAY TIEN", "QUẦY TIỀN")):
+    if area_m2 <= 38.0 and (area_m2 <= total_area * 0.35 or total_area <= 30.0) and any(
+        k in joined for k in ("THU NGAN", "THU NGÂN", "KVTHU", "CASHIER", "CHECKOUT", "QUAY TIEN", "QUẦY TIỀN")
+    ):
         return "cashier", []
     if area_m2 <= 65.0 and any(k in joined for k in ("LOBBY", "SANH", "SẢNH", "RECEPTION", "LE TAN", "LỄ TÂN", "WAITING")):
         return "lobby", []
@@ -834,9 +925,13 @@ def polygonize_rooms_from_wall_graph(
                 line_geoms.append(LineString([best_pair[0], best_pair[1]]))
                 continue
         if dw >= dh:
-            line_geoms.append(LineString([(dx - 0.22, dcy), (dx + dw + 0.22, dcy)]))
+            if len(near_eps) == 1:
+                dcy = near_eps[0][1]
+            line_geoms.append(LineString([(dx - 0.26, dcy), (dx + dw + 0.26, dcy)]))
         else:
-            line_geoms.append(LineString([(dcx, dy - 0.22), (dcx, dy + dh + 0.22)]))
+            if len(near_eps) == 1:
+                dcx = near_eps[0][0]
+            line_geoms.append(LineString([(dcx, dy - 0.26), (dcx, dy + dh + 0.26)]))
 
     # Bridge collinear open cased doorways (wall ends aligned across an open doorway without a door arc)
     for i in range(len(snapped_walls)):
@@ -875,6 +970,37 @@ def polygonize_rooms_from_wall_graph(
             gap_d = math.hypot(best_ep_pair[1][0] - best_ep_pair[0][0], best_ep_pair[1][1] - best_ep_pair[0][1])
             if 0.25 <= gap_d <= 1.65:
                 line_geoms.append(LineString([best_ep_pair[0], best_ep_pair[1]]))
+
+    # Bridge corner doorways (wall stub >= 0.55m aiming straight at a perpendicular wall 0.25..1.05m ahead)
+    all_target_segs = perim_snap_targets + [(wa, wb) for wa, wb, _ in snapped_walls]
+    for idx_w, (wa, wb, _) in enumerate(snapped_walls):
+        wdx, wdy = wb[0] - wa[0], wb[1] - wa[1]
+        wlen = math.hypot(wdx, wdy)
+        if wlen < 0.55:
+            continue
+        wux, wuy = wdx / wlen, wdy / wlen
+        other_targets = perim_snap_targets + [(oa, ob) for j_w, (oa, ob, _) in enumerate(snapped_walls) if j_w != idx_w]
+        for ep, dir_x, dir_y in ((wa, -wux, -wuy), (wb, wux, wuy)):
+            if _min_dist_to_segments(ep, other_targets) <= 0.15:
+                continue
+            best_t = 1.06
+            best_hit: tuple[float, float] | None = None
+            for ta, tb in other_targets:
+                tx, ty = tb[0] - ta[0], tb[1] - ta[1]
+                tlen = math.hypot(tx, ty)
+                if tlen < 1e-4 or abs((dir_x * tx + dir_y * ty) / tlen) > 0.35:
+                    continue
+                denom = dir_x * ty - dir_y * tx
+                if abs(denom) < 1e-6:
+                    continue
+                rx, ry = ta[0] - ep[0], ta[1] - ep[1]
+                t_ray = (rx * ty - ry * tx) / denom
+                u_seg = (rx * dir_y - ry * dir_x) / denom
+                if 0.25 <= t_ray < best_t and -0.05 <= u_seg <= 1.05:
+                    best_t = t_ray
+                    best_hit = (ep[0] + dir_x * (t_ray + 0.05), ep[1] + dir_y * (t_ray + 0.05))
+            if best_hit is not None:
+                line_geoms.append(LineString([ep, best_hit]))
 
     noded = unary_union(line_geoms)
     raw_faces = list(polygonize(noded))

@@ -19,11 +19,17 @@ import thucPhamSach from '../../../data_samples/vn_thuc_pham_sach_77m2.json';
 import vanPhongPham from '../../../data_samples/vn_van_phong_pham_80m2.json';
 import matTienXeo from '../../../data_samples/vn_mat_tien_xeo_85m2.json';
 import sieuThiChuU from '../../../data_samples/vn_sieu_thi_chu_u_108m2.json';
+import vntMart95 from '../../../data_samples/vn_vinatech_mart_91m2.json';
+import cstore223 from '../../../data_samples/cstore_60x40_223m2.json';
+import cstoreL106 from '../../../data_samples/cstore_lshape_40x33_108m2.json';
+import teaCafe50 from '../../../data_samples/tea_cafe_50m2.json';
+import miniMart58 from '../../../data_samples/mini_mart_58m2_sea.json';
 
 export const PRESETS = [
   a, b, c, nhaOng, gocPho, chuL, hinhThang, coNguoi,
   sieuThiMini, cafe24h, nhaThuoc, chuLNgatu, tramXang,
   gocVat2Cot, thucPhamSach, vanPhongPham, matTienXeo, sieuThiChuU,
+  vntMart95, cstore223, cstoreL106, teaCafe50, miniMart58,
 ].map(normalizeLayout);
 /** Keep a supplied installation plan, defaulting legacy samples to the four-wall baseline. */
 export const withManualCams = (l: ReturnType<typeof normalizeLayout>) => ({ ...structuredClone(l), cameras: l.cameras.length ? structuredClone(l.cameras) : manualFourCorners(l) });

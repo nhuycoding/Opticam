@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Color, InstancedMesh, LatheGeometry, Object3D, Vector2, type BufferGeometry, type Texture } from 'three';
 import type { ShelfTier } from '../../types';
 import { GOODS_BY_ID, type GoodsProfile } from '../../core/craved';
@@ -270,6 +270,7 @@ interface PendingSlot {
   col: number;
   row: number;
   stackIndex: number;
+  backRow?: boolean;
 }
 
 function appendProduct(stock: ShelfStock, s: PendingSlot, w: number, d: number, shelfTopLimit: number) {
@@ -303,14 +304,14 @@ function appendProduct(stock: ShelfStock, s: PendingSlot, w: number, d: number, 
       size: [r * (isCan ? 0.94 : isTin ? 0.96 : isWine ? 0.34 : isShampoo ? 0.38 : 0.48), capH, r * (isCan ? 0.94 : isTin ? 0.96 : isWine ? 0.34 : isShampoo ? 0.38 : 0.48)],
       color: spec.capColor,
     });
-    if (isShampoo) {
+    if (!s.backRow && isShampoo) {
       // Pump dispenser spout pointing forward
       stock.accents.push({
         at: [x, yFloor + itemH - 0.008, frontZ(r * 0.32)],
         size: [r * 0.28, 0.01, r * 0.72],
         color: spec.capColor,
       });
-    } else if (isWine) {
+    } else if (!s.backRow && isWine) {
       // Foil neck collar
       stock.accents.push({
         at: [x, yFloor + bodyH + capH * 0.45, z],
@@ -320,7 +321,7 @@ function appendProduct(stock: ShelfStock, s: PendingSlot, w: number, d: number, 
     }
     const labelD = 0.003;
     const lz = frontZ(r + 0.001);
-    if (Math.abs(lz) + labelD / 2 < d / 2) {
+    if (!s.backRow && Math.abs(lz) + labelD / 2 < d / 2) {
       stock.labels.push({
         at: [x, yFloor + bodyH * 0.54, lz],
         size: [r * 1.42, bodyH * (isCan ? 0.52 : 0.36), labelD],
@@ -347,7 +348,7 @@ function appendProduct(stock: ShelfStock, s: PendingSlot, w: number, d: number, 
     const frontFace = itemD / 2 + 0.002;
     const lz = frontZ(frontFace);
     const labelW = Math.min(itemW * 0.78, Math.max(0.018, itemW - 0.01));
-    if (Math.abs(lz) + 0.002 < d / 2) {
+    if (!s.backRow && Math.abs(lz) + 0.002 < d / 2) {
       stock.labels.push({
         at: [x, yFloor + itemH * (isCard ? 0.72 : 0.55), lz],
         size: [labelW, itemH * (isCard ? 0.26 : 0.38), 0.003],
@@ -356,21 +357,21 @@ function appendProduct(stock: ShelfStock, s: PendingSlot, w: number, d: number, 
       });
     }
 
-    if (isBag) {
+    if (!s.backRow && isBag) {
       // Top & bottom crimped foil seal strips
       stock.accents.push({
         at: [x, yFloor + itemH - 0.008, frontZ(itemD * 0.14)],
         size: [itemW * 0.96, 0.014, 0.006],
         color: spec.accentColor, rot,
       });
-    } else if (isCard && Math.abs(lz) + 0.008 < d / 2) {
+    } else if (!s.backRow && isCard && Math.abs(lz) + 0.008 < d / 2) {
       // Raised blister bubble on lower half of card
       stock.accents.push({
         at: [x, yFloor + itemH * 0.34, frontZ(itemD / 2 + 0.006)],
         size: [itemW * 0.62, itemH * 0.4, 0.011],
         color: spec.accentColor, rot,
       });
-    } else if (spec.goodsId === 'pharma-otc' && Math.abs(lz) + 0.003 < d / 2) {
+    } else if (!s.backRow && spec.goodsId === 'pharma-otc' && Math.abs(lz) + 0.003 < d / 2) {
       // Distinct clinical pharmacy header band
       stock.accents.push({
         at: [x, yFloor + itemH * 0.82, frontZ(itemD / 2 + 0.0025)],
@@ -491,6 +492,7 @@ export function buildShelfStock(
                 x, z, side, base, available,
                 maxDepth: sideMaxDepth / maxDepthRows,
                 spec: effectiveSpec, color, bayW: innerBayW, col, row, stackIndex: stackIdx,
+                backRow: depthIdx > 0,
               };
               if (depthIdx === 0 && stackIdx === 0) frontPass.push(slot);
               else stackAndBackPass.push(slot);
@@ -513,20 +515,32 @@ export function buildShelfStock(
   return stock;
 }
 
-function createBottleLatheGeometry(): LatheGeometry {
-  const profile: [number, number][] = [
-    [0.0, -0.5],
-    [0.9, -0.5],
-    [0.98, -0.44],
-    [1.0, -0.3],
-    [1.0, 0.16],
-    [0.92, 0.26],
-    [0.64, 0.35],
-    [0.44, 0.43],
-    [0.42, 0.5],
-    [0.0, 0.5],
-  ];
-  return new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), 16);
+let cachedBottleGeo: LatheGeometry | null = null;
+function getSharedBottleGeometry(): LatheGeometry {
+  if (!cachedBottleGeo) {
+    const profile: [number, number][] = [
+      [0.0, -0.5],
+      [0.92, -0.5],
+      [1.0, -0.34],
+      [1.0, 0.16],
+      [0.9, 0.26],
+      [0.58, 0.36],
+      [0.42, 0.5],
+      [0.0, 0.5],
+    ];
+    cachedBottleGeo = new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), 10);
+    cachedBottleGeo.dispose = () => {};
+  }
+  return cachedBottleGeo;
+}
+
+let cachedLabelTex: Texture | null | undefined;
+function getSharedLabelTexture(): Texture | null {
+  if (cachedLabelTex === undefined) {
+    cachedLabelTex = createPackagingLabelTexture();
+    if (cachedLabelTex) cachedLabelTex.dispose = () => {};
+  }
+  return cachedLabelTex;
 }
 
 function ProductInstances({ parts, cylindrical = false, geometry, map = null, roughness = 0.73, metalness = 0.02 }: {
@@ -551,18 +565,17 @@ function ProductInstances({ parts, cylindrical = false, geometry, map = null, ro
     mesh.computeBoundingSphere();
   }, [parts]);
   if (!parts.length) return null;
-  return <instancedMesh ref={ref} args={[geometry, undefined, parts.length]} castShadow receiveShadow>
-    {!geometry && (cylindrical ? <cylinderGeometry args={[1, 1, 1, 14]} /> : <boxGeometry args={[1, 1, 1]} />)}
+  return <instancedMesh ref={ref} args={[geometry, undefined, parts.length]} receiveShadow>
+    {!geometry && (cylindrical ? <cylinderGeometry args={[1, 1, 1, 10]} /> : <boxGeometry args={[1, 1, 1]} />)}
     <meshStandardMaterial color="#ffffff" map={map ?? undefined} roughness={roughness} metalness={metalness} />
   </instancedMesh>;
 }
 
-export function ShelfProducts3D({ w, d, shelfYs, thickness, oneSided, limit = 360, tiers, dividerCount = 0 }: {
+export function ShelfProducts3D({ w, d, shelfYs, thickness, oneSided, limit = Number.POSITIVE_INFINITY, tiers, dividerCount = 0 }: {
   w: number; d: number; shelfYs: number[]; thickness: number; oneSided: boolean; limit?: number; tiers?: ShelfTier[]; dividerCount?: number;
 }) {
-  const bottleGeo = useMemo(() => createBottleLatheGeometry(), []);
-  const labelTex = useMemo(() => createPackagingLabelTexture(), []);
-  useEffect(() => () => { bottleGeo.dispose(); labelTex?.dispose(); }, [bottleGeo, labelTex]);
+  const bottleGeo = useMemo(() => getSharedBottleGeometry(), []);
+  const labelTex = useMemo(() => getSharedLabelTexture(), []);
   const stock = useMemo(
     () => buildShelfStock(w, d, shelfYs, thickness, oneSided, Math.max(0, limit), tiers, dividerCount),
     [w, d, shelfYs, thickness, oneSided, limit, tiers, dividerCount],

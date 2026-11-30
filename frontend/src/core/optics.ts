@@ -22,6 +22,7 @@ export interface DualHeightConfig {
   minWeightForHandCheck: number;
   handTargetPct: number;
   lambdaHand: number;
+  lambdaHeadOnly?: number;
 }
 
 /** Explicit, fine-tunable parameters for graded dual-height (1.6 m + 1.0 m) scoring. */
@@ -31,10 +32,11 @@ export const DUAL_HEIGHT_SCORING: DualHeightConfig = {
   handDetectPpm: DORI_MIN.detection,      // 25 PPM Detection floor (below => head-only occluded)
   handTierMultipliers: [0, 0.5, 0.85, 1.0] as const,
   redFaceShare: 0.65,                     // tuned: credit kept from 1.6 m face on Red (W >= 4) when hand is blind
-  yellowFaceShare: 0.80,                  // tuned: credit kept from 1.6 m face on Yellow (3 <= W < 4) when hand is blind
+  yellowFaceShare: 0.65,                  // v2-tuned: stronger penalty on 1.0 m shelf blind spots (cut headOnly by 36%)
   minWeightForHandCheck: 3.0,             // tuned: covers Red + standard/high shelf cores (skips outer <3 tails & bulky)
-  handTargetPct: 80,                      // tuned: soft KPI target (%) at 1.0 m for priority cells
-  lambdaHand: 0.50,                       // tuned: hinge weight balancing 1.0 m protection with 1.6 m KPI preservation
+  handTargetPct: 80,                      // Kneedle-proven compulsory threshold (%) at 1.0 m for priority cells
+  lambdaHand: 0.85,                       // v2-tuned: hinge weight balancing 1.0 m protection with 1.6 m KPI preservation
+  lambdaHeadOnly: 0.35,                   // v2-tuned: continuous head-only occlusion suppression hinge
 };
 
 export function handVisibilityMultiplier(handPpm: number, cfg: DualHeightConfig = DUAL_HEIGHT_SCORING): number {
@@ -103,7 +105,6 @@ export function dualPpmAt(
   cam: Camera, x: number, y: number, obstacles: Obstacle[],
   faceHeight = FACE_Z, handHeight = HAND_Z, floorPolygon?: Pt[]
 ): [number, number] {
-  if (floorPolygon && !segmentInFloor([cam.x, cam.y], [x, y], floorPolygon)) return [0, 0];
   const dx = x - cam.x, dy = y - cam.y, dXY2 = dx * dx + dy * dy;
   const dzF = faceHeight - cam.height, dzH = handHeight - cam.height;
   const rF = Math.hypot(dx, dy, dzF), rH = handHeight === faceHeight ? rF : Math.sqrt(dXY2 + dzH * dzH);
@@ -124,6 +125,7 @@ export function dualPpmAt(
   let okF = fInRange && checkFrustum(dzF);
   let okH = hInRange && checkFrustum(dzH);
   if (!okF && !okH) return [0, 0];
+  if (floorPolygon && !segmentInFloor([cam.x, cam.y], [x, y], floorPolygon)) return [0, 0];
 
   const start: Pt = [cam.x, cam.y], end: Pt = [x, y];
   for (const o of obstacles) {
@@ -177,11 +179,22 @@ export function buildZones(l: Layout): Zone[] {
           if (nearObs.some((o) => distToObs(sx, sy, o) < 1e-9)) continue;
           freeX += sx; freeY += sy; freeCount++;
         }
-        if (freeCount === 0) {
+        if (freeCount < 5) {
           solid = true;
-        } else if (freeCount < 9) {
-          cx = freeX / freeCount;
-          cy = freeY / freeCount;
+        } else {
+          if (freeCount < 9) {
+            cx = freeX / freeCount;
+            cy = freeY / freeCount;
+          }
+          // Treat tight unwalkable crevices (< 0.44 m wide) between furniture/walls as solid (no physical threat access)
+          const ptBlocked = (px: number, py: number) =>
+            px <= 1e-6 || px >= l.widthM - 1e-6 || py <= 1e-6 || py >= l.heightM - 1e-6 ||
+            Boolean(l.floorPolygon && !pointInFloor([px, py], l.floorPolygon)) ||
+            nearObs.some((o) => distToObs(px, py, o) < 1e-9);
+          if ((ptBlocked(cx - 0.22, cy) && ptBlocked(cx + 0.22, cy)) ||
+              (ptBlocked(cx, cy - 0.22) && ptBlocked(cx, cy + 0.22))) {
+            solid = true;
+          }
         }
       }
     }
@@ -260,6 +273,7 @@ export function evaluate(l: Layout, zones: Zone[], dualOverride?: Partial<DualHe
       redMinPpm: Number.isFinite(redMinPpm) ? Math.round(redMinPpm) : 0,
       weighted: Math.round(weighted * 10) / 10,
       handCoverage: checkDual ? pct(handPriorityOk, handPriorityN) : undefined,
+      handPriorityCells: checkDual ? handPriorityN : undefined,
       headOnlyCells, headOnlyPct: visibleCells ? Math.round((headOnlyCells / visibleCells) * 1000) / 10 : 0,
       cams: l.cameras.length, ms: Math.round((performance.now() - t0) * 100) / 100
     }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BrickWall, Camera, Eraser, FileUp, HelpCircle, Layers, MousePointer2, PenTool, RotateCw, Ruler, Sparkles, X } from 'lucide-react';
 import { importBlueprintStream, importPhotosLayout, type ImportProgressEvent, type ImportedLayoutResponse } from '../core/api';
 import { buildCustomLayout, type CustomRoomShape } from '../core/editor';
@@ -11,6 +11,34 @@ import { SpotlightOverlay } from './SpotlightOverlay';
 export type CustomBuilderMode = CustomRoomShape | 'draw';
 type ModalTab = 'shapes' | 'blueprint' | 'photos';
 type CalUnit = 'm' | 'ft' | 'in';
+
+export interface CustomBuilderDraft {
+  modalTab: ModalTab;
+  name: string;
+  shape: CustomBuilderMode;
+  widthM: number;
+  heightM: number;
+  ceilingHeight: number;
+  gridM: number;
+  turns90: number;
+  starterKit: 'empty' | 'basic';
+  bpFile: File | null;
+  bpWidthOpt: string;
+  bpHeightOpt: string;
+  bpCalPts: Array<[number, number]>;
+  bpCalMeters: string;
+  bpCalUnit: CalUnit;
+  keepUnderlay: boolean;
+  photoFiles: File[];
+  activePhotoIdx: number;
+  phWidthOpt: string;
+  phHeightOpt: string;
+  phCalPts: Array<[number, number]>;
+  phCalMeters: string;
+  phCalUnit: CalUnit;
+  importedResult: ImportedLayoutResponse | null;
+  selectedWizardRoomId: string | null;
+}
 
 function toMeters(value: number, unit: CalUnit): number {
   if (unit === 'ft') return value * 0.3048;
@@ -26,44 +54,121 @@ const SHAPE_OPTIONS: Array<{ id: CustomBuilderMode; label: string; hint: string 
   { id: 'draw', label: 'Tự vẽ tường bao', hint: 'Chấm đỉnh trên lưới' },
 ];
 
-const BUILDER_TOUR_STEPS = [
+const BUILDER_TOUR_STEPS: Array<{
+  id: number;
+  tag: string;
+  tab: ModalTab;
+  title: string;
+  selector: string;
+  side: 'left' | 'right' | 'top' | 'bottom';
+  icon: typeof PenTool;
+  body: ReactNode;
+  visual?: ReactNode;
+}> = [
   {
     id: 0,
-    tag: 'Bước 1/3',
-    title: 'Chọn dáng tường bao hoặc Tự vẽ đa giác',
-    selector: '[data-layout-tour="shapes"]',
-    side: 'right' as const,
-    icon: PenTool,
-    body: (
-      <>
-        Chọn nhanh <strong>4 khuôn phòng bán lẻ</strong> phổ biến (<strong>Chữ nhật, Chữ L, Vát góc, Hình thang</strong>) hoặc chọn <strong>Tự vẽ tường bao</strong> để chấm từng góc tường trực tiếp trên mặt bằng.
-      </>
+    tag: 'Bước 1/5',
+    tab: 'shapes',
+    title: '3 cách tạo mặt bằng',
+    selector: '[data-layout-tour="modes"]',
+    side: 'bottom',
+    icon: Sparkles,
+    body: <>Chọn vẽ dáng tay, tải bản vẽ CAD/PDF, hoặc dựng lại từ ảnh chụp thật.</>,
+    visual: (
+      <div className="tour-flow">
+        <span className="tour-flow-step"><PenTool size={12} /> Dáng mẫu / Vẽ</span>
+        <span className="tour-flow-arrow">+</span>
+        <span className="tour-flow-step"><FileUp size={12} /> PNG · PDF · DXF</span>
+        <span className="tour-flow-arrow">+</span>
+        <span className="tour-flow-step"><Camera size={12} /> 2–20 Ảnh chụp</span>
+      </div>
     ),
   },
   {
     id: 1,
-    tag: 'Bước 2/3',
-    title: 'Thiết lập Rộng × Dài, Trần & Độ mịn lưới',
-    selector: '[data-layout-tour="dims"]',
-    side: 'right' as const,
-    icon: Ruler,
-    body: (
-      <>
-        Chỉnh <strong>kích thước phủ ngoài (3–40 m)</strong>, <strong>cao độ trần (2.4–6.0 m)</strong> ảnh hưởng trực tiếp tầm camera trần, và <strong>độ mịn lưới tính toán (0.25–1.0 m)</strong>.
-      </>
+    tag: 'Bước 2/5',
+    tab: 'shapes',
+    title: '4 khuôn mẫu & Tự vẽ đỉnh',
+    selector: '[data-layout-tour="shapes"]',
+    side: 'right',
+    icon: PenTool,
+    body: <>Chọn nhanh dáng cửa hàng hoặc chấm góc tường bất kỳ trên lưới.</>,
+    visual: (
+      <div className="tour-mini-shapes" aria-hidden="true">
+        <span className="tour-shape-pill">
+          <svg viewBox="0 0 28 22"><rect x="3" y="4" width="22" height="14" rx="1.5" /></svg>
+          Chữ nhật
+        </span>
+        <span className="tour-shape-pill">
+          <svg viewBox="0 0 28 22"><polygon points="3,4 16,4 16,11 25,11 25,18 3,18" /></svg>
+          Chữ L
+        </span>
+        <span className="tour-shape-pill">
+          <svg viewBox="0 0 28 22"><polygon points="3,4 19,4 25,10 25,18 3,18" /></svg>
+          Vát góc
+        </span>
+        <span className="tour-shape-pill">
+          <svg viewBox="0 0 28 22"><polygon points="6,4 22,4 26,18 2,18" /></svg>
+          Hình thang
+        </span>
+      </div>
     ),
   },
   {
     id: 2,
-    tag: 'Bước 3/3',
-    title: 'Xoay khung 90° & Chọn gói khởi tạo',
+    tag: 'Bước 3/5',
+    tab: 'shapes',
+    title: 'Xoay 90° & Chọn gói khởi tạo',
     selector: '[data-layout-tour="preview"]',
-    side: 'left' as const,
+    side: 'left',
     icon: Layers,
-    body: (
-      <>
-        Dùng nút <strong>Xoay 90°</strong> trên bản xem trước để đảo chiều cửa / góc khuyết chữ L, chọn <strong>Tường bao trống</strong> hoặc <strong>Cửa + Quầy POS + 4 Cam</strong>, rồi bấm <strong>Tạo mặt bằng</strong>.
-      </>
+    body: <>Đảo hướng cửa / góc khuyết bằng <b>Xoay 90°</b> rồi chọn gói nội thất ban đầu.</>,
+    visual: (
+      <div className="tour-flow">
+        <span className="tour-flow-step"><RotateCw size={12} /> Xoay 90°</span>
+        <span className="tour-flow-arrow">→</span>
+        <span className="tour-flow-step">Trống / 4 Cam + POS</span>
+        <span className="tour-flow-arrow">→</span>
+        <span className="tour-flow-step">Tạo mặt bằng</span>
+      </div>
+    ),
+  },
+  {
+    id: 3,
+    tag: 'Bước 4/5',
+    tab: 'blueprint',
+    title: 'Nhập Bản vẽ PNG / PDF / DXF',
+    selector: '[data-layout-tour="blueprint-panel"]',
+    side: 'right',
+    icon: FileUp,
+    body: <>Thả file bản vẽ, chấm 2 điểm đo tỉ lệ (m/ft/in) — DXF tự giữ nguyên kích thước.</>,
+    visual: (
+      <div className="tour-flow">
+        <span className="tour-flow-step"><FileUp size={12} /> Tải tệp</span>
+        <span className="tour-flow-arrow">→</span>
+        <span className="tour-flow-step"><Ruler size={12} /> 2 điểm chuẩn</span>
+        <span className="tour-flow-arrow">→</span>
+        <span className="tour-flow-step">Tách · Ghép phòng</span>
+      </div>
+    ),
+  },
+  {
+    id: 4,
+    tag: 'Bước 5/5',
+    tab: 'photos',
+    title: 'Từ Ảnh chụp & Tinh chỉnh phòng',
+    selector: '[data-layout-tour="photos-panel"]',
+    side: 'right',
+    icon: Camera,
+    body: <>Chọn 2–20 ảnh cửa hàng, phân tích xong dùng ngay nút <b>Không cam</b> hoặc <b>Vẽ vách</b>.</>,
+    visual: (
+      <div className="tour-flow">
+        <span className="tour-flow-step"><Camera size={12} /> 2–20 ảnh</span>
+        <span className="tour-flow-arrow">→</span>
+        <span className="tour-flow-step"><BrickWall size={12} /> Vẽ vách thêm</span>
+        <span className="tour-flow-arrow">→</span>
+        <span className="tour-flow-step"><Eraser size={12} /> Tắt vùng Không cam</span>
+      </div>
     ),
   },
 ];
@@ -515,63 +620,95 @@ function ImportedPreviewWizard({
 
 export function CustomLayoutModal({
   initialShowTour = false,
+  draft = null,
+  onSaveDraft,
   onCancel,
   onCreate,
   onStartPolygonDraw,
 }: {
   initialShowTour?: boolean;
+  draft?: CustomBuilderDraft | null;
+  onSaveDraft?: (draft: CustomBuilderDraft | null) => void;
   onCancel: () => void;
   onCreate: (built: { layout: Layout; people: Person[]; underlayDataUrl?: string }) => void;
   onStartPolygonDraw: (seed: { name: string; widthM: number; heightM: number; ceilingHeight: number; gridM: number }) => void;
 }) {
-  const [modalTab, setModalTab] = useState<ModalTab>('shapes');
-  const [name, setName] = useState('Mặt bằng tự thiết kế');
-  const [shape, setShape] = useState<CustomBuilderMode>('rect');
-  const [widthM, setWidthM] = useState(10);
-  const [heightM, setHeightM] = useState(6);
-  const [ceilingHeight, setCeilingHeight] = useState(3.2);
-  const [gridM, setGridM] = useState(0.5);
-  const [turns90, setTurns90] = useState(0);
-  const [starterKit, setStarterKit] = useState<'empty' | 'basic'>('basic');
+  const [modalTab, setModalTab] = useState<ModalTab>(draft?.modalTab ?? 'shapes');
+  const [name, setName] = useState(draft?.name ?? 'Mặt bằng tự thiết kế');
+  const [shape, setShape] = useState<CustomBuilderMode>(draft?.shape ?? 'rect');
+  const [widthM, setWidthM] = useState(draft?.widthM ?? 10);
+  const [heightM, setHeightM] = useState(draft?.heightM ?? 6);
+  const [ceilingHeight, setCeilingHeight] = useState(draft?.ceilingHeight ?? 3.2);
+  const [gridM, setGridM] = useState(draft?.gridM ?? 0.5);
+  const [turns90, setTurns90] = useState(draft?.turns90 ?? 0);
+  const [starterKit, setStarterKit] = useState<'empty' | 'basic'>(draft?.starterKit ?? 'basic');
   const [tourStep, setTourStep] = useState<number | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   // Blueprint & Photo import state
-  const [bpFile, setBpFile] = useState<File | null>(null);
-  const [bpPreviewUrl, setBpPreviewUrl] = useState<string | null>(null);
-  const [bpWidthOpt, setBpWidthOpt] = useState('');
-  const [bpHeightOpt, setBpHeightOpt] = useState('');
-  const [bpCalPts, setBpCalPts] = useState<Array<[number, number]>>([]);
-  const [bpCalMeters, setBpCalMeters] = useState('5');
-  const [bpCalUnit, setBpCalUnit] = useState<CalUnit>('m');
-  const [keepUnderlay, setKeepUnderlay] = useState(true);
+  const [bpFile, setBpFile] = useState<File | null>(draft?.bpFile ?? null);
+  const [bpPreviewUrl, setBpPreviewUrl] = useState<string | null>(() => (
+    draft?.bpFile && draft.bpFile.type.startsWith('image/') && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+      ? URL.createObjectURL(draft.bpFile)
+      : null
+  ));
+  const [bpWidthOpt, setBpWidthOpt] = useState(draft?.bpWidthOpt ?? '');
+  const [bpHeightOpt, setBpHeightOpt] = useState(draft?.bpHeightOpt ?? '');
+  const [bpCalPts, setBpCalPts] = useState<Array<[number, number]>>(draft?.bpCalPts ?? []);
+  const [bpCalMeters, setBpCalMeters] = useState(draft?.bpCalMeters ?? '5');
+  const [bpCalUnit, setBpCalUnit] = useState<CalUnit>(draft?.bpCalUnit ?? 'm');
+  const [keepUnderlay, setKeepUnderlay] = useState(draft?.keepUnderlay ?? true);
 
-  const [photoFiles, setPhotoFiles] = useState<File[]>([]);
-  const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
-  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
-  const [phWidthOpt, setPhWidthOpt] = useState('');
-  const [phHeightOpt, setPhHeightOpt] = useState('');
-  const [phCalPts, setPhCalPts] = useState<Array<[number, number]>>([]);
-  const [phCalMeters, setPhCalMeters] = useState('3');
-  const [phCalUnit, setPhCalUnit] = useState<CalUnit>('m');
+  const [photoFiles, setPhotoFiles] = useState<File[]>(draft?.photoFiles ?? []);
+  const [photoPreviews, setPhotoPreviews] = useState<string[]>(() => (
+    draft?.photoFiles?.length && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+      ? draft.photoFiles.map((f) => URL.createObjectURL(f))
+      : []
+  ));
+  const [activePhotoIdx, setActivePhotoIdx] = useState(draft?.activePhotoIdx ?? 0);
+  const [phWidthOpt, setPhWidthOpt] = useState(draft?.phWidthOpt ?? '');
+  const [phHeightOpt, setPhHeightOpt] = useState(draft?.phHeightOpt ?? '');
+  const [phCalPts, setPhCalPts] = useState<Array<[number, number]>>(draft?.phCalPts ?? []);
+  const [phCalMeters, setPhCalMeters] = useState(draft?.phCalMeters ?? '3');
+  const [phCalUnit, setPhCalUnit] = useState<CalUnit>(draft?.phCalUnit ?? 'm');
 
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState<ImportProgressEvent | null>(null);
   const [importError, setImportError] = useState('');
-  const [importedResult, setImportedResult] = useState<ImportedLayoutResponse | null>(null);
+  const [importedResult, setImportedResult] = useState<ImportedLayoutResponse | null>(draft?.importedResult ?? null);
   const [previewTool, setPreviewTool] = useState<PreviewEditTool>('room');
-  const [selectedWizardRoomId, setSelectedWizardRoomId] = useState<string | null>(null);
+  const [selectedWizardRoomId, setSelectedWizardRoomId] = useState<string | null>(draft?.selectedWizardRoomId ?? null);
   const [bpDragOver, setBpDragOver] = useState(false);
   const [phDragOver, setPhDragOver] = useState(false);
   const bpAbortRef = useRef<AbortController | null>(null);
+  const handleClosePreserveDraft = () => {
+    onSaveDraft?.({
+      modalTab, name, shape, widthM, heightM, ceilingHeight, gridM, turns90, starterKit,
+      bpFile, bpWidthOpt, bpHeightOpt, bpCalPts, bpCalMeters, bpCalUnit, keepUnderlay,
+      photoFiles, activePhotoIdx, phWidthOpt, phHeightOpt, phCalPts, phCalMeters, phCalUnit,
+      importedResult, selectedWizardRoomId,
+    });
+    onCancel();
+  };
+
+  const goToTourStep = (nextIdx: number | null) => {
+    setTourStep(nextIdx);
+    if (nextIdx !== null) {
+      const targetTab = BUILDER_TOUR_STEPS[nextIdx]?.tab;
+      if (targetTab) {
+        setModalTab(targetTab);
+        setImportError('');
+      }
+    }
+  };
 
   useEffect(() => {
     if (!initialShowTour) return;
     if (typeof window === 'undefined') {
-      setTourStep(0);
+      goToTourStep(0);
       return;
     }
-    const timer = window.setTimeout(() => setTourStep(0), 60);
+    const timer = window.setTimeout(() => goToTourStep(0), 60);
     return () => window.clearTimeout(timer);
   }, [initialShowTour]);
 
@@ -582,7 +719,7 @@ export function CustomLayoutModal({
       if (event.key === 'Escape') {
         event.preventDefault();
         if (tourStep !== null) setTourStep(null);
-        else onCancel();
+        else handleClosePreserveDraft();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -616,6 +753,7 @@ export function CustomLayoutModal({
   };
 
   const submitBuilder = () => {
+    onSaveDraft?.(null);
     if (modalTab !== 'shapes') {
       if (!importedResult) return;
       const rawLay = importedResult.layout;
@@ -798,6 +936,18 @@ export function CustomLayoutModal({
     if (!photoFiles.length) return;
     setImporting(true);
     setImportError('');
+    const stages: Array<[number, string]> = [
+      [15, `Đang gửi ${photoFiles.length} ảnh chụp cửa hàng…`],
+      [42, 'Đang nhận dạng phối cảnh tường, trần & sàn…'],
+      [72, 'Đang khớp góc quay và dựng nội thất 2.5D…'],
+      [90, 'Đang hoàn tất bản nháp mặt bằng…'],
+    ];
+    let stageIdx = 0;
+    setImportProgress({ stage: 'photos', pct: stages[0][0], message: stages[0][1] });
+    const progressTimer = setInterval(() => {
+      stageIdx = Math.min(stages.length - 1, stageIdx + 1);
+      setImportProgress({ stage: 'photos', pct: stages[stageIdx][0], message: stages[stageIdx][1] });
+    }, 850);
     try {
       const fd = new FormData();
       photoFiles.forEach((f) => fd.append('files', f));
@@ -813,10 +963,14 @@ export function CustomLayoutModal({
         }));
       }
       const res = await importPhotosLayout(fd);
+      setImportProgress({ stage: 'done', pct: 100, message: 'Hoàn tất tái tạo mô hình!' });
       setImportedResult(res);
+      setSelectedWizardRoomId(res.layout.rooms?.[0]?.id ?? null);
+      setPreviewTool('room');
     } catch (err: any) {
       setImportError(err?.message || 'Không thể tái tạo mô hình từ ảnh.');
     } finally {
+      clearInterval(progressTimer);
       setImporting(false);
     }
   };
@@ -830,7 +984,7 @@ export function CustomLayoutModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="custom-layout-title"
-      onClick={(event) => { if (event.target === event.currentTarget && tourStep === null) onCancel(); }}
+      onClick={(event) => { if (event.target === event.currentTarget && tourStep === null) handleClosePreserveDraft(); }}
     >
       <form className="modal-box custom-layout-modal" onSubmit={handleSubmit}>
         <div className="tutorial-header">
@@ -839,23 +993,21 @@ export function CustomLayoutModal({
             <h2 id="custom-layout-title">Tự tạo layout &amp; khung tường cửa hàng</h2>
           </div>
           <div className="custom-modal-head-actions">
-            {modalTab === 'shapes' && (
-              <button
-                type="button"
-                className="custom-tour-trigger"
-                aria-label="Hướng dẫn tạo layout"
-                onClick={() => setTourStep(0)}
-              >
-                <Sparkles size={13} /> Hướng dẫn 3 bước
-              </button>
-            )}
-            <button ref={closeBtnRef} type="button" className="tutorial-close" aria-label="Đóng trình tạo layout" onClick={onCancel}>
+            <button
+              type="button"
+              className="custom-tour-trigger"
+              aria-label="Hướng dẫn tạo layout"
+              onClick={() => goToTourStep(0)}
+            >
+              <Sparkles size={13} /> Hướng dẫn 5 bước
+            </button>
+            <button ref={closeBtnRef} type="button" className="tutorial-close" aria-label="Đóng trình tạo layout" onClick={handleClosePreserveDraft}>
               <X size={16} />
             </button>
           </div>
         </div>
 
-        <div className="import-mode-tabs" role="tablist" aria-label="Phương thức tạo mặt bằng">
+        <div className="import-mode-tabs" role="tablist" aria-label="Phương thức tạo mặt bằng" data-layout-tour="modes">
           <button
             type="button"
             role="tab"
@@ -924,7 +1076,7 @@ export function CustomLayoutModal({
                     stepName="Rộng mẫu mới"
                     value={widthM}
                     min={3}
-                    max={40}
+                    max={80}
                     step={0.5}
                     unit="m"
                     stepButtons
@@ -935,7 +1087,7 @@ export function CustomLayoutModal({
                     stepName="Dài mẫu mới"
                     value={heightM}
                     min={3}
-                    max={40}
+                    max={80}
                     step={0.5}
                     unit="m"
                     stepButtons
@@ -1017,7 +1169,7 @@ export function CustomLayoutModal({
 
         {modalTab === 'blueprint' && (
           <div key="blueprint" className="custom-layout-grid">
-            <div className="custom-layout-form">
+            <div className="custom-layout-form" data-layout-tour="blueprint-panel">
               <label
                 className={`import-dropzone${bpDragOver ? ' dragging' : ''}`}
                 onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setBpDragOver(true); }}
@@ -1043,11 +1195,11 @@ export function CustomLayoutModal({
               <div className="row room-dim-pair">
                 <label className="field">
                   <span>Rộng (m, tùy chọn)</span>
-                  <input type="number" step="0.1" min="3" max="40" placeholder="Tự nhận diện" value={bpWidthOpt} onChange={(e) => setBpWidthOpt(e.target.value)} />
+                  <input type="number" step="0.1" min="3" max="80" placeholder="Tự nhận diện" value={bpWidthOpt} onChange={(e) => setBpWidthOpt(e.target.value)} />
                 </label>
                 <label className="field">
                   <span>Dài (m, tùy chọn)</span>
-                  <input type="number" step="0.1" min="3" max="40" placeholder="Tự nhận diện" value={bpHeightOpt} onChange={(e) => setBpHeightOpt(e.target.value)} />
+                  <input type="number" step="0.1" min="3" max="80" placeholder="Tự nhận diện" value={bpHeightOpt} onChange={(e) => setBpHeightOpt(e.target.value)} />
                 </label>
               </div>
 
@@ -1122,7 +1274,7 @@ export function CustomLayoutModal({
 
         {modalTab === 'photos' && (
           <div key="photos" className="custom-layout-grid">
-            <div className="custom-layout-form">
+            <div className="custom-layout-form" data-layout-tour="photos-panel">
               <label
                 className={`import-dropzone${phDragOver ? ' dragging' : ''}`}
                 onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setPhDragOver(true); }}
@@ -1148,11 +1300,11 @@ export function CustomLayoutModal({
               <div className="row room-dim-pair">
                 <label className="field">
                   <span>Rộng ước lượng (m)</span>
-                  <input type="number" step="0.1" min="3" max="40" placeholder="Theo trần / đường chuẩn" value={phWidthOpt} onChange={(e) => setPhWidthOpt(e.target.value)} />
+                  <input type="number" step="0.1" min="3" max="80" placeholder="Theo trần / đường chuẩn" value={phWidthOpt} onChange={(e) => setPhWidthOpt(e.target.value)} />
                 </label>
                 <label className="field">
                   <span>Dài ước lượng (m)</span>
-                  <input type="number" step="0.1" min="3" max="40" placeholder="Theo trần / đường chuẩn" value={phHeightOpt} onChange={(e) => setPhHeightOpt(e.target.value)} />
+                  <input type="number" step="0.1" min="3" max="80" placeholder="Theo trần / đường chuẩn" value={phHeightOpt} onChange={(e) => setPhHeightOpt(e.target.value)} />
                 </label>
               </div>
 
@@ -1187,8 +1339,19 @@ export function CustomLayoutModal({
               )}
 
               <button type="button" className="primary" disabled={!photoFiles.length || importing} onClick={runPhotosImport}>
-                {importing ? 'Đang tái tạo mô hình…' : 'Tái tạo mô hình từ ảnh'}
+                {importing ? `Đang tái tạo mô hình (${importProgress?.pct ?? 15}%)…` : 'Tái tạo mô hình từ ảnh'}
               </button>
+              {importing && (
+                <div className="import-progress-box" role="status" aria-live="polite">
+                  <div className="import-progress-head">
+                    <span>{importProgress?.message || 'Đang xử lý ảnh chụp cửa hàng…'}</span>
+                    <strong>{importProgress?.pct ?? 15}%</strong>
+                  </div>
+                  <div className="import-progress-bar">
+                    <div className="import-progress-fill" style={{ width: `${Math.max(5, Math.min(100, importProgress?.pct ?? 15))}%` }} />
+                  </div>
+                </div>
+              )}
               {importError && <p className="import-error" role="alert">{importError}</p>}
             </div>
 
@@ -1215,7 +1378,7 @@ export function CustomLayoutModal({
         )}
 
         <div className="confirm-actions">
-          <button type="button" onClick={onCancel}>Hủy</button>
+          <button type="button" onClick={handleClosePreserveDraft}>Hủy</button>
           <button
             type="button"
             className="primary"
@@ -1235,7 +1398,7 @@ export function CustomLayoutModal({
           preferredSide={activeTour.side}
           zIndex={60}
           ariaLabel={`Hướng dẫn tạo layout · ${activeTour.tag}`}
-          onBackdropClick={() => setTourStep(null)}
+          onBackdropClick={() => goToTourStep(null)}
         >
           <div className="tour-card-inner">
             <div className="tour-card-header">
@@ -1246,13 +1409,13 @@ export function CustomLayoutModal({
                     key={s.id}
                     type="button"
                     className={`tour-dot${idx === tourStep ? ' active' : idx < (tourStep ?? 0) ? ' done' : ''}`}
-                    onClick={() => setTourStep(idx)}
+                    onClick={() => goToTourStep(idx)}
                   >
                     0{idx + 1}
                   </button>
                 ))}
               </div>
-              <button type="button" className="tour-close-btn" aria-label="Đóng hướng dẫn tạo layout" onClick={() => setTourStep(null)}>
+              <button type="button" className="tour-close-btn" aria-label="Đóng hướng dẫn tạo layout" onClick={() => goToTourStep(null)}>
                 <X size={14} />
               </button>
             </div>
@@ -1263,19 +1426,23 @@ export function CustomLayoutModal({
                 <p className="tour-desc">{activeTour.body}</p>
               </div>
             </div>
-            <p className="tour-live-tip">Vùng sáng đang mở tương tác — bạn có thể bấm chọn trực tiếp ngay lúc xem.</p>
+            {activeTour.visual && (
+              <div className="tour-visual">
+                {activeTour.visual}
+              </div>
+            )}
             <div className="tour-footer">
-              <span className="tour-sub-label">Hướng dẫn tạo layout</span>
+              <span className="tour-sub-label">Bấm trực tiếp vùng sáng để thử</span>
               <div className="tour-nav-actions">
                 {tourStep! > 0 && (
-                  <button type="button" onClick={() => setTourStep((s) => Math.max(0, (s ?? 0) - 1))}>Quay lại</button>
+                  <button type="button" onClick={() => goToTourStep(Math.max(0, (tourStep ?? 0) - 1))}>Quay lại</button>
                 )}
                 {tourStep! < BUILDER_TOUR_STEPS.length - 1 ? (
-                  <button type="button" className="primary" onClick={() => setTourStep((s) => Math.min(BUILDER_TOUR_STEPS.length - 1, (s ?? 0) + 1))}>
+                  <button type="button" className="primary" onClick={() => goToTourStep(Math.min(BUILDER_TOUR_STEPS.length - 1, (tourStep ?? 0) + 1))}>
                     Tiếp theo
                   </button>
                 ) : (
-                  <button type="button" className="primary" onClick={() => setTourStep(null)}>Đã hiểu</button>
+                  <button type="button" className="primary" onClick={() => goToTourStep(null)}>Đã hiểu</button>
                 )}
               </div>
             </div>

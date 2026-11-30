@@ -1,14 +1,21 @@
 import { floorArea, validateFloorPolygon } from './core/footprint';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type Konva from 'konva';
-import { ArrowLeft, Box, BrickWall, ChevronDown, ChevronRight, Camera as CameraIcon, MousePointer2, Columns3, Monitor, DoorOpen, UserRound, Ruler, Undo2, Redo2, RotateCw, Trash2, Download, ScanLine, Grid2X2, Crosshair, Layers, ShieldCheck, Eraser, Map, HelpCircle, Plus, FileJson, ImageDown, FolderOpen, Wand2, Gauge, SlidersHorizontal, FilePlus2 } from 'lucide-react';
+import { ArrowLeft, Box, BrickWall, ChevronDown, ChevronRight, Camera as CameraIcon, MousePointer2, Columns3, Monitor, DoorOpen, UserRound, Ruler, Undo2, Redo2, RotateCw, Trash2, Download, ScanLine, Grid2X2, Crosshair, Layers, ShieldCheck, Eraser, Map, HelpCircle, Plus, FileJson, ImageDown, FolderOpen, Wand2, Gauge, SlidersHorizontal, FilePlus2, Target } from 'lucide-react';
 import { TutorialModal, type TutorialStep } from './components/TutorialModal';
-import { CustomLayoutModal } from './components/CustomLayoutModal';
+import { CustomLayoutModal, type CustomBuilderDraft } from './components/CustomLayoutModal';
 import { StudioSelect } from './components/StudioSelect';
 import { applyTiersToObstacle, defaultTiersForObstacle, rescaleTiersToElevation } from './core/craved';
 import { FIXTURE_GROUP_LABELS, FIXTURE_SPECS, FURNITURE_CATALOG, isMerchandisable, type FixtureGroup } from './core/fixtures';
 
 const TUTORIAL_STORAGE_KEY = 'opticam.tutorial.dismissed';
+const DRAFT_STORAGE_KEY = 'opticam.draft.v1';
+
+function canUseDraftStorage(): boolean {
+  return typeof window !== 'undefined'
+    && !(typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent ?? ''))
+    && typeof window.localStorage?.getItem === 'function';
+}
 
 function shouldAutoOpenTutorial(): boolean {
   return typeof window !== 'undefined'
@@ -46,8 +53,21 @@ import { PlanningSettings } from './components/PlanningSettings';
 import { CAMERA_OPTIMIZATION_FORM, CameraCountOptimizer } from './components/CameraCountOptimizer';
 import type { Camera, Fixture, Layout, Obstacle, ObsType, Person, RiskStroke, RoomZone, Score, ShelfRiskCategory, Weight } from './types';
 
-const MAX_CAMS = 20;
 const Store3D = lazy(() => import('./components/three/Store3D'));
+
+let cachedWebGLSupport: boolean | null = null;
+function canPrewarmWebGL(): boolean {
+  if (cachedWebGLSupport !== null) return cachedWebGLSupport;
+  if (typeof window === 'undefined' || typeof document === 'undefined') return (cachedWebGLSupport = false);
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent ?? '')) return (cachedWebGLSupport = false);
+  try {
+    const canvas = document.createElement('canvas');
+    cachedWebGLSupport = Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
+  } catch {
+    cachedWebGLSupport = false;
+  }
+  return cachedWebGLSupport;
+}
 const STEPS = [
   { id: 'plan', title: 'Mặt bằng', icon: Map },
   { id: 'results', title: 'Kết quả', icon: ScanLine },
@@ -90,7 +110,26 @@ export default function App() {
   const [grid, setGrid] = useState(true), [anchors, setAnchors] = useState(false), [bom, setBom] = useState(false);
   const [catalogGroup, setCatalogGroup] = useState<'all' | FixtureGroup>('all');
   const [showCustomBuilder, setShowCustomBuilder] = useState(false);
+  const [builderDraft, setBuilderDraft] = useState<CustomBuilderDraft | null>(null);
   const [builderTourOnOpen, setBuilderTourOnOpen] = useState(false);
+  const [exportState, setExportState] = useState<'idle' | 'png' | 'done-png' | 'done-json'>('idle');
+  const [solveElapsedMs, setSolveElapsedMs] = useState(0);
+  const [busyPct, setBusyPct] = useState<number | null>(null);
+  const [recoverableDraft, setRecoverableDraft] = useState<Layout | null>(() => {
+    if (!canUseDraftStorage()) return null;
+    try {
+      const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = parseBundle(raw);
+      const base = withManualCams(PRESETS[0]);
+      if (parsed.name === base.name && parsed.cameras.length === base.cameras.length && parsed.obstacles.length === base.obstacles.length && JSON.stringify(parsed.obstacles) === JSON.stringify(base.obstacles) && JSON.stringify(parsed.cameras) === JSON.stringify(base.cameras)) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  });
   const [underlayUrl, setUnderlayUrl] = useState<string | null>(null);
   const [showUnderlay, setShowUnderlay] = useState(true);
   const [showTutorial, setShowTutorial] = useState<boolean>(shouldAutoOpenTutorial);
@@ -221,6 +260,25 @@ export default function App() {
     setPendingLayout({ layout: l, goPlan });
     return false;
   };
+  useEffect(() => {
+    if (!optimizing) { setSolveElapsedMs(0); return; }
+    const start = performance.now();
+    const timer = setInterval(() => setSolveElapsedMs(performance.now() - start), 200);
+    return () => clearInterval(timer);
+  }, [optimizing]);
+
+  useEffect(() => {
+    if (!canUseDraftStorage()) return;
+    const timer = setTimeout(() => {
+      try {
+        window.localStorage.setItem(DRAFT_STORAGE_KEY, exportBundle({ ...layout, people }, score));
+      } catch {
+        // Ignore quota / private storage errors
+      }
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, [layout, people, score]);
+
   const undo = () => {
     const h = history.current;
     if (h.timer !== null) {
@@ -234,6 +292,7 @@ export default function App() {
     h.future.push(snapshot); h.last = previous; h.ignoreNext = true;
     setLayout(previous.layout); setPeople(previous.people);
     setUndoReady(h.past.length > 0); setRedoReady(true);
+    flash('Đã hoàn tác thao tác trước');
   };
   const redo = () => {
     const h = history.current, next = h.future.pop();
@@ -241,6 +300,7 @@ export default function App() {
     h.past.push(snapshot); h.last = next; h.ignoreNext = true;
     setLayout(next.layout); setPeople(next.people);
     setUndoReady(true); setRedoReady(h.future.length > 0);
+    flash('Đã làm lại thao tác');
   };
 
   // useCallback([]) để React.memo của CameraNode/ObstacleNode không render lại thừa
@@ -446,7 +506,6 @@ export default function App() {
     if (sel?.kind === 'obs') setLayout(current => rotateObstacle(current, sel.id, dir));
   };
   const addCamera = () => setLayout((l) => {
-    if (l.cameras.length >= MAX_CAMS) return l;
     const used = new Set(l.cameras.map((c) => `${c.x}_${c.y}`));
     const [x, y] = wallAnchors(l.widthM, l.heightM, l.gridM, l.floorPolygon).find(([ax, ay]) => !used.has(`${ax}_${ay}`)) ?? [0, 0];
     const pan = (Math.atan2(l.heightM / 2 - y, l.widthM / 2 - x) * 180) / Math.PI;
@@ -456,7 +515,6 @@ export default function App() {
   });
   const addCameraAt = (x: number, y: number, mount: 'wall' | 'ceiling') => {
     const l = layoutRef.current;
-    if (l.cameras.length >= MAX_CAMS) return flash('Mặt bằng đã đạt giới hạn 20 camera.', 'error');
     let index = 1;
     while (l.cameras.some(c => c.id === `CAM-${String(index).padStart(2, '0')}`)) index++;
     const camera = placeEditedCamera({ ...makeCamera(`CAM-${String(index).padStart(2, '0')}`, x, y, 90), mount, tilt: mount === 'ceiling' ? 45 : 20, target: mount === 'ceiling' ? 'Giám sát từ trần' : 'Giám sát bổ sung' }, l);
@@ -512,10 +570,10 @@ export default function App() {
   };
 
   const cameraProfilesFor = (count: number) => Array.from({ length: count }, (_, index) =>
-    layout.cameras[index] ?? makeCamera(`CAM-0${index + 1}`, 0, 0, 0)
+    layout.cameras[index] ?? makeCamera(`CAM-${String(index + 1).padStart(2, '0')}`, 0, 0, 0)
   );
   const autoOptimize = async (count = cameraBudget) => {
-    if (!Number.isInteger(count) || count < 1 || count > MAX_CAMS) return flash('Nhập số camera nguyên từ 1 đến 20.', 'error');
+    if (!Number.isInteger(count) || count < 1) return flash('Nhập số camera nguyên từ 1 trở lên.', 'error');
     if (optimizationController.current) return;
     if (!zones.some((zone) => !zone.solid)) return flash('Mặt bằng không có ô sàn trống để đánh giá.', 'error');
     const controller = new AbortController();
@@ -533,9 +591,17 @@ export default function App() {
       const t1 = performance.now();
       setSel(null);
       const after = { ...inputLayout, cameras };
+      const afterScore = evaluate(after, zones).score;
+      const fmtDelta1 = (delta: number) => {
+        const rounded = Math.round(delta * 10) / 10;
+        const safe = Object.is(rounded, -0) ? 0 : rounded;
+        return `${safe >= 0 ? '+' : ''}${safe.toFixed(1)}`;
+      };
+      const dRed = fmtDelta1(afterScore.red - score.red);
+      const dWeighted = fmtDelta1(afterScore.weighted - score.weighted);
       setLayout(after);
       setComparison({ before: inputLayout, after, score }); goStep('results'); setSolveMs(t1 - t0);
-      flash(`Đã tối ưu ${cameras.length}/${count} camera.`);
+      flash(`Đã tối ưu ${cameras.length}/${count} camera · Đỏ ${dRed}% · Điểm ${dWeighted}`);
       requestAnimationFrame(() => requestAnimationFrame(() => setRenderMs(performance.now() - t1)));
     } catch (error) {
       flash((error as Error).name === 'AbortError' ? 'Đã hủy tối ưu.' : `Tối ưu thất bại — ${(error as Error).message}`, (error as Error).name === 'AbortError' ? 'success' : 'error');
@@ -552,7 +618,9 @@ export default function App() {
     const inputLayout = layout;
     if (messageTimer.current !== null) { clearTimeout(messageTimer.current); messageTimer.current = null; }
     setOptimizing(true);
-    setMsg('Đang tìm số camera theo KPI Đỏ ≥95% và Vàng ≥80%…');
+    const dualEnabled = Boolean(layout.optimization?.dualHeight);
+    const handTarget = layout.optimization?.handTarget ?? 80;
+    setMsg(dualEnabled ? `Đang tìm số camera theo KPI Đỏ ≥95%, Vàng ≥80% và Tầm tay ≥${handTarget}%…` : 'Đang tìm số camera theo KPI Đỏ ≥95% và Vàng ≥80%…');
     const t0 = performance.now();
     const cameraProfiles = cameraProfilesFor(layout.cameras.length);
     try {
@@ -566,7 +634,8 @@ export default function App() {
       setComparison({ before: inputLayout, after, score }); goStep('results');
       setSolveMs(t1 - t0);
       const status = result.metTargets ? 'Đạt KPI' : 'Chưa đạt đủ KPI';
-      flash(`${status} · giữ ${result.cameras.length}/${cameraProfiles.length} camera · Đỏ ${result.red}% · Vàng ${result.yellow}%`);
+      const handSuffix = dualEnabled && result.hand !== undefined ? ` · Tầm tay ${(Math.round(result.hand * 10) / 10).toFixed(1)}%` : '';
+      flash(`${status} · giữ ${result.cameras.length}/${cameraProfiles.length} camera · Đỏ ${(Math.round(result.red * 10) / 10).toFixed(1)}% · Vàng ${(Math.round(result.yellow * 10) / 10).toFixed(1)}%${handSuffix}`);
       requestAnimationFrame(() => requestAnimationFrame(() => setRenderMs(performance.now() - t1)));
     } catch (error) {
       flash((error as Error).name === 'AbortError' ? 'Đã hủy tối ưu.' : `Tìm số camera thất bại — ${(error as Error).message}`, (error as Error).name === 'AbortError' ? 'success' : 'error');
@@ -595,10 +664,13 @@ export default function App() {
       setOptimizing(false);
     }
   };
-  const stress = () => setLayout((l) => ({ ...l, cameras: Array.from({ length: MAX_CAMS }, (_, i) => { const a = wallAnchors(l.widthM, l.heightM, l.gridM, l.floorPolygon); const [x, y] = a[Math.floor((i * a.length) / MAX_CAMS)]; return normalizeCameraPlacement(makeCamera(`CAM-${String(i + 1).padStart(2, '0')}`, x, y, (Math.atan2(l.heightM / 2 - y, l.widthM / 2 - x) * 180) / Math.PI), l); }) }));
+  const stress = () => setLayout((l) => ({ ...l, cameras: Array.from({ length: 20 }, (_, i) => { const a = wallAnchors(l.widthM, l.heightM, l.gridM, l.floorPolygon); const [x, y] = a[Math.floor((i * a.length) / 20)]; return normalizeCameraPlacement(makeCamera(`CAM-${String(i + 1).padStart(2, '0')}`, x, y, (Math.atan2(l.heightM / 2 - y, l.widthM / 2 - x) * 180) / Math.PI), l); }) }));
 
   const savePng = async () => {
-    if (!stageRef.current) return;
+    if (!stageRef.current || exportState === 'png') return;
+    setExportState('png');
+    setBusyPct(20);
+    setMsg('Đang kết xuất bản vẽ PNG…');
     const { default: Konva } = await import('konva');
     const worldWidth = displayedLayout.widthM * displayedLayout.pixelsPerMeter + PAD * 2;
     const worldHeight = displayedLayout.heightM * displayedLayout.pixelsPerMeter + PAD * 2;
@@ -624,21 +696,32 @@ export default function App() {
         if (camera.target) schedule.add(new Konva.Text({ x: worldWidth + 18, y: y + 33, width: 188, text: camera.target, fontSize: 9, fill: '#848778', wrap: 'none', ellipsis: true }));
       });
       imageStage.add(schedule);
+      setBusyPct(75);
       const response = await fetch(imageStage.toDataURL({ pixelRatio: 2 }));
       download('opticam_canvas.png', await response.blob());
+      setBusyPct(null);
+      setExportState('done-png');
+      flash('Đã tải bản vẽ PNG ✓');
+      setTimeout(() => setExportState(s => s === 'done-png' ? 'idle' : s), 1800);
     } finally {
+      setBusyPct(null);
+      setExportState(s => s === 'png' ? 'idle' : s);
       imageStage.destroy();
     }
   };
   const benchmark = async () => {
     stress(); setBrush(null); setTool('select');
+    setBusyPct(0);
+    setMsg('Đang đo hiệu năng 20 camera…');
     const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
     await frame(); await frame();
     const dts: number[] = []; let last = await frame();
     for (let f = 0; f < 120; f++) {
       const now = await frame(); dts.push(now - last); last = now;
+      if (f % 6 === 0) setBusyPct(Math.round((f / 120) * 100));
       setLayout((l) => ({ ...l, cameras: l.cameras.map((c, i) => ({ ...c, pan: snapAngle(c.pan + (f % 3 === i % 3 ? 15 : 0)) })) }));
     }
+    setBusyPct(null);
     const mean = dts.reduce((a, b) => a + b, 0) / dts.length, p95 = [...dts].sort((a, b) => a - b)[Math.floor(dts.length * 0.95)];
     flash(`20 camera × 120 khung: ${(1000 / mean).toFixed(0)} FPS TB · p95 ${p95.toFixed(1)} ms · vẽ heatmap ${drawMsRef.current.toFixed(1)} ms`);
   };
@@ -647,13 +730,18 @@ export default function App() {
     event.target.value = '';
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) return flash('Tệp vượt giới hạn 5 MB.', 'error');
+    setBusyPct(35);
+    setMsg('Đang đọc tệp dự án JSON…');
     const reader = new FileReader();
-    reader.onerror = () => flash('Không đọc được tệp đã chọn.', 'error');
+    reader.onerror = () => { setBusyPct(null); flash('Không đọc được tệp đã chọn.', 'error'); };
     reader.onload = () => {
       try {
         if (loadLayout(parseBundle(String(reader.result)))) { goStep('plan'); flash('Đã nạp dự án'); }
+        else setMsg('');
       } catch (error) {
         flash(`Lỗi — ${(error as Error).message}`, 'error');
+      } finally {
+        setBusyPct(null);
       }
     };
     reader.readAsText(file);
@@ -670,6 +758,7 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (dimension === '3d' && cameraViewId && ['c', 'r', 'delete', 'backspace'].includes(k)) return;
+      if (dimension === '3d' && !cameraViewId && threeNavMode !== 'orbit' && ['escape', 'a', 'b', 'c', 'g', 'o', 'r', 'w', '1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(k)) return;
       if (k === 'escape') {
         if (showCustomBuilder) { setShowCustomBuilder(false); return; }
         if (pendingConfirm) { setPendingConfirm(null); return; }
@@ -703,6 +792,77 @@ export default function App() {
   const displayedLayout = showBefore && comparison ? comparison.before : layout;
   const displayedCells = showBefore && beforeEvaluation ? beforeEvaluation.cells : cells;
   const cameraView = displayedLayout.cameras.find(camera => camera.id === cameraViewId) ?? null;
+  const prewarmEnabled = canPrewarmWebGL();
+  const TOTAL_WARMUP_STEPS = 15;
+  const [hasEntered3D, setHasEntered3D] = useState(false);
+  const [threeBusy, setThreeBusy] = useState(false);
+  const [threeNavMode, setThreeNavMode] = useState<'orbit' | 'walk' | 'freecam'>('orbit');
+  const [warmupStep, setWarmupStep] = useState(() => (prewarmEnabled ? 0 : TOTAL_WARMUP_STEPS));
+  const [settled3D, setSettled3D] = useState(() => ({ layout: displayedLayout, cells: displayedCells, people }));
+  useEffect(() => {
+    if (dimension === '3d') {
+      setHasEntered3D(true);
+      setSettled3D({ layout: displayedLayout, cells: displayedCells, people });
+    }
+  }, [dimension, displayedLayout, displayedCells, people]);
+  useEffect(() => {
+    if (!prewarmEnabled) return;
+    if (dimension === '3d') {
+      setSettled3D({ layout: displayedLayout, cells: displayedCells, people });
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setSettled3D({ layout: displayedLayout, cells: displayedCells, people });
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, [prewarmEnabled, dimension, displayedLayout, displayedCells, people]);
+  useEffect(() => {
+    if (!prewarmEnabled || warmupStep >= TOTAL_WARMUP_STEPS) return;
+    const step = warmupStep + 1;
+    // Gentle ~9.5s idle drip in 2.5D; accelerates smoothly to ~95ms/step if user enters 3D early
+    const delayMs = dimension === '3d' ? 95 : (warmupStep === 0 ? 1100 : 600);
+    let cancelled = false;
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+    const cic = (window as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+    let idleId: number | null = null;
+    const runStep = () => {
+      if (cancelled) return;
+      if (step === 1) {
+        void import('./components/three/Store3D');
+      } else if (step >= 2 && step <= 7) {
+        void import('./components/three/proceduralTextures').then((mod) => {
+          if (!cancelled) mod.warmNextProceduralTexture(step - 2);
+        });
+      }
+      setWarmupStep(cur => Math.max(cur, step));
+    };
+    const timerId = window.setTimeout(() => {
+      if (cancelled) return;
+      if (dimension !== '3d' && typeof ric === 'function') {
+        idleId = ric(runStep, { timeout: 1200 });
+      } else {
+        runStep();
+      }
+    }, delayMs);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+      if (idleId !== null && typeof cic === 'function') cic(idleId);
+    };
+  }, [prewarmEnabled, dimension, warmupStep]);
+  const sceneWarmupStage = Math.max(0, Math.min(7, warmupStep - 8));
+  const warmupProgress = Math.round((warmupStep / TOTAL_WARMUP_STEPS) * 100);
+  const warmupLabel = warmupStep < 2
+    ? 'Đang nạp mô hình 3D…'
+    : warmupStep < 8
+      ? 'Đang chuẩn bị vật liệu bề mặt…'
+      : warmupStep < 12
+        ? 'Đang dựng nội thất cửa hàng…'
+        : warmupStep < 15
+          ? 'Đang bày sản phẩm lên kệ…'
+          : 'Đang hoàn thiện ánh sáng…';
+  const mountWarm3D = warmupStep >= 8;
+  const shouldRender3D = dimension === '3d' || (prewarmEnabled && (mountWarm3D || hasEntered3D));
   useEffect(() => {
     if (sel?.kind === 'cam' && !displayedLayout.cameras.some(camera => camera.id === sel.id)) setSel(null);
     if (sel?.kind === 'obs' && !displayedLayout.obstacles.some(obstacle => obstacle.id === sel.id)) setSel(null);
@@ -769,9 +929,14 @@ export default function App() {
           <button type="button" onClick={() => setShowTutorial(true)} title="Hướng dẫn nhanh" aria-label="Hướng dẫn nhanh"><HelpCircle size={17} /></button>
           <details className="export-menu"><summary aria-label="Xuất dự án"><Download size={15} /><span>Xuất dự án</span><ChevronDown size={13} /></summary>
             <div className="menu-popover">
-              <button onClick={() => download('opticam_layout.json', exportBundle({ ...layout, people }, score))}><FileJson size={14} /> Lưu dự án JSON</button>
-              <button onClick={() => savePng().catch(() => flash('Không thể xuất ảnh PNG.', 'error'))}><ImageDown size={14} /> Xuất bản vẽ PNG</button>
-              <button onClick={() => setBom(true)}><Download size={14} /> Bảng lắp đặt &amp; dây cáp (CSV)</button>
+              <button onClick={() => {
+                download('opticam_layout.json', exportBundle({ ...layout, people }, score));
+                setExportState('done-json');
+                flash('Đã lưu dự án JSON ✓');
+                setTimeout(() => setExportState(s => s === 'done-json' ? 'idle' : s), 1800);
+              }}><FileJson size={14} /> {exportState === 'done-json' ? 'Đã lưu JSON ✓' : 'Lưu dự án JSON'}</button>
+              <button disabled={exportState === 'png'} onClick={() => savePng().catch(() => { setExportState('idle'); flash('Không thể xuất ảnh PNG.', 'error'); })}><ImageDown size={14} /> {exportState === 'png' ? 'Đang xuất PNG…' : exportState === 'done-png' ? 'Đã tải PNG ✓' : 'Xuất bản vẽ PNG'}</button>
+              <button onClick={() => setBom(true)}><Download size={14} /> Bảng thông số lắp đặt (CSV)</button>
               <label className="btn"><FolderOpen size={14} /> Mở dự án JSON<input type="file" accept=".json" hidden onChange={openProject} /></label>
             </div>
           </details>
@@ -786,15 +951,17 @@ export default function App() {
           </div>
           <div className="workspace-controls" data-tour="workspace-layers">
             <div className="layer-switch" role="group" aria-label="Lớp phân tích">
-              {(['off', 'dori', 'risk'] as ViewMode[]).map((mode) => <button key={mode} className={view === mode ? 'on' : ''} aria-pressed={view === mode} onClick={() => setView(mode)}>
+              {(['off', 'dori', 'risk'] as ViewMode[]).map((mode) => <button key={mode} disabled={optimizing || threeBusy} className={view === mode ? 'on' : ''} aria-pressed={view === mode} onClick={() => setView(mode)}>
                 {mode === 'off' ? <Map size={14} /> : mode === 'dori' ? <Layers size={14} /> : <ShieldCheck size={14} />}
                 {{ off: 'Mặt bằng', dori: 'Chất lượng DORI', risk: 'Vùng ưu tiên' }[mode]}
               </button>)}
             </div>
             <div className="canvas-options">
               <div className="dimension-switch" role="group" aria-label="Chế độ hiển thị">
-                <button className={dimension === 'plan' ? 'on' : ''} aria-pressed={dimension === 'plan'} onClick={() => setDimension('plan')}>2.5D</button>
-                <button className={dimension === '3d' ? 'on' : ''} aria-pressed={dimension === '3d'} onClick={() => { setDimension('3d'); setPlacing(null); setBrush(null); setTool('select'); setMeasure(null); }}>3D</button>
+                <button disabled={optimizing || threeBusy} className={dimension === 'plan' ? 'on' : ''} aria-pressed={dimension === 'plan'} onClick={() => setDimension('plan')}>2.5D</button>
+                <button disabled={optimizing || threeBusy} className={dimension === '3d' ? 'on' : ''} aria-pressed={dimension === '3d'} onClick={() => { setDimension('3d'); setPlacing(null); setBrush(null); setTool('select'); setMeasure(null); }}>
+                  3D{prewarmEnabled && warmupStep < TOTAL_WARMUP_STEPS && <span className="ready-dot" title="Đang nạp sẵn 3D trong nền…" aria-hidden="true" />}
+                </button>
               </div>
               <button className={grid ? 'on' : ''} onClick={() => setGrid(!grid)} aria-pressed={grid} title={view === 'risk' ? 'Ranh giới mức ưu tiên' : 'Bật / tắt lưới'} aria-label="Bật tắt lưới"><Grid2X2 size={16} /></button>
               <button className={anchors ? 'on' : ''} onClick={() => setAnchors(!anchors)} aria-pressed={anchors} title="Điểm gắn camera trên tường" aria-label="Bật tắt điểm neo"><Crosshair size={16} /></button>
@@ -809,8 +976,8 @@ export default function App() {
               <button className={`rail-button${placing?.type === 'entrance' ? ' active' : ''}`} disabled={showBefore} title="Đặt cửa ra vào lên tường" onClick={() => startPlacing('entrance')}><DoorOpen size={19} /><small>Cửa</small></button>
               <button className={`rail-button${tool === 'wall' ? ' active' : ''}`} disabled={showBefore} aria-pressed={tool === 'wall'} aria-label="Tự dựng tường vách" title="Tự dựng tường / vách ngăn (W)" onClick={() => { setPlacing(null); setBrush(null); setMeasure(null); setTool(tool === 'wall' ? 'select' : 'wall'); }}><BrickWall size={19} /><small>Dựng vách</small></button>
               <button className={`rail-button${tool === 'measure' ? ' active' : ''}`} aria-pressed={tool === 'measure'} title="Đo khoảng cách" onClick={() => { setPlacing(null); setTool(tool === 'measure' ? 'select' : 'measure'); setBrush(null); setMeasure(null); }}><Ruler size={19} /><small>Đo</small></button>
-              <button className="rail-button" disabled={layout.cameras.length >= MAX_CAMS} title="Thêm camera (C)" aria-label="Thêm camera trên tường" onClick={addCamera}><CameraIcon size={19} /><small>Tường</small></button>
-              <button className="rail-button" disabled={layout.cameras.length >= MAX_CAMS} title="Thêm camera trên trần" onClick={addCeilingCamera}><CameraIcon size={19} /><small>Trần</small></button>
+              <button className="rail-button" title="Thêm camera (C)" aria-label="Thêm camera trên tường" onClick={addCamera}><CameraIcon size={19} /><small>Tường</small></button>
+              <button className="rail-button" title="Thêm camera trên trần" onClick={addCeilingCamera}><CameraIcon size={19} /><small>Trần</small></button>
               <button className={`rail-button${tool === 'person' ? ' active' : ''}`} disabled={showBefore} aria-pressed={tool === 'person'} title="Đặt người kiểm tra DORI" onClick={() => { setPlacing(null); setTool(tool === 'person' ? 'select' : 'person'); setBrush(null); }}><UserRound size={19} /><small>Kiểm tra</small></button>
             </nav>}
             <div className="plan-viewport" hidden={dimension !== 'plan'}>
@@ -825,8 +992,18 @@ export default function App() {
                 onCamera={updateCamera} onObstacle={updateObstacle} onPaint={paint} onSelect={select} onRotate={rotate} onMeasure={setMeasure} />
               {isPlanning && <CameraSchedule cameras={displayedLayout.cameras} selected={sel} onSelect={select} />}
             </div>
-            {dimension === '3d' && <SceneBoundary onEditPlan={openPlanEditor}><Suspense fallback={<div className="three-loading" role="status"><span className="spinner" /> Đang dựng không gian 3D…</div>}>
-              <Store3D layout={displayedLayout} cells={displayedCells} view={view} selected={sel} people={people}
+            {shouldRender3D && <SceneBoundary onEditPlan={openPlanEditor} silent={dimension !== '3d'}><Suspense fallback={dimension === '3d' ? <div className="three-loading" role="status"><span className="spinner" /><span>{warmupLabel} {warmupProgress}%</span><div className="three-progress-bar"><span style={{ width: `${Math.max(4, warmupProgress)}%` }} /></div></div> : null}>
+              <Store3D hidden={dimension !== '3d'}
+                warmupStage={prewarmEnabled ? sceneWarmupStage : 7}
+                loadingProgress={prewarmEnabled && warmupStep < TOTAL_WARMUP_STEPS ? warmupProgress : undefined}
+                loadingLabel={warmupLabel}
+                optimizing={optimizing}
+                onBusyChange={setThreeBusy}
+                onNavigationModeChange={setThreeNavMode}
+                layout={dimension === '3d' ? displayedLayout : settled3D.layout}
+                cells={dimension === '3d' ? displayedCells : settled3D.cells}
+                view={view} selected={sel}
+                people={dimension === '3d' ? people : settled3D.people}
                 showGrid={grid} showAnchors={anchors} riskFilter={riskFilter} focusCell={focusCell} cameraView={cameraView}
                 readOnly={showBefore} onMoveObstacle={moveObstacle3D} onMovePerson={updatePerson} onAddObstacle={isPlanning ? addObs : undefined} onAddPerson={isPlanning ? addPersonInFreeSpace : undefined} onAddCamera={isPlanning ? addCameraAt : undefined} onMoveCamera={moveCamera3D}
                 onRotateSelected={() => rotate(1)} onDeleteSelected={deleteSelected}
@@ -835,6 +1012,7 @@ export default function App() {
             {comparison && !isPlanning && <div className="comparison-switch" role="group" aria-label="So sánh trước và sau tối ưu">
               <button className={showBefore ? 'on' : ''} aria-pressed={showBefore} onClick={() => { setShowBefore(true); setSel(null); setTool('select'); setBrush(null); }}>Trước tối ưu</button>
               <button className={!showBefore ? 'on' : ''} aria-pressed={!showBefore} onClick={() => setShowBefore(false)}>Sau tối ưu</button>
+              <button type="button" disabled={!undoReady} onClick={() => { undo(); setShowBefore(false); }} title="Hoàn tác tối ưu"><Undo2 size={12} /> Hoàn tác</button>
             </div>}
           </div>
           <div className="drawing-caption">
@@ -959,11 +1137,15 @@ export default function App() {
               </PlanSection>
               <PlanSection id="camera" title="Camera và tối ưu" icon={CameraIcon} expanded={group === 'camera'} onToggle={() => toggleGroup('camera')}>
                 <CameraCountOptimizer key={layout.name} count={cameraBudget} mounts={layout.optimization?.mounts ?? 'mixed'} dualHeight={Boolean(layout.optimization?.dualHeight)}
-                  onCountChange={setCameraBudget} onOptimize={autoOptimize} onInvalid={() => { setGroup('camera'); setBrush(null); }} disabled={optimizing}
+                  handTarget={layout.optimization?.handTarget ?? 80}
+                  onCountChange={setCameraBudget} onOptimize={autoOptimize} onMinimize={minimizeCameras}
+                  redPct={score.red} yellowPct={score.yellow} handPct={score.handCoverage} currentCams={layout.cameras.length}
+                  onInvalid={() => { setGroup('camera'); setBrush(null); }} disabled={optimizing}
                   onMounts={mounts => patch({ optimization: { algorithm: layout.optimization?.algorithm ?? 'kpi_hybrid', mounts, ...(layout.optimization?.dualHeight ? { dualHeight: true } : {}) } })}
                   onDualHeight={dualHeight => patch({ optimization: { algorithm: layout.optimization?.algorithm ?? 'kpi_hybrid', mounts: layout.optimization?.mounts ?? 'mixed', ...(dualHeight ? { dualHeight: true } : {}) } })} />
                 {group === 'camera' && (dimension === 'plan'
-                  ? <Inspector mode="camera" layout={layout} sel={sel} onSelect={select} onObs={editObstacle} onCam={editCamera} />
+                  ? <Inspector mode="camera" layout={layout} sel={sel} onSelect={select} onObs={editObstacle} onCam={editCamera}
+                      onViewCamera3D={(camId) => { openCameraView(camId); setDimension('3d'); setPlacing(null); setBrush(null); setTool('select'); }} />
                   : <SceneInspector mode="camera" layout={layout} selected={sel} people={people} onSelect={select} onEdit={openPlanEditor}
                       readOnly={Boolean(cameraView)} onRotateSelected={() => rotate(1)} onDeleteSelected={deleteSelected} onCameraPatch={editCamera} />)}
                 {dimension === 'plan' && <details className="accordion-card advanced-panel">
@@ -979,7 +1161,7 @@ export default function App() {
                     </button>
                     <button type="button" className="action-tile-btn" onClick={minimizeCameras} disabled={optimizing}>
                       <ScanLine size={14} />
-                      <span><strong>Giảm số camera theo KPI</strong><small>Tìm số camera ít nhất đạt Đỏ ≥ 95%, Vàng ≥ 80%</small></span>
+                      <span><strong>Giảm số camera theo KPI</strong><small>{layout.optimization?.dualHeight ? `Tìm số camera ít nhất đạt Đỏ ≥ 95%, Vàng ≥ 80%, Tầm tay ≥ ${layout.optimization?.handTarget ?? 80}%` : 'Tìm số camera ít nhất đạt Đỏ ≥ 95%, Vàng ≥ 80%'}</small></span>
                     </button>
                     <button type="button" className="action-tile-btn" onClick={() => setLayout((current) => ({ ...current, cameras: manualFourCorners(current) }))}>
                       <Grid2X2 size={14} />
@@ -997,7 +1179,7 @@ export default function App() {
                 <button onClick={deleteSelected}><Trash2 size={14} /> Xóa</button>
               </div>}
             </> : <>
-              <Scorecard d={{ manual, live: score, unweighted, solveMs, renderMs, heatMs: drawMsRef.current, before: comparison?.score }} preview={showBefore ? comparison?.score : undefined} view="dori" riskMetrics={riskMetrics} onFocusHighUncovered={() => { if (riskMetrics.firstUncovered) { setShowBefore(false); setView('risk'); setRiskFilter('high'); setCameraViewId(null); setFocusCell({ ...riskMetrics.firstUncovered }); } }} />
+              <Scorecard d={{ manual, live: score, unweighted, solveMs, renderMs, heatMs: drawMsRef.current, before: comparison?.score }} preview={showBefore ? comparison?.score : undefined} view="dori" riskMetrics={riskMetrics} dualHeight={Boolean(layout.optimization?.dualHeight)} handTarget={layout.optimization?.handTarget ?? 80} onFocusHighUncovered={() => { if (riskMetrics.firstUncovered) { setShowBefore(false); setView('risk'); setRiskFilter('high'); setCameraViewId(null); setFocusCell({ ...riskMetrics.firstUncovered }); } }} />
               <section className="panel result-actions">
                 <h3>Độ phủ vùng ưu tiên cao</h3>
                 <p>{riskMetrics.uncoveredHigh
@@ -1014,9 +1196,14 @@ export default function App() {
           </div>
           <div className="sidebar-footer">
             {isPlanning
-              ? <button type="submit" form={CAMERA_OPTIMIZATION_FORM} className="primary" disabled={optimizing}>
-                  {optimizing ? <span className="spinner" /> : <ScanLine size={16} />} {optimizing ? 'Đang tối ưu…' : 'Tối ưu phương án'}
-                </button>
+              ? <div className="sidebar-footer-row">
+                  <button type="button" className="primary" disabled={optimizing} onClick={minimizeCameras} title="Tìm số camera tối thiểu đạt KPI Đỏ ≥ 95%, Vàng ≥ 80%">
+                    {optimizing ? <span className="spinner" /> : <Target size={14} />} {optimizing ? 'Đang tính…' : 'Giảm cam KPI'}
+                  </button>
+                  <button type="submit" form={CAMERA_OPTIMIZATION_FORM} disabled={optimizing}>
+                    {optimizing ? <span className="spinner" /> : <ScanLine size={15} />} {optimizing ? 'Đang tối ưu…' : 'Tối ưu phương án'}
+                  </button>
+                </div>
               : <button onClick={() => goStep('plan')}><ArrowLeft size={16} /> Chỉnh sửa mặt bằng</button>}
           </div>
         </aside>
@@ -1025,7 +1212,7 @@ export default function App() {
         <span><i className="status-dot" /> {showBefore ? 'Trước tối ưu' : 'Phân tích trực tiếp'}</span>
         <span className="status-shortcuts">{isPlanning && <><kbd>O</kbd> tối ưu </>}<kbd>G</kbd> lưới <kbd>Esc</kbd> bỏ chọn</span>
       </footer>
-      {bom && <BomModal layout={layout} onClose={closeBom} />}
+      {bom && <BomModal layout={layout} score={score} onClose={closeBom} />}
       {showTutorial && (
         <TutorialModal
           onClose={closeTutorial}
@@ -1048,6 +1235,8 @@ export default function App() {
       {showCustomBuilder && (
         <CustomLayoutModal
           initialShowTour={builderTourOnOpen}
+          draft={builderDraft}
+          onSaveDraft={setBuilderDraft}
           onCancel={() => { setShowCustomBuilder(false); setBuilderTourOnOpen(false); }}
           onStartPolygonDraw={(seed) => { setBuilderTourOnOpen(false); startPolygonDraw(seed); }}
           onCreate={(built) => {
@@ -1089,7 +1278,35 @@ export default function App() {
           </div>
         </div>
       )}
-      {msg && <div className={`toast${optimizing ? ' toast-busy' : messageTone === 'error' ? ' toast-error' : ''}`} role="status" aria-live="polite">{optimizing && <span className="spinner" />} {msg}</div>}
+      {recoverableDraft && (
+        <div className="draft-banner" role="status">
+          <span>Phát hiện bản nháp <strong>{recoverableDraft.name}</strong> chưa lưu từ phiên trước.</span>
+          <button type="button" className="primary" onClick={() => {
+            const restored = recoverableDraft;
+            setRecoverableDraft(null);
+            applyLayout(restored, true);
+            flash(`Đã khôi phục bản nháp ${restored.name}`);
+          }}>Khôi phục</button>
+          <button type="button" onClick={() => {
+            setRecoverableDraft(null);
+            try { window.localStorage.removeItem(DRAFT_STORAGE_KEY); } catch { /* noop */ }
+          }}>Bỏ qua</button>
+        </div>
+      )}
+      {msg && (
+        <div className={`toast${(optimizing || busyPct !== null) ? ' toast-busy' : messageTone === 'error' ? ' toast-error' : ''}`} role="status" aria-live="polite">
+          <div className="toast-row">
+            {(optimizing || busyPct !== null) && <span className="spinner" />}
+            <span>{msg}{optimizing && solveElapsedMs > 0 ? ` (${(solveElapsedMs / 1000).toFixed(1)}s)` : busyPct !== null && busyPct > 0 ? ` ${busyPct}%` : ''}</span>
+            {optimizing && <button type="button" className="toast-cancel" onClick={() => optimizationController.current?.abort()}>Hủy</button>}
+          </div>
+          {(optimizing || busyPct !== null) && (
+            <div className={`toast-progress${optimizing && busyPct === null ? ' indeterminate' : ''}`}>
+              <span style={busyPct !== null ? { width: `${Math.max(8, Math.min(100, busyPct))}%` } : undefined} />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

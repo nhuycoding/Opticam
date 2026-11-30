@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, ChevronRight, Layers, Minus, Plus, Ruler } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronRight, Eye, Layers, Minus, Plus, Ruler } from 'lucide-react';
 import { NumberField } from './NumberField';
 import { ShelfTierFolders } from './ShelfTierFolders';
 import { StudioSelect } from './StudioSelect';
@@ -97,12 +97,13 @@ interface Props {
   onSelect: (selection: Selection) => void;
   onObs: (id: string, patch: Partial<Pick<Obstacle, 'label' | 'elev' | 'w' | 'h' | 'angle' | 'riskCategory' | 'riskWmax' | 'riskR0' | 'riskR' | 'fixture' | 'tiers'>>) => void;
   onCam: (id: string, patch: Partial<Camera>) => void;
+  onViewCamera3D?: (cameraId: string) => void;
   activeRoomId?: string | null;
   onSelectRoom?: (id: string | null) => void;
   onHoverRoom?: (id: string | null) => void;
   onRoomsChange?: (rooms: RoomZone[]) => void;
 }
-export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, activeRoomId, onSelectRoom, onHoverRoom, onRoomsChange }: Props) {
+export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, onViewCamera3D, activeRoomId, onSelectRoom, onHoverRoom, onRoomsChange }: Props) {
   const [customResolutionFor, setCustomResolutionFor] = useState<string | null>(null);
   const [obsTab, setObsTab] = useState<'size' | 'craved'>(mode === 'risk' ? 'craved' : 'size');
   useEffect(() => {
@@ -426,6 +427,11 @@ export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, active
       {cam && <>
         <h3>Camera · {cam.id}</h3>
         {cam.target && <p className="camera-role">Khu vực phụ trách · {cam.target}</p>}
+        {onViewCamera3D && (
+          <button type="button" className="inspector-3d-btn" onClick={() => onViewCamera3D(cam.id)}>
+            <Eye size={14} /> Xem góc nhìn 3D từ {cam.id}
+          </button>
+        )}
         <label className="field">Model / tên camera
           <input value={cam.model ?? ''} placeholder="Ví dụ: OptiCam IP 4MP" onChange={(e) => onCam(cam.id, { model: e.target.value })} />
         </label>

@@ -6,7 +6,7 @@
 **Controlled Camera Hardware:** `2560 px` horizontal resolution (4 MP), `85°` horizontal FOV (`16:9` vertical FOV `~54.4°`), `10.0 m` effective range  
 **Cross-Evaluation Engine:** OptiCam 3D pinhole projection (`Z_target = 1.6 m`), 3D ray-box obstacle occlusion, IEC 62676-4 DORI utility vector `[1.00, 0.75, 0.40, 0.20, 0.00]`, and continuous spatial risk weights $W_j \in [1.0, 5.0]$ (verified to `0.0000` diff against [`../results/ceiling-optimization.csv`](../results/ceiling-optimization.csv)).
 
-> **Currency Note (2026-11-27):** This report preserves the controlled single-height (`1.6 m`) baseline comparison against literature (`7` distinct geometries, `OptiCam-Hybrid` vs `Erdem-06` / `Aziz-24` / `Kim-19` / `Wang-13`). For the upgraded live **`kpi_hybrid`** solver (`N = 50` held-out stores, `98%` at `K=3`, `100%` at `K=4`) and the **Graded Dual-Height (`1.6 m + 1.0 m`, `17/18` preset pass, `98.7%` Red hand coverage)** model, see [`COMPREHENSIVE_EVALUATION_OVERVIEW.md`](./COMPREHENSIVE_EVALUATION_OVERVIEW.md).
+> **Currency Note (2026-11-30 `v2`):** This report preserves the controlled single-height (`1.6 m`) baseline comparison against literature (`7` distinct geometries, `OptiCam-Hybrid` vs `Erdem-06` / `Aziz-24` / `Kim-19` / `Wang-13`). For the live **`kpi_hybrid` `v2`** solver (`23` distinct layouts up to `2,000 m²` / `100` cameras: `95.7%` RY / `91.3%` 3-KPI pass; `5×24=120` perturbed runs; `5×50=250` multi-scale unseen stores: `94.0%` 3-KPI pass, `100%` on mega stores) and `0–100% -> 1%` threshold proofs (`95% Red / 80% Yellow / 80% Hands`), see [`COMPREHENSIVE_EVALUATION_OVERVIEW.md`](./COMPREHENSIVE_EVALUATION_OVERVIEW.md) Section 7 and [`PRESENTATION_ABSTRACT.md`](./PRESENTATION_ABSTRACT.md).
 
 ---
 

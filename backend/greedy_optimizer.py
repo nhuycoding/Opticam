@@ -7,6 +7,11 @@ from array import array
 import time
 from typing import Any, Sequence
 
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover
+    np = None
+
 if __package__:
     from .footprint import point_in_floor, segment_in_floor
 else:
@@ -28,10 +33,11 @@ DUAL_HEIGHT_SCORING = {
     "hand_detect_ppm": DET_PPM,
     "hand_tier_multipliers": (0.0, 0.5, 0.85, 1.0),
     "red_face_share": 0.65,
-    "yellow_face_share": 0.80,
+    "yellow_face_share": 0.65,
     "min_weight_for_hand_check": 3.0,
     "hand_target_pct": 80.0,
-    "lambda_hand": 0.50,
+    "lambda_hand": 0.85,
+    "lambda_head_only": 0.35,
 }
 
 GridPoint = tuple[float, float, float]
@@ -334,7 +340,8 @@ class OptiCamGreedy:
     def run_greedy(
         self, camera_candidates, grid_points, camera_budget, target_coverage=0.95,
         camera_candidate_groups=None, algorithm="greedy",
-        red_target=95.0, yellow_target=80.0, lambda_red=1.5, lambda_yel=0.75, dual_height=False,
+        red_target=95.0, yellow_target=80.0, lambda_red=2.0, lambda_yel=1.0, dual_height=False,
+        hand_target=None,
     ):
         """Greedy, hybrid local search, and Two-Stage KPI-aware hybrid search on the shared candidate pool."""
         started = time.perf_counter()
@@ -345,9 +352,11 @@ class OptiCamGreedy:
         red_mask = [w >= RISK_RED_THRESHOLD for w in weights]
         yel_mask = [RISK_YELLOW_THRESHOLD <= w < RISK_RED_THRESHOLD for w in weights]
         hand_min_ppm = DUAL_HEIGHT_SCORING["hand_min_ppm"]
+        hand_detect_ppm = DUAL_HEIGHT_SCORING["hand_detect_ppm"]
         min_hand_w = DUAL_HEIGHT_SCORING["min_weight_for_hand_check"]
-        hand_target = DUAL_HEIGHT_SCORING["hand_target_pct"]
+        hand_target = float(DUAL_HEIGHT_SCORING["hand_target_pct"] if hand_target is None else hand_target)
         lambda_hand = DUAL_HEIGHT_SCORING["lambda_hand"]
+        lambda_head_only = DUAL_HEIGHT_SCORING["lambda_head_only"]
         hand_mask = [w >= min_hand_w for w in weights]
         red_n = sum(1 for m in red_mask if m)
         yel_n = sum(1 for m in yel_mask if m)
@@ -367,7 +376,12 @@ class OptiCamGreedy:
                     continue
                 ox, oy, ow, oh, angle_deg = rect
                 ang = math.radians(-angle_deg)
-                compiled.append((ox + ow / 2, oy + oh / 2, ow / 2, oh / 2, math.cos(ang), math.sin(ang), elev))
+                ca, sa = math.cos(ang), math.sin(ang)
+                hw, hh = ow / 2.0, oh / 2.0
+                ocx, ocy = ox + hw, oy + hh
+                ex = hw * abs(ca) + hh * abs(sa)
+                ey = hw * abs(sa) + hh * abs(ca)
+                compiled.append((ocx, ocy, hw, hh, ca, sa, elev, ocx - ex, ocx + ex, ocy - ey, ocy + ey))
             return compiled
 
         compiled_obs = _compile_obstacles()
@@ -391,6 +405,35 @@ class OptiCamGreedy:
                         convex = False
                         break
             fp_is_convex = convex and all(point_in_floor(pt, fp) for pt in pts_xy)
+        fp_edges = (
+            [
+                (
+                    a[0], a[1], b[0] - a[0], b[1] - a[1],
+                    min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1]),
+                )
+                for i, a in enumerate(fp)
+                for b in (fp[(i + 1) % len(fp)],)
+            ]
+            if (fp and not fp_is_convex) else None
+        )
+
+        def _seg_in_concave_floor(ax: float, ay: float, bx: float, by: float) -> bool:
+            smin_x, smax_x = (ax, bx) if ax < bx else (bx, ax)
+            smin_y, smax_y = (ay, by) if ay < by else (by, ay)
+            dx_s, dy_s = bx - ax, by - ay
+            for eax, eay, ex, ey, emin_x, emax_x, emin_y, emax_y in fp_edges:
+                if smax_x < emin_x - 1e-7 or smin_x > emax_x + 1e-7 or smax_y < emin_y - 1e-7 or smin_y > emax_y + 1e-7:
+                    continue
+                denom = dx_s * ey - dy_s * ex
+                if abs(denom) < 1e-10:
+                    return segment_in_floor((ax, ay), (bx, by), fp)
+                t = ((eax - ax) * ey - (eay - ay) * ex) / denom
+                if 1e-9 < t < 1.0 - 1e-9:
+                    u = ((eax - ax) * dy_s - (eay - ay) * dx_s) / denom
+                    if -1e-9 <= u <= 1.0 + 1e-9:
+                        return segment_in_floor((ax, ay), (bx, by), fp)
+            return point_in_floor(((ax + bx) * 0.5, (ay + by) * 0.5), fp)
+
         th = self.target_height
         hand_h = min(th, 1.0)
         use_dual = bool(dual_height and th > 1.0 + 1e-6)
@@ -417,6 +460,24 @@ class OptiCamGreedy:
             share = red_face_share if weights[j] >= RISK_RED_THRESHOLD else yellow_face_share
             return face_f * (share + (1.0 - share) * _hand_multiplier(hand_p))
 
+        px_arr = np.fromiter((p[0] for p in pts_xy), dtype=np.float64, count=count) if (np is not None and count) else None
+        py_arr = np.fromiter((p[1] for p in pts_xy), dtype=np.float64, count=count) if (np is not None and count) else None
+        if np is not None and fp_edges is not None:
+            fp_ax = np.array([e[0] for e in fp_edges], dtype=np.float64)
+            fp_ay = np.array([e[1] for e in fp_edges], dtype=np.float64)
+            fp_ex = np.array([e[2] for e in fp_edges], dtype=np.float64)
+            fp_ey = np.array([e[3] for e in fp_edges], dtype=np.float64)
+            fp_bx = fp_ax + fp_ex
+            fp_by = fp_ay + fp_ey
+            fp_emin_x = np.array([e[4] for e in fp_edges], dtype=np.float64)
+            fp_emax_x = np.array([e[5] for e in fp_edges], dtype=np.float64)
+            fp_emin_y = np.array([e[6] for e in fp_edges], dtype=np.float64)
+            fp_emax_y = np.array([e[7] for e in fp_edges], dtype=np.float64)
+            fp_elen2 = fp_ex * fp_ex + fp_ey * fp_ey
+        else:
+            fp_ax = fp_ay = fp_ex = fp_ey = fp_bx = fp_by = None
+            fp_emin_x = fp_emax_x = fp_emin_y = fp_emax_y = fp_elen2 = None
+
         def _raycast_candidate(camera):
             cx_cam, cy_cam, ch = camera["x"], camera["y"], camera["height"]
             origin = (cx_cam, cy_cam)
@@ -436,6 +497,185 @@ class OptiCamGreedy:
             vfov = camera.get("vfov") or math.degrees(2 * math.atan(tan_h / (16 / 9)))
             tan_v = math.tan(math.radians(vfov / 2))
             scale = camera["res"] / (2.0 * tan_h)
+            cam_obs = [
+                o for o in compiled_obs
+                if o[8] >= cx_cam - rng and o[7] <= cx_cam + rng and o[10] >= cy_cam - rng and o[9] <= cy_cam + rng
+            ]
+
+            if px_arr is not None:
+                dx = px_arr - cx_cam
+                dy = py_arr - cy_cam
+                d_xy2 = dx * dx + dy * dy
+                dist_sq = d_xy2 + dz_sq
+                ok_f = (0.0009 <= dist_sq) & (dist_sq <= rng_sq)
+                if use_dual:
+                    dist_h_sq = d_xy2 + dz_h_sq
+                    ok_h = (0.0009 <= dist_h_sq) & (dist_h_sq <= rng_sq)
+                    active_mask = ok_f | ok_h
+                else:
+                    ok_h = None
+                    active_mask = ok_f
+                idx = np.flatnonzero(active_mask)
+                if idx.size == 0:
+                    return None
+                dx_a = dx[idx]
+                dy_a = dy[idx]
+                along = dx_a * cp + dy_a * sp
+                right = -dx_a * sp + dy_a * cp
+                ok_fa = ok_f[idx]
+                if ok_fa.any():
+                    fwd = along * ct - dz * st
+                    up = along * st + dz * ct
+                    ok_fa &= (fwd > 0.0) & (np.abs(right) <= fwd * tan_h + 1e-9) & (np.abs(up) <= fwd * tan_v + 1e-9)
+                if use_dual:
+                    ok_ha = ok_h[idx]
+                    if ok_ha.any():
+                        fwd_h = along * ct - dz_h * st
+                        up_h = along * st + dz_h * ct
+                        ok_ha &= (fwd_h > 0.0) & (np.abs(right) <= fwd_h * tan_h + 1e-9) & (np.abs(up_h) <= fwd_h * tan_v + 1e-9)
+                    keep = ok_fa | ok_ha
+                else:
+                    ok_ha = None
+                    keep = ok_fa
+                if not keep.any():
+                    return None
+                idx = idx[keep]
+                ok_fa = ok_fa[keep]
+                if use_dual:
+                    ok_ha = ok_ha[keep]
+
+                if fp_edges is not None:
+                    if not point_in_floor(origin, fp):
+                        return None
+                    px_k = px_arr[idx]
+                    py_k = py_arr[idx]
+                    smin_x = np.minimum(cx_cam, px_k)[:, None]
+                    smax_x = np.maximum(cx_cam, px_k)[:, None]
+                    smin_y = np.minimum(cy_cam, py_k)[:, None]
+                    smax_y = np.maximum(cy_cam, py_k)[:, None]
+                    ov = (smax_x >= fp_emin_x - 1e-7) & (smin_x <= fp_emax_x + 1e-7) & (smax_y >= fp_emin_y - 1e-7) & (smin_y <= fp_emax_y + 1e-7)
+                    dx_s = (px_k - cx_cam)[:, None]
+                    dy_s = (py_k - cy_cam)[:, None]
+                    denom = dx_s * fp_ey - dy_s * fp_ex
+                    collinear = (np.abs(denom) < 1e-10) & ov
+                    safe_d = np.where(np.abs(denom) >= 1e-10, denom, 1.0)
+                    rx = fp_ax - cx_cam
+                    ry = fp_ay - cy_cam
+                    t_m = (rx * fp_ey - ry * fp_ex) / safe_d
+                    u_m = (rx * dy_s - ry * dx_s) / safe_d
+                    cross_hit = ov & (np.abs(denom) >= 1e-10) & (t_m > 1e-9) & (t_m < 1.0 - 1e-9) & (u_m >= -1e-9) & (u_m <= 1.0 + 1e-9)
+                    needs_exact = (collinear | cross_hit).any(axis=1)
+                    mx = ((cx_cam + px_k) * 0.5)[:, None]
+                    my = ((cy_cam + py_k) * 0.5)[:, None]
+                    # Vectorized point_in_floor for midpoints that did not cross any edge
+                    t_proj = np.where(fp_elen2 > 0, np.clip(((mx - fp_ax) * fp_ex + (my - fp_ay) * fp_ey) / np.where(fp_elen2 > 0, fp_elen2, 1.0), 0.0, 1.0), 0.0)
+                    on_edge = (((mx - fp_ax - t_proj * fp_ex) ** 2 + (my - fp_ay - t_proj * fp_ey) ** 2) < 1e-14).any(axis=1)
+                    cond_y = (fp_ay > my) != (fp_by > my)
+                    dy_e = np.where(cond_y, fp_by - fp_ay, 1.0)
+                    slope_x = fp_ax + np.where(cond_y, fp_ex * (my - fp_ay) / dy_e, 0.0)
+                    odd = ((cond_y & (mx < slope_x)).sum(axis=1) % 2) == 1
+                    keep_fp = on_edge | odd
+                    if needs_exact.any():
+                        for k_ex in np.flatnonzero(needs_exact):
+                            keep_fp[k_ex] = segment_in_floor(origin, (float(px_k[k_ex]), float(py_k[k_ex])), fp)
+                    if not keep_fp.any():
+                        return None
+                    idx = idx[keep_fp]
+                    ok_fa = ok_fa[keep_fp]
+                    if use_dual:
+                        ok_ha = ok_ha[keep_fp]
+
+                if cam_obs:
+                    px_k = px_arr[idx]
+                    py_k = py_arr[idx]
+                    smin_x = np.minimum(cx_cam, px_k)
+                    smax_x = np.maximum(cx_cam, px_k)
+                    smin_y = np.minimum(cy_cam, py_k)
+                    smax_y = np.maximum(cy_cam, py_k)
+                    for ocx, ocy, ohw, ohh, oca, osa, oelev, omin_x, omax_x, omin_y, omax_y in cam_obs:
+                        hit = (smax_x >= omin_x) & (smin_x <= omax_x) & (smax_y >= omin_y) & (smin_y <= omax_y)
+                        if not hit.any():
+                            continue
+                        sub = np.flatnonzero(hit)
+                        odx0, ody0 = cx_cam - ocx, cy_cam - ocy
+                        x0 = odx0 * oca - ody0 * osa
+                        y0 = odx0 * osa + ody0 * oca
+                        odx1 = px_k[sub] - ocx
+                        ody1 = py_k[sub] - ocy
+                        x1 = odx1 * oca - ody1 * osa
+                        y1 = odx1 * osa + ody1 * oca
+                        ddx = x1 - x0
+                        ddy = y1 - y0
+                        t_min = np.zeros(sub.size, dtype=np.float64)
+                        t_max = np.ones(sub.size, dtype=np.float64)
+                        valid = np.ones(sub.size, dtype=bool)
+                        px_par = np.abs(ddx) < 1e-12
+                        if px_par.any():
+                            valid &= (~px_par) | ((x0 >= -ohw) & (x0 <= ohw))
+                        px_npar = ~px_par
+                        if px_npar.any():
+                            inv_x = np.where(px_npar, 1.0 / np.where(px_npar, ddx, 1.0), 0.0)
+                            n_x = (-ohw - x0) * inv_x
+                            f_x = (ohw - x0) * inv_x
+                            lo_x = np.minimum(n_x, f_x)
+                            hi_x = np.maximum(n_x, f_x)
+                            t_min = np.where(px_npar & (lo_x > t_min), lo_x, t_min)
+                            t_max = np.where(px_npar & (hi_x < t_max), hi_x, t_max)
+                            valid &= (~px_npar) | (t_min <= t_max)
+                        py_par = np.abs(ddy) < 1e-12
+                        if py_par.any():
+                            valid &= (~py_par) | ((y0 >= -ohh) & (y0 <= ohh))
+                        py_npar = ~py_par
+                        if py_npar.any():
+                            inv_y = np.where(py_npar, 1.0 / np.where(py_npar, ddy, 1.0), 0.0)
+                            n_y = (-ohh - y0) * inv_y
+                            f_y = (ohh - y0) * inv_y
+                            lo_y = np.minimum(n_y, f_y)
+                            hi_y = np.maximum(n_y, f_y)
+                            t_min = np.where(py_npar & (lo_y > t_min), lo_y, t_min)
+                            t_max = np.where(py_npar & (hi_y < t_max), hi_y, t_max)
+                            valid &= (~py_npar) | (t_min <= t_max)
+                        if not valid.any():
+                            continue
+                        sub_v = sub[valid]
+                        tm_v = t_min[valid]
+                        tx_v = t_max[valid]
+                        if ok_fa[sub_v].any():
+                            hf0 = ch + dz * tm_v
+                            hf1 = ch + dz * tx_v
+                            ok_fa[sub_v] &= np.minimum(hf0, hf1) > oelev + 1e-9
+                        if use_dual and ok_ha[sub_v].any():
+                            hh0 = ch + dz_h * tm_v
+                            hh1 = ch + dz_h * tx_v
+                            ok_ha[sub_v] &= np.minimum(hh0, hh1) > oelev + 1e-9
+                        if not ok_fa.any() and (not use_dual or not ok_ha.any()):
+                            return None
+
+                if not use_dual:
+                    if not ok_fa.any():
+                        return None
+                    nz_idx = idx[ok_fa]
+                    ppms = scale / np.sqrt(dist_sq[nz_idx])
+                    factors = np.where(ppms >= ID_PPM, 1.0, np.where(ppms >= REC_PPM, 0.75, np.where(ppms >= OBS_PPM, 0.4, np.where(ppms >= DET_PPM, 0.2, 0.0))))
+                    ties = np.minimum(ppms, ID_PPM)
+                    nz = tuple(zip(nz_idx.tolist(), ppms.tolist(), factors.tolist(), ties.tolist()))
+                    return (camera, None, nz, None)
+                keep_final = ok_fa | ok_ha
+                if not ok_fa.any():
+                    return None
+                idx_f = idx[keep_final]
+                fa_f = ok_fa[keep_final]
+                ha_f = ok_ha[keep_final]
+                f_ppms = np.where(fa_f, scale / np.sqrt(dist_sq[idx_f]), 0.0)
+                h_ppms = np.where(ha_f, scale / np.sqrt(dist_h_sq[idx_f]), 0.0)
+                nz_sub = f_ppms > 0.0
+                f_nz = f_ppms[nz_sub]
+                f_factors = np.where(f_nz >= ID_PPM, 1.0, np.where(f_nz >= REC_PPM, 0.75, np.where(f_nz >= OBS_PPM, 0.4, np.where(f_nz >= DET_PPM, 0.2, 0.0))))
+                f_ties = np.minimum(f_nz, ID_PPM)
+                nz = tuple(zip(idx_f[nz_sub].tolist(), f_nz.tolist(), f_factors.tolist(), f_ties.tolist()))
+                nz_dual = tuple(zip(idx_f.tolist(), f_ppms.tolist(), h_ppms.tolist()))
+                return (camera, None, nz, nz_dual)
+
             ppm_list = [0.0] * count
             hand_list = [0.0] * count if use_dual else None
             for j, (px, py) in enumerate(pts_xy):
@@ -460,9 +700,13 @@ class OptiCamGreedy:
                     ok_h = forward_h > 0.0 and abs(right) <= forward_h * tan_h + 1e-9 and abs(up_h) <= forward_h * tan_v + 1e-9
                 if not ok_f and not ok_h:
                     continue
-                if fp and not fp_is_convex and not segment_in_floor(origin, (px, py), fp):
+                if fp_edges is not None and not _seg_in_concave_floor(cx_cam, cy_cam, px, py):
                     continue
-                for ocx, ocy, ohw, ohh, oca, osa, oelev in compiled_obs:
+                smin_x, smax_x = (cx_cam, px) if cx_cam < px else (px, cx_cam)
+                smin_y, smax_y = (cy_cam, py) if cy_cam < py else (py, cy_cam)
+                for ocx, ocy, ohw, ohh, oca, osa, oelev, omin_x, omax_x, omin_y, omax_y in cam_obs:
+                    if smax_x < omin_x or smin_x > omax_x or smax_y < omin_y or smin_y > omax_y:
+                        continue
                     odx0, ody0 = cx_cam - ocx, cy_cam - ocy
                     odx1, ody1 = px - ocx, py - ocy
                     x0 = odx0 * oca - ody0 * osa
@@ -563,20 +807,29 @@ class OptiCamGreedy:
         def base_kpi_stats(base_face, base_hand):
             red_ok = sum(1 for rm, p in zip(red_mask, base_face) if rm and p >= ID_PPM)
             yel_ok = sum(1 for ym, p in zip(yel_mask, base_face) if ym and p >= REC_PPM)
-            hand_ok = sum(1 for hm, hp in zip(hand_mask, base_hand) if hm and hp >= hand_min_ppm) if use_dual else 0
+            hand_ok = 0
+            head_only_pri = 0
+            if use_dual:
+                for hm, fp, hp in zip(hand_mask, base_face, base_hand):
+                    if hm:
+                        if hp >= hand_min_ppm:
+                            hand_ok += 1
+                        if fp >= hand_detect_ppm and hp < hand_detect_ppm:
+                            head_only_pri += 1
             red_pct = (100.0 * red_ok / red_n) if red_n else 100.0
             yel_pct = (100.0 * yel_ok / yel_n) if yel_n else 100.0
             hand_pct = (100.0 * hand_ok / hand_n) if (use_dual and hand_n) else 100.0
+            ho_pct = (100.0 * head_only_pri / hand_n) if (use_dual and hand_n) else 0.0
             hinge = total_w * 0.01 * (
                 lambda_red * max(0.0, red_target - red_pct)
                 + lambda_yel * max(0.0, yellow_target - yel_pct)
-                + (lambda_hand * max(0.0, hand_target - hand_pct) if use_dual else 0.0)
+                + ((lambda_hand * max(0.0, hand_target - hand_pct) + lambda_head_only * ho_pct) if use_dual else 0.0)
             )
-            return red_ok, yel_ok, hand_ok, red_pct, hinge
+            return red_ok, yel_ok, hand_ok, head_only_pri, red_pct, hinge
 
         def addition(base_face, base_hand, base_f, base_t, candidate, stage1_red=False, stats=None):
             delta_w = tie = 0.0
-            add_red = add_yel = add_hand = 0
+            add_red = add_yel = add_hand = delta_ho = 0
             if not use_dual:
                 for j, new, new_f, new_t in candidate[2]:
                     old = base_face[j]
@@ -609,25 +862,68 @@ class OptiCamGreedy:
                                 add_red += 1
                             if yel_mask[j] and old_f < REC_PPM <= fp:
                                 add_yel += 1
-                    if is_kpi and hand_mask[j] and old_h < hand_min_ppm <= hp:
-                        add_hand += 1
+                    if is_kpi and hand_mask[j]:
+                        if old_h < hand_min_ppm <= hp:
+                            add_hand += 1
+                        if lambda_head_only > 0.0:
+                            was_ho = 1 if (old_f >= hand_detect_ppm and old_h < hand_detect_ppm) else 0
+                            is_ho = 1 if (fp >= hand_detect_ppm and hp < hand_detect_ppm) else 0
+                            delta_ho += is_ho - was_ho
             if not is_kpi or stats is None:
                 return delta_w, tie
             if stage1_red:
                 return add_red * (total_w / max(1, red_n)) + 0.1 * delta_w, tie
-            red_ok, yel_ok, hand_ok, _, base_hinge = stats
+            red_ok, yel_ok, hand_ok, head_only_pri, _, base_hinge = stats
             new_red_pct = (100.0 * (red_ok + add_red) / red_n) if red_n else 100.0
             new_yel_pct = (100.0 * (yel_ok + add_yel) / yel_n) if yel_n else 100.0
             new_hand_pct = (100.0 * (hand_ok + add_hand) / hand_n) if (use_dual and hand_n) else 100.0
+            new_ho_pct = (100.0 * max(0, head_only_pri + delta_ho) / hand_n) if (use_dual and hand_n) else 0.0
             new_hinge = total_w * 0.01 * (
                 lambda_red * max(0.0, red_target - new_red_pct)
                 + lambda_yel * max(0.0, yellow_target - new_yel_pct)
-                + (lambda_hand * max(0.0, hand_target - new_hand_pct) if use_dual else 0.0)
+                + ((lambda_hand * max(0.0, hand_target - new_hand_pct) + lambda_head_only * new_ho_pct) if use_dual else 0.0)
             )
             return delta_w + (base_hinge - new_hinge), tie
 
         def better(score, tie, best_score, best_tie):
             return score > best_score + 1e-9 or (abs(score - best_score) <= 1e-9 and tie > best_tie + 1e-9)
+
+        use_spread = camera_budget >= 4 and count > 0
+        if use_spread:
+            xs = [c[0] for c in pts_xy]
+            ys = [c[1] for c in pts_xy]
+            span_area = max(1.0, (max(xs) - min(xs) + 1.0) * (max(ys) - min(ys) + 1.0))
+            avg_weight = total_w / count
+            crowd_radius = max(1.1, min(3.6, 0.45 * math.sqrt(span_area / camera_budget)))
+            hard_sep = min(1.0, crowd_radius * 0.58)
+        else:
+            avg_weight = 1.0
+            crowd_radius = 0.0
+            hard_sep = 0.0
+
+        def nearest_cam_dist(cam, except_index=-1):
+            best_d2 = float("inf")
+            cx0, cy0 = cam["x"], cam["y"]
+            for idx_s, (cand_s, _) in enumerate(selected):
+                if idx_s == except_index:
+                    continue
+                other = cand_s[0]
+                dx = cx0 - other["x"]
+                dy = cy0 - other["y"]
+                d2 = dx * dx + dy * dy
+                if d2 < best_d2:
+                    best_d2 = d2
+            return float("inf") if best_d2 == float("inf") else math.sqrt(best_d2)
+
+        def adjust_for_spread(raw_score, raw_tie, cam, except_index=-1):
+            if not use_spread or len(selected) <= (1 if except_index >= 0 else 0):
+                return raw_score, raw_tie, False
+            min_d = nearest_cam_dist(cam, except_index)
+            crowded = min_d < hard_sep
+            prox = ((crowd_radius - min_d) / crowd_radius) if min_d < crowd_radius else 0.0
+            penalty = 0.35 * avg_weight * prox * prox if prox > 0.0 else 0.0
+            dist_bonus = min(min_d, crowd_radius * 2.5) * avg_weight * 0.25
+            return raw_score - penalty, raw_tie + dist_bonus, crowded
 
         max_red_slots = max(1, math.ceil(0.67 * camera_budget))
         for slot in range(camera_budget):
@@ -637,38 +933,51 @@ class OptiCamGreedy:
             used = {pose(candidate[0]) for candidate, _ in selected}
             stats = base_kpi_stats(base_face, base_hand) if is_kpi else None
             stage1_red = bool(is_kpi and red_n > 0 and slot < max_red_slots and stats[3] < red_target)
-            best, best_score, best_tie = None, -1.0, -1.0
+            best_spread, best_score, best_tie = None, float("-inf"), float("-inf")
+            best_fb, fb_score, fb_tie = None, float("-inf"), float("-inf")
             for candidate in group:
                 if pose(candidate[0]) in used:
                     continue
-                score, tie = addition(base_face, base_hand, base_f, base_t, candidate, stage1_red, stats)
-                if better(score, tie, best_score, best_tie):
-                    best, best_score, best_tie = candidate, score, tie
-            if best is not None:
-                selected.append((best, slot))
+                raw_score, raw_tie = addition(base_face, base_hand, base_f, base_t, candidate, stage1_red, stats)
+                score, tie, crowded = adjust_for_spread(raw_score, raw_tie, candidate[0])
+                if not crowded:
+                    if better(score, tie, best_score, best_tie):
+                        best_spread, best_score, best_tie = candidate, score, tie
+                elif better(score, tie, fb_score, fb_tie):
+                    best_fb, fb_score, fb_tie = candidate, score, tie
+            chosen = best_spread if best_spread is not None else best_fb
+            if chosen is not None:
+                selected.append((chosen, slot))
 
         def objective(factors):
             return sum(w * f for w, f in zip(weights, factors))
 
         greedy_score = objective(merge_state()[3])
         iterations = 0
+        swap_passes = 0 if camera_budget > 48 else (1 if camera_budget > 28 else (2 if camera_budget > 20 else 3))
         if algorithm in ("hybrid", "kpi_hybrid"):
-            for _ in range(3):
+            for _ in range(swap_passes):
                 improved = False
                 for index, (old, slot) in enumerate(selected):
                     _, base_face, base_hand, base_f = merge_state(index)
                     base_t = [p if p < ID_PPM else ID_PPM for p in base_face]
                     used = {pose(c[0]) for i, (c, _) in enumerate(selected) if i != index}
                     stats = base_kpi_stats(base_face, base_hand) if is_kpi else None
-                    old_gain, old_tie = addition(base_face, base_hand, base_f, base_t, old, False, stats)
-                    best, best_gain, best_tie = old, old_gain, old_tie
+                    old_raw_gain, old_raw_tie = addition(base_face, base_hand, base_f, base_t, old, False, stats)
+                    old_gain, old_tie, old_crowded = adjust_for_spread(old_raw_gain, old_raw_tie, old[0], index)
+                    best, best_gain, best_tie, best_crowded = old, old_gain, old_tie, old_crowded
                     for candidate in candidate_groups[min(slot, len(candidate_groups) - 1)]:
                         if pose(candidate[0]) in used:
                             continue
-                        gain, tie = addition(base_face, base_hand, base_f, base_t, candidate, False, stats)
-                        if better(gain, tie, best_gain, best_tie):
-                            best, best_gain, best_tie = candidate, gain, tie
-                    if best_gain > old_gain + 1e-9:
+                        raw_gain, raw_tie = addition(base_face, base_hand, base_f, base_t, candidate, False, stats)
+                        gain, tie, crowded = adjust_for_spread(raw_gain, raw_tie, candidate[0], index)
+                        if best_crowded and not crowded and raw_gain >= old_raw_gain - 0.15 * avg_weight:
+                            best, best_gain, best_tie, best_crowded = candidate, gain, tie, False
+                            continue
+                        if not crowded or best_crowded:
+                            if better(gain, tie, best_gain, best_tie):
+                                best, best_gain, best_tie, best_crowded = candidate, gain, tie, crowded
+                    if best is not old and (best_gain > old_gain + 1e-9 or (old_crowded and not best_crowded)):
                         selected[index] = (best, slot)
                         improved, iterations = True, iterations + 1
                 if not improved:

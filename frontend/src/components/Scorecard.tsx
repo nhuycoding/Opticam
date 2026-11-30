@@ -10,14 +10,22 @@ export interface RiskMetrics {
 }
 const ok = (v: number, t: number) => (v >= t ? 'pass' : 'fail');
 
-export function Scorecard({ d, preview, view, riskMetrics, onFocusHighUncovered }: {
+export function Scorecard({ d, preview, view, riskMetrics, onFocusHighUncovered, dualHeight = false, handTarget = 80 }: {
   preview?: Score; d: Compare; view: ViewMode; riskMetrics: RiskMetrics; onFocusHighUncovered: () => void;
+  dualHeight?: boolean; handTarget?: number;
 }) {
   const shown = preview ?? d.live;
   const cols: [string, Score | null][] = [...(d.before ? [['Trước tối ưu', d.before] as [string, Score]] : []), ['Thủ công 4 góc', d.manual], ['Hiện tại', d.live], ['Không trọng số', d.unweighted]];
   const row = (label: string, f: (s: Score) => string, cls?: (s: Score) => string) => (
     <tr key={label}><th>{label}</th>{cols.map(([k, s]) => <td key={k} className={s && cls ? cls(s) : ''}>{s ? f(s) : '—'}</td>)}</tr>
   );
+  const kpiTiles: Array<{ label: string; value: number; target: number; count: number | undefined; wide?: boolean }> = [
+    { label: 'Vùng đỏ · ≥250 PPM', value: shown.red, target: 95, count: shown.redCells },
+    { label: 'Vùng vàng · ≥125 PPM', value: shown.yellow, target: 80, count: shown.yellowCells },
+    ...(dualHeight && shown.handCoverage !== undefined
+      ? [{ label: 'Tầm tay 1.0 m · ≥62,5 PPM', value: shown.handCoverage, target: handTarget, count: shown.handPriorityCells ?? 1, wide: true }]
+      : []),
+  ];
   return (
     <div className="panel">
       <div className="scorecard-heading">
@@ -55,11 +63,8 @@ export function Scorecard({ d, preview, view, riskMetrics, onFocusHighUncovered 
       ) : view === 'dori' ? (
         <>
           <div className="kpi-overview">
-            {([
-              { label: 'Vùng đỏ · ≥250 PPM', value: shown.red, target: 95, count: shown.redCells },
-              { label: 'Vùng vàng · ≥125 PPM', value: shown.yellow, target: 80, count: shown.yellowCells }
-            ]).map(({ label, value, target, count }) => (
-              <div className="kpi-tile" key={label}>
+            {kpiTiles.map(({ label, value, target, count, wide }) => (
+              <div className={`kpi-tile${wide ? ' kpi-tile-wide' : ''}`} key={label}>
                 <div className="kpi-label">{label}<span>Mục tiêu {target}%</span></div>
                 <div className="kpi-value-row">
                   <strong className={count === 0 ? 'muted' : ok(value, target)}>{count === 0 ? '—' : <>{value}<small>%</small></>}</strong>
@@ -72,7 +77,7 @@ export function Scorecard({ d, preview, view, riskMetrics, onFocusHighUncovered 
               </div>
             ))}
           </div>
-          {((shown.headOnlyCells ?? 0) > 0 || shown.handCoverage !== undefined) && (
+          {((shown.headOnlyCells ?? 0) > 0 || (!dualHeight && shown.handCoverage !== undefined)) && (
             <p className="head-only-note">
               Độ phủ tầm tay 1.0 m (≥ 62,5 PPM): <strong>{shown.handCoverage ?? 100}%</strong> vùng ưu tiên
               {(shown.headOnlyCells ?? 0) > 0 && <> · Khuất hoàn toàn dưới 1.6 m: <strong>{shown.headOnlyPct ?? 0}%</strong> ({shown.headOnlyCells} ô)</>}.
@@ -90,7 +95,11 @@ export function Scorecard({ d, preview, view, riskMetrics, onFocusHighUncovered 
                 <tbody>
                   {row('Vùng Đỏ ≥ 250 PPM (KPI ≥ 95%)', (s) => s.redCells === 0 ? '—' : `${s.red}%`, (s) => ok(s.red, 95))}
                   {row('Vùng vàng ≥ 125 PPM (KPI ≥ 80%)', (s) => s.yellowCells === 0 ? '—' : `${s.yellow}%`, (s) => ok(s.yellow, 80))}
-                  {shown.handCoverage !== undefined && row('Tầm tay 1.0 m ≥ 62,5 PPM', (s) => s.handCoverage === undefined ? '—' : `${s.handCoverage}%`, (s) => ok(s.handCoverage ?? 0, 80))}
+                  {shown.handCoverage !== undefined && row(
+                    dualHeight ? `Tầm tay 1.0 m ≥ 62,5 PPM (KPI ≥ ${handTarget}%)` : 'Tầm tay 1.0 m ≥ 62,5 PPM',
+                    (s) => s.handCoverage === undefined ? '—' : `${s.handCoverage}%`,
+                    (s) => ok(s.handCoverage ?? 0, handTarget),
+                  )}
                   {row('PPM thấp nhất vùng Đỏ', (s) => String(s.redMinPpm))}
                   {row('Tổng điểm Σ W × DORI', (s) => String(s.weighted))}
                   {row('Số camera', (s) => String(s.cams))}

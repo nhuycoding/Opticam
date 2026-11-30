@@ -6,7 +6,7 @@ import { resizeObstacle, resizeRoom } from './editor';
 import { obstacleFitsRoom, wallAnchors } from './geometry';
 import { buildCandidates, greedyPlace } from './optimizer';
 import { buildZones, evaluate } from './optics';
-import { bomToCsv, buildBom } from './bom';
+import { buildCameraSchedule, scheduleToCsv } from './bom';
 
 const room = () => ({ ...withManualCams(PRESETS[0]), widthM: 4, heightM: 3, obstacles: [], cameras: [] });
 
@@ -63,11 +63,13 @@ describe('Geometry and resource bounds', () => {
     expect(result).toBe(layout);
     expect(obstacleFitsRoom(result.obstacles[0], 4, 3)).toBe(true);
   });
-  it('returns distinct candidates even after the DORI score saturates', () => {
+  it('returns distinct candidates even after the DORI score saturates and supports >20 cameras', () => {
     const layout = room();
-    const cameras = greedyPlace(layout, buildZones(layout), 20);
+    const cameras = greedyPlace(layout, buildZones(layout), 25);
+    expect(cameras).toHaveLength(25);
     expect(new Set(cameras.map(({ x, y, pan, tilt, mount }) => `${x}/${y}/${pan}/${tilt}/${mount}`)).size).toBe(cameras.length);
-    expect(cameras.at(-1)?.id).toBe('CAM-20');
+    expect(cameras.at(-1)?.id).toBe('CAM-25');
+    expect(normalizeCameras(cameras, layout.widthM, layout.heightM)).toHaveLength(25);
   });
   it('bounds dense candidate allocation and terminates at the four corner anchors', () => {
     const layout = { ...room(), widthM: 40, heightM: 30, gridM: 0.32 };
@@ -97,19 +99,29 @@ describe('Geometry and resource bounds', () => {
   });
 });
 
-describe('BOM exports', () => {
-  it('uses each camera height and agrees on an empty project total', () => {
+describe('Technical Camera Schedule exports', () => {
+  it('outputs coordinates, mount type, aiming angles, lens specs, and DORI summary without cost or cable fields', () => {
     const layout = withManualCams(PRESETS[0]);
-    const base = buildBom(layout).totalCableM;
-    const taller = buildBom({ ...layout, cameras: layout.cameras.map((camera) => ({ ...camera, height: 4 })) });
-    expect(taller.totalCableM).toBeGreaterThan(base);
-    expect(buildBom(room()).totalCostVnd).toBe(0);
+    const schedule = buildCameraSchedule(layout);
+    expect(schedule.totalCameras).toBe(layout.cameras.length);
+    expect(schedule.rows[0]).toMatchObject({
+      id: layout.cameras[0].id,
+      mountLabel: layout.cameras[0].mount === 'ceiling' ? 'Trần' : 'Tường',
+      z: layout.cameras[0].height,
+      res: layout.cameras[0].res,
+      range: layout.cameras[0].range,
+    });
+    expect('totalCostVnd' in schedule).toBe(false);
+    expect('totalCableM' in schedule).toBe(false);
+    expect(buildCameraSchedule(room()).totalCameras).toBe(0);
   });
   it('escapes embedded quotes and neutralizes spreadsheet formulas in CSV', () => {
     const layout = withManualCams(PRESETS[0]);
     layout.cameras[0] = { ...layout.cameras[0], model: '=SUM(1,2)', target: 'A "quoted" model' };
-    const csv = bomToCsv(layout);
+    const csv = scheduleToCsv(layout);
     expect(csv).toContain('"A ""quoted"" model"');
     expect(csv).toContain('"\'=SUM(1,2)"');
+    expect(csv).toContain('Độ phân giải (px)');
+    expect(csv).toContain('Tầm xa (m)');
   });
 });

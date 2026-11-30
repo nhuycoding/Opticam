@@ -164,4 +164,29 @@ describe('convenience-store 3D furniture geometry', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('keeps shared shelf block and bottle geometries intact across unmounts', () => {
+    const shelf: Obstacle = { id: 'sh-1', type: 'shelf', fixture: 'gondola', label: 'Kệ', x: 1, y: 1, w: 1.8, h: 0.6, elev: 1.8, angle: 0 };
+    let renderer!: ReturnType<typeof create>;
+    act(() => { renderer = create(<Fixture3D obstacle={shelf} selected={false} outline={[[0, 0], [10, 0], [10, 6], [0, 6]]} onSelect={vi.fn()} />); });
+    try {
+      const boxMesh = renderer.root.findAllByType('mesh' as any).find(m => m.props.geometry);
+      expect(boxMesh).toBeTruthy();
+      const onDispose = vi.fn();
+      boxMesh!.props.geometry.addEventListener('dispose', onDispose);
+      boxMesh!.props.geometry.dispose();
+      expect(onDispose).not.toHaveBeenCalled();
+
+      const instancedMeshes = renderer.root.findAllByType('instancedMesh' as any);
+      expect(instancedMeshes.length).toBeGreaterThanOrEqual(2);
+      const bottleMesh = instancedMeshes.find(m => m.props.args?.[0]);
+      expect(bottleMesh).toBeTruthy();
+      const onBottleDispose = vi.fn();
+      bottleMesh!.props.args[0].addEventListener('dispose', onBottleDispose);
+      bottleMesh!.props.args[0].dispose();
+      expect(onBottleDispose).not.toHaveBeenCalled();
+    } finally {
+      act(() => renderer.unmount());
+    }
+  });
 });

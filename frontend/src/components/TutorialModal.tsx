@@ -4,12 +4,17 @@ import {
   Box,
   BrickWall,
   Camera,
+  Eye,
   FilePlus2,
+  FileUp,
   Layers,
   Map,
+  PenTool,
+  RotateCw,
   Ruler,
   ScanLine,
   Sparkles,
+  Sun,
   X,
 } from 'lucide-react';
 import { SpotlightOverlay } from './SpotlightOverlay';
@@ -25,7 +30,8 @@ export interface TutorialStep {
   ensureCatalogOpen?: boolean;
   icon: typeof Map;
   description: string;
-  bullets: readonly ReactNode[];
+  bullets?: readonly ReactNode[];
+  visual?: ReactNode;
   swatches?: readonly { cls: string; label: string }[];
   actionKey?: 'open-builder' | 'wall-tool';
   actionLabel?: string;
@@ -36,15 +42,19 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     id: 0,
     num: '01',
     tag: 'Bước 1/6',
-    title: 'Chọn 18 mẫu sẵn hoặc Tự tạo layout mới',
+    title: 'Chọn mẫu sẵn hoặc Tự tạo layout',
     targetSelector: '[data-tour="project-bar"]',
     preferredSide: 'bottom',
     icon: FilePlus2,
-    description: 'Bắt đầu nhanh từ danh sách mẫu hoặc mở trình dựng cửa hàng riêng của bạn.',
-    bullets: [
-      <>Danh sách dự án gồm <strong>18 mặt bằng bán lẻ</strong> (3 mẫu chuẩn + <strong>VN 01–VN 15</strong> có sẵn người tĩnh).</>,
-      <>Bấm nút <strong>Tạo layout</strong> để tự thiết kế cửa hàng <strong>Chữ nhật, Chữ L, Vát góc, Hình thang</strong> hoặc <strong>chấm đỉnh vẽ tường bao</strong>.</>,
-    ],
+    description: 'Bắt đầu từ 18 mẫu cửa hàng hoặc mở trình tạo layout mới.',
+    visual: (
+      <div className="tour-mini-shapes" aria-hidden="true">
+        <span className="tour-shape-pill"><Layers size={12} /> 18 Mẫu sẵn</span>
+        <span className="tour-shape-pill"><PenTool size={12} /> Dáng / Vẽ tay</span>
+        <span className="tour-shape-pill"><FileUp size={12} /> PDF / DXF</span>
+        <span className="tour-shape-pill"><Camera size={12} /> Ảnh chụp</span>
+      </div>
+    ),
     actionKey: 'open-builder',
     actionLabel: 'Mở Tự tạo layout & xem hướng dẫn',
   },
@@ -52,31 +62,42 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     id: 1,
     num: '02',
     tag: 'Bước 2/6',
-    title: 'Chỉnh kích thước, Xoay 90° & Lưới',
+    title: 'Kích thước, Xoay 90° & Trần',
     targetSelector: '[data-tour="planning-settings"]',
     preferredSide: 'left',
     groupNeeded: 'room',
     icon: Ruler,
-    description: 'Thiết lập kích thước thật (mét), cao độ trần và độ mịn ô phân tích.',
-    bullets: [
-      <>Chọn nhanh cỡ <strong>5×12, 8×8, 10×6, 12×8 m</strong> hoặc chỉnh từng ô Rộng / Dài bằng nút <strong>− / +</strong>.</>,
-      <>Nút <strong>Xoay 90° (R↔D)</strong> tự động xoay toàn bộ phòng, kệ, cửa, camera & người sang hướng mới mà không báo lỗi tràn tường.</>,
-      <>Thanh trượt <strong>Chiều cao trần (2.4–6.0 m)</strong> cập nhật tầm camera; mục <strong>Lưới & tỷ lệ</strong> chỉnh <strong>0.25–1.0 m</strong>.</>,
-    ],
+    description: 'Chỉnh Rộng × Dài (m), xoay nhanh cả mặt bằng và đổi độ cao trần.',
+    visual: (
+      <div className="tour-flow">
+        <span className="tour-flow-step">5×12 · 8×8 · 10×6</span>
+        <span className="tour-flow-arrow">·</span>
+        <span className="tour-flow-step"><RotateCw size={12} /> Xoay 90°</span>
+        <span className="tour-flow-arrow">·</span>
+        <span className="tour-flow-step">Trần 2.4–6m</span>
+        <span className="tour-flow-arrow">·</span>
+        <span className="tour-flow-step">Ô 0.25–1m</span>
+      </div>
+    ),
   },
   {
     id: 2,
     num: '03',
     tag: 'Bước 3/6',
-    title: 'Thanh công cụ & Tự dựng tường vách (W)',
+    title: 'Dựng vách (W), Đo & Đặt người',
     targetSelector: '[data-tour="tool-rail"]',
     preferredSide: 'right',
     icon: BrickWall,
-    description: 'Dùng thanh công cụ nổi bên trái để vẽ tường ngăn, đặt đồ, đo đạc và đặt người.',
-    bullets: [
-      <>Bấm <strong>Dựng vách</strong> (<kbd>W</kbd>) rồi chấm <strong>2 điểm bất kỳ</strong> trên sàn để dựng vách ngăn kho, quầy lửng hoặc phòng kín (khóa góc 45°/90° & nối tiếp).</>,
-      <>Dùng nút <strong>Tường / Trần</strong> để thêm camera thủ công, hoặc <strong>Kiểm tra</strong> để đặt người đo DORI tại mặt/ngực/bụng/chân.</>,
-    ],
+    description: 'Vẽ tường ngăn kho, thêm camera thủ công hoặc đặt người thử tầm nhìn.',
+    visual: (
+      <div className="tour-flow">
+        <span className="tour-flow-step"><BrickWall size={12} /> <kbd>W</kbd> Vách</span>
+        <span className="tour-flow-arrow">→</span>
+        <span className="tour-flow-step">Chấm 2 điểm</span>
+        <span className="tour-flow-arrow">→</span>
+        <span className="tour-flow-step">Người 1.6m / 1.0m</span>
+      </div>
+    ),
     actionKey: 'wall-tool',
     actionLabel: 'Thử bật công cụ Dựng vách',
   },
@@ -84,61 +105,80 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     id: 3,
     num: '04',
     tag: 'Bước 4/6',
-    title: 'Thư viện 15 nội thất & Tầng kệ CRAVED',
+    title: '15 Nội thất & Tầng kệ CRAVED',
     targetSelector: '[data-tour="fixture-catalog"]',
     preferredSide: 'left',
     groupNeeded: 'furniture',
     ensureCatalogOpen: true,
     icon: Box,
-    description: 'Đặt nội thất theo vị trí chuột và gắn rủi ro trộm cắp CRAVED theo từng tầng kệ.',
-    bullets: [
-      <>Chọn 1 trong <strong>15 loại</strong> (Kệ sát tường, Tủ kính khóa, Đảo khuyến mãi, Tủ mát/đông…) → di chuột lên sàn & bấm đặt (<kbd>R</kbd> xoay 15°).</>,
-      <>Khi chọn kệ, dùng tab <strong>Kích cỡ & Kiểu</strong> (S/M/L, thanh trượt, kéo góc 2.5D) và <strong>Tầng hàng & CRAVED</strong> để chọn 16 nhóm hàng & cảnh báo <strong>≤ 1.0 m</strong>.</>,
-    ],
+    description: 'Đặt kệ (xoay 15° bằng R), xem khoảng cách tường & gắn rủi ro từng tầng.',
+    visual: (
+      <div className="tour-flow">
+        <span className="tour-flow-step">15 loại kệ/quầy</span>
+        <span className="tour-flow-arrow">→</span>
+        <span className="tour-flow-step">Cách tường m</span>
+        <span className="tour-flow-arrow">→</span>
+        <span className="tour-flow-step">16 nhóm CRAVED</span>
+      </div>
+    ),
     swatches: [
-      { cls: 'risk-high', label: 'Đỏ (W ≥ 4): POS, Cửa, Tủ giá trị' },
-      { cls: 'risk-med', label: 'Vàng (W 2–3.9): Kệ hàng' },
-      { cls: 'risk-low', label: 'Nền (W < 2): Lối đi' },
+      { cls: 'risk-high', label: 'Đỏ (W≥4): POS / Giá trị cao' },
+      { cls: 'risk-med', label: 'Vàng (2–3.9): Kệ hàng' },
+      { cls: 'risk-low', label: 'Nền (<2): Lối đi' },
     ],
   },
   {
     id: 4,
     num: '05',
     tag: 'Bước 5/6',
-    title: 'Chạy tối ưu & Chống khuất tầm tay (1.0 m)',
+    title: 'Giảm cam theo KPI & Tầm tay 1.0 m',
     targetSelector: '[data-tour="camera-optimizer"]',
     preferredSide: 'left',
     groupNeeded: 'camera',
     icon: Camera,
-    description: 'Cân bằng tự động giữa độ nét nhận diện khuôn mặt (1.6 m) và vùng thao tác tay (1.0 m).',
-    bullets: [
-      <>Chọn phạm vi lắp (<strong>Tường + trần / Chỉ tường / Chỉ trần</strong>) và số lượng camera (<strong>1–20</strong>).</>,
-      <>Bật <strong>Chống khuất tầm tay (1.0 m)</strong> để ưu tiên điểm phân bậc (<strong>≥ 62,5 PPM</strong>) tại vùng <strong>W ≥ 3.0</strong> mà không rớt nét mặt ở thu ngân.</>,
-      <>Bấm <strong>Tối ưu phương án</strong> (<kbd>O</kbd>) bên dưới hoặc mở <strong>Tùy chọn tối ưu → Giảm số camera theo KPI</strong>.</>,
-    ],
-    swatches: [
-      { cls: 'mode-kpi', label: 'kpi_hybrid: Khóa Đỏ ≥ 95%, cân bằng Vàng & Tay 1.0 m' },
-    ],
+    description: 'Ưu tiên lược bỏ camera dư nhưng vẫn khóa chuẩn nhận dạng và tầm tay 1.0 m.',
+    visual: (
+      <>
+        <div className="tour-kpi-demo">
+          <div className="tour-kpi-box"><strong>Đỏ ≥ 95%</strong><span>Khóa POS · Cửa</span></div>
+          <div className="tour-kpi-box warn"><strong>Vàng ≥ 80%</strong><span>Giữ kệ hàng</span></div>
+        </div>
+        <div className="tour-flow">
+          <span className="tour-flow-step"><Sparkles size={12} /> Giảm cam KPI</span>
+          <span className="tour-flow-arrow">+</span>
+          <span className="tour-flow-step">Tầm tay 1.0 m</span>
+          <span className="tour-flow-arrow">+</span>
+          <span className="tour-flow-step"><kbd>O</kbd> Tối ưu</span>
+        </div>
+      </>
+    ),
   },
   {
     id: 5,
     num: '06',
     tag: 'Bước 6/6',
-    title: 'Đọc bản đồ DORI, Gạch chéo & Chế độ 3D',
+    title: 'Bản đồ DORI, 3D & Vùng quan sát',
     targetSelector: '[data-tour="workspace-layers"]',
     preferredSide: 'bottom',
     icon: Layers,
-    description: 'Kiểm tra chất lượng từng mét sàn, phát hiện điểm mù dưới kệ và xem phối cảnh 3D.',
-    bullets: [
-      <>Chuyển sang <strong>Chất lượng DORI</strong> để xem vùng <strong>≥ 250 PPM</strong> (mặt) và <strong>≥ 125 PPM</strong> (tay), kèm <strong>Độ phủ tầm tay 1.0 m</strong> ở Kết quả.</>,
-      <>Ô <strong>gạch chéo cam</strong> báo vị trí "chỉ thấy đầu (1.6 m)" nhưng khuất tầm tay 1.0 m — thêm cam trần hoặc đổi góc chiếu để khắc phục.</>,
-      <>Bấm <strong>3D</strong> để xem góc nhìn <strong>POV từng camera</strong>, so sánh <strong>Trước / Sau</strong> và xuất BOM / JSON / PNG.</>,
-    ],
-    swatches: [
-      { cls: 'dori-id', label: '≥ 250 PPM: Mặt' },
-      { cls: 'dori-rec', label: '≥ 125 PPM: Tay' },
-      { cls: 'dori-hatch', label: 'Gạch chéo: Khuất 1.0 m' },
-    ],
+    description: 'Soi nét từng mét sàn trên 2.5D, bật 3D xem POV từng cam & Vùng quan sát.',
+    visual: (
+      <>
+        <div className="tour-dori-bar" aria-hidden="true">
+          <span className="id">≥ 250 Mặt</span>
+          <span className="rec">≥ 125 Tay</span>
+          <span className="hatch">Gạch khuất 1.0m</span>
+        </div>
+        <div className="tour-flow">
+          <span className="tour-flow-step">3D Nền sẵn</span>
+          <span className="tour-flow-arrow">·</span>
+          <span className="tour-flow-step"><Eye size={12} /> Vùng quan sát</span>
+          <span className="tour-flow-arrow">·</span>
+          <span className="tour-flow-step"><Sun size={12} /> Sáng đều</span>
+        </div>
+      </>
+    ),
+    swatches: undefined,
   },
 ];
 
@@ -227,9 +267,17 @@ export function TutorialModal({
           </div>
         </div>
 
-        <ul className="tour-bullets">
-          {current.bullets.map((line, idx) => <li key={idx}>{line}</li>)}
-        </ul>
+        {current.visual && (
+          <div className="tour-visual">
+            {current.visual}
+          </div>
+        )}
+
+        {current.bullets && current.bullets.length > 0 && (
+          <ul className="tour-bullets">
+            {current.bullets.map((line, idx) => <li key={idx}>{line}</li>)}
+          </ul>
+        )}
 
         {current.swatches && (
           <div className="tour-swatches">
@@ -255,7 +303,7 @@ export function TutorialModal({
           </button>
         )}
 
-        <p className="tour-live-tip">Vùng sáng đang mở tương tác — bạn có thể bấm thử trực tiếp hoặc xem tiếp.</p>
+        <p className="tour-live-tip">Vùng sáng đang mở tương tác — bấm thử trực tiếp trên giao diện.</p>
 
         <div className="tour-footer">
           <label className="field-check">

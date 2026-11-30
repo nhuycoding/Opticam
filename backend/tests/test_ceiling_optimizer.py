@@ -99,8 +99,9 @@ def test_ceiling_installation_metadata_and_pitch_survive_bom_and_heatmap_export(
     other=client.post('/api/v1/project/export',json={"layout":l}).json()
     assert next(c for c in other['heatmap']['cells'] if c['row']==1 and c['col']==1)['ppm']==0
     rows=list(csv.reader(io.StringIO(client.post('/api/v1/bom/export?format=csv',json=l).text.lstrip('\ufeff'))))
-    assert len(rows[0])==len(rows[1])==len(rows[2])==11
-    assert rows[1][4:7]==['ceiling','0.0','0.0']
+    assert len(rows[0])==len(rows[1])==len(rows[2])==12
+    assert rows[1][2]=='Trần'
+    assert rows[1][6:8]==['0.0','0.0']
     workbook=load_workbook(io.BytesIO(client.post('/api/v1/bom/export?format=xlsx',json=l).content))
-    assert workbook.active.cell(2,5).value=='ceiling'
-    assert workbook.active.max_column==11
+    assert workbook.active.cell(2,3).value=='Trần'
+    assert workbook.active.max_column==12

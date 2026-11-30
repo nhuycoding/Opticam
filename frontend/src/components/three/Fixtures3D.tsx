@@ -1,4 +1,4 @@
-import { memo, useMemo, type ReactNode } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import type { Obstacle, ShelfTier } from '../../types';
@@ -9,6 +9,10 @@ import { ShelfProducts3D } from './ShelfProducts3D';
 import { analyzeObstacleCraved } from '../../core/craved';
 
 type Triple = [number, number, number];
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+UNIT_BOX.dispose = () => {};
+const UNIT_SPHERE = new THREE.SphereGeometry(1, 10, 8);
+UNIT_SPHERE.dispose = () => {};
 
 export function Block({ size, at = [0, 0, 0], color = '#dadbd3', roughness = 0.8, metalness = 0.04, ...rest }: {
   size: Triple; at?: Triple; color?: string; roughness?: number; metalness?: number;
@@ -16,8 +20,8 @@ export function Block({ size, at = [0, 0, 0], color = '#dadbd3', roughness = 0.8
   rotation?: Triple; opacity?: number;
 }) {
   const isTransparent = rest.opacity !== undefined;
-  return <mesh position={at} rotation={rest.rotation} castShadow={!isTransparent} receiveShadow>
-    <boxGeometry args={size} />
+  const castsShadow = !isTransparent && size[1] >= 0.018 && Math.max(size[0], size[1], size[2]) >= 0.08;
+  return <mesh geometry={UNIT_BOX} position={at} scale={size} rotation={rest.rotation} castShadow={castsShadow} receiveShadow>
     <meshStandardMaterial
       color={color}
       roughness={roughness}
@@ -32,11 +36,12 @@ export function Block({ size, at = [0, 0, 0], color = '#dadbd3', roughness = 0.8
   </mesh>;
 }
 
-export function Cyl({ rTop, rBot = rTop, height, seg = 16, at = [0, 0, 0], color = '#8b958e', roughness = 0.4, metalness = 0.5, rotation, emissive, emissiveIntensity }: {
+export function Cyl({ rTop, rBot = rTop, height, seg = 12, at = [0, 0, 0], color = '#8b958e', roughness = 0.4, metalness = 0.5, rotation, emissive, emissiveIntensity }: {
   rTop: number; rBot?: number; height: number; seg?: number; at?: Triple; color?: string;
   roughness?: number; metalness?: number; rotation?: Triple; emissive?: string; emissiveIntensity?: number;
 }) {
-  return <mesh position={at} rotation={rotation} castShadow receiveShadow>
+  const castsShadow = Math.max(rTop, rBot) >= 0.025 || height >= 0.14;
+  return <mesh position={at} rotation={rotation} castShadow={castsShadow} receiveShadow>
     <cylinderGeometry args={[rTop, rBot, Math.max(0.005, height), seg]} />
     <meshStandardMaterial
       color={color}
@@ -51,14 +56,47 @@ export function Cyl({ rTop, rBot = rTop, height, seg = 16, at = [0, 0, 0], color
 function SpherePart({ r, at = [0, 0, 0], scale = [1, 1, 1], color = '#d69745', roughness = 0.55, metalness = 0.05 }: {
   r: number; at?: Triple; scale?: Triple; color?: string; roughness?: number; metalness?: number;
 }) {
-  return <mesh position={at} scale={scale} castShadow receiveShadow>
-    <sphereGeometry args={[r, 12, 10]} />
+  return <mesh geometry={UNIT_SPHERE} position={at} scale={[r * scale[0], r * scale[1], r * scale[2]]} receiveShadow>
     <meshStandardMaterial color={color} roughness={roughness} metalness={metalness} />
   </mesh>;
 }
 
-function Shelving({ w, d, h, oneSided, endcap, productLimit, tiers }: {
-  w: number; d: number; h: number; oneSided: boolean; endcap?: boolean; productLimit: number; tiers?: ShelfTier[];
+function ShelfPriceTags({ w, d, shelfYs, sides, thickness }: { w: number; d: number; shelfYs: number[]; sides: number[]; thickness: number }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const tagCount = Math.max(2, Math.min(8, Math.floor(w / 0.24)));
+  const total = shelfYs.length * sides.length * tagCount;
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const item = new THREE.Object3D();
+    const color = new THREE.Color();
+    const tagH = Math.max(0.012, thickness * 0.5);
+    let idx = 0;
+    shelfYs.forEach((y, i) => {
+      sides.forEach((side) => {
+        for (let ti = 0; ti < tagCount; ti++) {
+          const tx = -w * 0.4 + ((ti + 0.5) * w * 0.8) / tagCount;
+          item.position.set(tx, y, side * (d / 2 + 0.009));
+          item.scale.set(0.048, tagH, 0.004);
+          item.updateMatrix();
+          mesh.setMatrixAt(idx, item.matrix);
+          mesh.setColorAt(idx, color.set((ti + i) % 3 === 1 ? '#f1cf5a' : '#f7f5ee'));
+          idx++;
+        }
+      });
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [w, d, shelfYs, sides, thickness, tagCount]);
+  if (!total) return null;
+  return <instancedMesh ref={ref} args={[UNIT_BOX, undefined, total]} receiveShadow>
+    <meshStandardMaterial color="#ffffff" roughness={0.46} />
+  </instancedMesh>;
+}
+
+function Shelving({ w, d, h, oneSided, endcap, productLimit, tiers, showProducts = true }: {
+  w: number; d: number; h: number; oneSided: boolean; endcap?: boolean; productLimit: number; tiers?: ShelfTier[]; showProducts?: boolean;
 }) {
   const levels = Math.max(2, Math.min(6, tiers?.length ? tiers.length + 1 : Math.round(h / 0.4) + 1));
   const baseHeight = Math.min(0.12, h * 0.14), thickness = Math.min(0.035, h * 0.035);
@@ -87,27 +125,18 @@ function Shelving({ w, d, h, oneSided, endcap, productLimit, tiers }: {
       const dx = -w / 2 + ((di + 1) * w) / (dividerCount + 1);
       return <Block key={`div-${di}`} size={[0.018, postHeight * 0.96, d * 0.86]} at={[dx, postHeight * 0.48, 0]} color="#adb7ae" roughness={0.5} metalness={0.25} />;
     })}
-    {shelfYs.map((y, i) => {
-      const tagCount = Math.max(2, Math.min(8, Math.floor(w / 0.24)));
-      return <group key={i}>
-        <Block size={[w, thickness, d]} at={[0, y, 0]} color="#e6eae2" roughness={0.52} metalness={0.14} />
-        {sides.map(side => (
-          <group key={side}>
-            <Block size={[w - 0.02, Math.max(0.014, thickness * 0.6), 0.012]} at={[0, y, side * (d / 2 + 0.002)]} color={endcap ? '#c27947' : '#b9966b'} roughness={0.42} metalness={0.18} />
-            {Array.from({ length: tagCount }, (_, ti) => {
-              const tx = -w * 0.4 + ((ti + 0.5) * w * 0.8) / tagCount;
-              const isPromo = (ti + i) % 3 === 1;
-              return <Block key={ti} size={[0.048, Math.max(0.012, thickness * 0.5), 0.004]} at={[tx, y, side * (d / 2 + 0.009)]} color={isPromo ? '#f1cf5a' : '#f7f5ee'} roughness={0.46} />;
-            })}
-          </group>
-        ))}
-      </group>;
-    })}
-    <ShelfProducts3D w={w} d={d} shelfYs={shelfYs} thickness={thickness} oneSided={oneSided} limit={productLimit} tiers={tiers} dividerCount={dividerCount} />
+    {shelfYs.map((y, i) => <group key={i}>
+      <Block size={[w, thickness, d]} at={[0, y, 0]} color="#e6eae2" roughness={0.52} metalness={0.14} />
+      {sides.map(side => (
+        <Block key={side} size={[w - 0.02, Math.max(0.014, thickness * 0.6), 0.012]} at={[0, y, side * (d / 2 + 0.002)]} color={endcap ? '#c27947' : '#b9966b'} roughness={0.42} metalness={0.18} />
+      ))}
+    </group>)}
+    <ShelfPriceTags w={w} d={d} shelfYs={shelfYs} sides={sides} thickness={thickness} />
+    {showProducts && <ShelfProducts3D w={w} d={d} shelfYs={shelfYs} thickness={thickness} oneSided={oneSided} limit={productLimit} tiers={tiers} dividerCount={dividerCount} />}
   </>;
 }
 
-function LockedCabinet({ w, d, h, productLimit, tiers }: { w: number; d: number; h: number; productLimit: number; tiers?: ShelfTier[] }) {
+function LockedCabinet({ w, d, h, productLimit, tiers, showProducts = true }: { w: number; d: number; h: number; productLimit: number; tiers?: ShelfTier[]; showProducts?: boolean }) {
   const frame = 0.038;
   const levels = Math.max(2, Math.min(6, tiers?.length ? tiers.length + 1 : 5));
   const baseHeight = Math.min(0.18, h * 0.12);
@@ -121,7 +150,7 @@ function LockedCabinet({ w, d, h, productLimit, tiers }: { w: number; d: number;
       <Block key={side} size={[frame, h, d]} at={[side * (w / 2 - frame / 2), h / 2, 0]} color="#3a4c4d" roughness={0.34} metalness={0.48} />
     ))}
     {shelfYs.map((y, i) => <Block key={i} size={[w - frame * 2, 0.025, d - 0.05]} at={[0, y, 0]} color="#d6e2e2" roughness={0.42} metalness={0.2} />)}
-    <ShelfProducts3D w={Math.max(0.2, w - 0.08)} d={Math.max(0.15, d - 0.08)} shelfYs={shelfYs} thickness={0.025} oneSided limit={productLimit} tiers={tiers} />
+    {showProducts && <ShelfProducts3D w={Math.max(0.2, w - 0.08)} d={Math.max(0.15, d - 0.08)} shelfYs={shelfYs} thickness={0.025} oneSided limit={productLimit} tiers={tiers} />}
     <Block size={[w - frame * 2, Math.max(0.2, h - baseHeight - frame), 0.014]} at={[0, (h + baseHeight - frame) / 2, d / 2 - 0.015]} color="#d4eaee" opacity={0.22} roughness={0.06} metalness={0.22} />
     {/* Dual glass door center mullion seam + corner hinges + brass cam lock + pull handles */}
     <Block size={[0.014, Math.max(0.2, h - baseHeight - frame), 0.016]} at={[0, (h + baseHeight - frame) / 2, d / 2 - 0.012]} color="#6f8788" roughness={0.3} metalness={0.55} />
@@ -132,7 +161,7 @@ function LockedCabinet({ w, d, h, productLimit, tiers }: { w: number; d: number;
   </>;
 }
 
-function PromoIsland({ w, d, h, productLimit, tiers, woodTex }: { w: number; d: number; h: number; productLimit: number; tiers?: ShelfTier[]; woodTex?: THREE.Texture | null }) {
+function PromoIsland({ w, d, h, productLimit, tiers, woodTex, showProducts = true }: { w: number; d: number; h: number; productLimit: number; tiers?: ShelfTier[]; woodTex?: THREE.Texture | null; showProducts?: boolean }) {
   const baseH = Math.min(0.45, h * 0.42);
   const midH = Math.max(0.25, h * 0.35);
   const topW = w * 0.72, topD = d * 0.72;
@@ -148,7 +177,7 @@ function PromoIsland({ w, d, h, productLimit, tiers, woodTex }: { w: number; d: 
     <Cyl rTop={0.012} height={0.26} at={[0, baseH + midH + 0.13, 0]} color="#6f7a74" roughness={0.3} metalness={0.65} />
     <Block size={[Math.min(0.46, topW * 0.68), 0.18, 0.022]} at={[0, baseH + midH + 0.27, 0]} color="#b56c3b" roughness={0.4} />
     <Block size={[Math.min(0.4, topW * 0.58), 0.12, 0.026]} at={[0, baseH + midH + 0.27, 0]} color="#f8f2e2" roughness={0.48} />
-    <ShelfProducts3D w={topW} d={topD} shelfYs={shelfYs} thickness={0.03} oneSided={false} limit={Math.min(64, productLimit)} tiers={tiers} />
+    {showProducts && <ShelfProducts3D w={topW} d={topD} shelfYs={shelfYs} thickness={0.03} oneSided={false} limit={productLimit} tiers={tiers} />}
   </>;
 }
 
@@ -174,8 +203,8 @@ function LockerBank({ w, d, h }: { w: number; d: number; h: number }) {
   </>;
 }
 
-function Cabinet({ w, d, h, freezer, label, productLimit, tiers }: {
-  w: number; d: number; h: number; freezer: boolean; label?: string; productLimit: number; tiers?: ShelfTier[];
+function Cabinet({ w, d, h, freezer, label, productLimit, tiers, showProducts = true }: {
+  w: number; d: number; h: number; freezer: boolean; label?: string; productLimit: number; tiers?: ShelfTier[]; showProducts?: boolean;
 }) {
   const doors = Math.max(1, Math.min(4, Math.round(w / 0.65)));
   const capHeight = Math.min(0.12, h * 0.2);
@@ -251,9 +280,9 @@ function Cabinet({ w, d, h, freezer, label, productLimit, tiers }: {
         <Block size={[w - 0.09, 0.02, 0.008]} at={[0, sy + 0.006, innerZ + d * 0.22]} color={isOpenChiller ? '#74a89d' : '#a8bab6'} roughness={0.35} />
       </group>
     ))}
-    {shelfYs.length >= 2 && (
+    {showProducts && shelfYs.length >= 2 && (
       <group position={[0, 0, innerZ]}>
-        <ShelfProducts3D w={Math.max(0.2, w - 0.1)} d={Math.max(0.15, d * 0.4)} shelfYs={shelfYs} thickness={0.02} oneSided limit={Math.min(productLimit, 240)} tiers={tiers} />
+        <ShelfProducts3D w={Math.max(0.2, w - 0.1)} d={Math.max(0.15, d * 0.4)} shelfYs={shelfYs} thickness={0.02} oneSided limit={productLimit} tiers={tiers} />
       </group>
     )}
     {isOpenChiller ? (
@@ -472,7 +501,7 @@ function SnackBar({ w, d, h, label, woodTex }: { w: number; d: number; h: number
   </>;
 }
 
-function CheckoutRack({ w, d, h, productLimit, tiers }: { w: number; d: number; h: number; productLimit: number; tiers?: ShelfTier[] }) {
+function CheckoutRack({ w, d, h, productLimit, tiers, showProducts = true }: { w: number; d: number; h: number; productLimit: number; tiers?: ShelfTier[]; showProducts?: boolean }) {
   const frameH = Math.min(1.22, h);
   const shelfYs = [frameH * 0.22, frameH * 0.52, frameH * 0.82];
   return <>
@@ -489,7 +518,7 @@ function CheckoutRack({ w, d, h, productLimit, tiers }: { w: number; d: number; 
         <Block size={[w - 0.04, 0.02, 0.01]} at={[0, y + 0.008, d * 0.445]} color="#aa7d4e" roughness={0.4} />
       </group>
     ))}
-    <ShelfProducts3D w={Math.max(0.2, w - 0.06)} d={Math.max(0.12, d * 0.78)} shelfYs={shelfYs} thickness={0.024} oneSided limit={Math.min(64, productLimit)} tiers={tiers} />
+    {showProducts && <ShelfProducts3D w={Math.max(0.2, w - 0.06)} d={Math.max(0.12, d * 0.78)} shelfYs={shelfYs} thickness={0.024} oneSided limit={productLimit} tiers={tiers} />}
   </>;
 }
 
@@ -513,8 +542,8 @@ function Entrance({ w, d, h }: { w: number; d: number; h: number }) {
   </>;
 }
 
-export const Fixture3D = memo(function Fixture3D({ obstacle: o, selected, onSelect, outline, obstacles, productLimit = 360, woodTex, shadowTex }: {
-  obstacle: Obstacle; selected: boolean; onSelect: (s: Selection) => void; outline: Pt[]; obstacles?: Obstacle[]; productLimit?: number; woodTex?: THREE.Texture | null; shadowTex?: THREE.Texture | null;
+export const Fixture3D = memo(function Fixture3D({ obstacle: o, selected, onSelect, outline, obstacles, productLimit = Number.POSITIVE_INFINITY, showProducts = true, woodTex, shadowTex }: {
+  obstacle: Obstacle; selected: boolean; onSelect: (s: Selection) => void; outline: Pt[]; obstacles?: Obstacle[]; productLimit?: number; showProducts?: boolean; woodTex?: THREE.Texture | null; shadowTex?: THREE.Texture | null;
 }) {
   const click = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > 5) return;
@@ -570,15 +599,15 @@ export const Fixture3D = memo(function Fixture3D({ obstacle: o, selected, onSele
       </group>
     )}
   </>;
-  else if (o.fixture === 'checkout-rack') body = <CheckoutRack w={w} d={d} h={h} productLimit={productLimit} tiers={effectiveTiers} />;
+  else if (o.fixture === 'checkout-rack') body = <CheckoutRack w={w} d={d} h={h} productLimit={productLimit} tiers={effectiveTiers} showProducts={showProducts} />;
   else if (o.fixture === 'endcap') body = <>
-    <Shelving w={w} d={d} h={h} oneSided endcap productLimit={productLimit} tiers={effectiveTiers} />
+    <Shelving w={w} d={d} h={h} oneSided endcap productLimit={productLimit} tiers={effectiveTiers} showProducts={showProducts} />
     <Block size={[w + 0.03, 0.11, 0.042]} at={[0, h + 0.055, -d / 2 + 0.03]} color="#bc7343" roughness={0.38} />
     <Block size={[w - 0.04, 0.068, 0.012]} at={[0, h + 0.055, -d / 2 + 0.052]} color="#f6efe0" emissive="#fff0cc" emissiveIntensity={0.35} roughness={0.3} />
   </>;
-  else if (o.fixture === 'fridge' || o.fixture === 'freezer') body = <Cabinet w={w} d={d} h={h} freezer={o.fixture === 'freezer'} label={o.label} productLimit={productLimit} tiers={effectiveTiers} />;
-  else if (o.fixture === 'locked-cabinet') body = <LockedCabinet w={w} d={d} h={h} productLimit={productLimit} tiers={effectiveTiers} />;
-  else if (o.fixture === 'promo-island') body = <PromoIsland w={w} d={d} h={h} productLimit={productLimit} tiers={effectiveTiers} woodTex={woodTex} />;
+  else if (o.fixture === 'fridge' || o.fixture === 'freezer') body = <Cabinet w={w} d={d} h={h} freezer={o.fixture === 'freezer'} label={o.label} productLimit={productLimit} tiers={effectiveTiers} showProducts={showProducts} />;
+  else if (o.fixture === 'locked-cabinet') body = <LockedCabinet w={w} d={d} h={h} productLimit={productLimit} tiers={effectiveTiers} showProducts={showProducts} />;
+  else if (o.fixture === 'promo-island') body = <PromoIsland w={w} d={d} h={h} productLimit={productLimit} tiers={effectiveTiers} woodTex={woodTex} showProducts={showProducts} />;
   else if (o.fixture === 'locker') body = <LockerBank w={w} d={d} h={h} />;
   else if (o.fixture === 'seating') {
     const isBench = h <= 0.56 || /ghế chờ|waiting|bench/i.test(o.label ?? '');
@@ -706,7 +735,7 @@ export const Fixture3D = memo(function Fixture3D({ obstacle: o, selected, onSele
     <Block size={[w, Math.max(0.04, h - 0.13), d]} at={[0, (h + 0.05) / 2, 0]} color="#d5d1c5" roughness={0.82} />
     <Block size={[w + 0.012, 0.045, d + 0.012]} at={[0, h - 0.022, 0]} color="#91978c" roughness={0.5} metalness={0.18} />
   </>;
-  else body = <Shelving w={w} d={d} h={h} oneSided={o.fixture === 'wall-shelf'} productLimit={productLimit} tiers={effectiveTiers} />;
+  else body = <Shelving w={w} d={d} h={h} oneSided={o.fixture === 'wall-shelf'} productLimit={productLimit} tiers={effectiveTiers} showProducts={showProducts} />;
 
   return <group position={[o.x + o.w / 2, 0, o.y + o.h / 2]} rotation={[0, -o.angle * Math.PI / 180, 0]} onClick={click}>
     {o.type !== 'entrance' && o.fixture !== 'partition' && (

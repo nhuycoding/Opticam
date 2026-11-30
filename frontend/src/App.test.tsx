@@ -98,13 +98,16 @@ describe('Studio workflow', () => {
     expect(vi.mocked(requestOptimize).mock.calls.at(-1)![2]).toBe(2);
   });
 
-  it('rejects invalid typed camera counts before calling the optimizer', async () => {
-    for (const value of ['', '0', '21', '1.5', 'abc']) {
+  it('rejects invalid typed camera counts and allows >20 camera counts in the optimizer', async () => {
+    for (const value of ['', '0', '-1', '1.5', 'abc']) {
       act(() => renderer.root.findByProps({ 'aria-label': 'Số camera tùy chỉnh' }).props.onChange({ target: { value } }));
       await optimize();
       expect(requestOptimize).not.toHaveBeenCalled();
       expect(renderer.root.findByProps({ id: 'camera-count-error' }).props.role).toBe('alert');
     }
+    act(() => renderer.root.findByProps({ 'aria-label': 'Số camera tùy chỉnh' }).props.onChange({ target: { value: '21' } }));
+    await optimize();
+    expect(vi.mocked(requestOptimize).mock.calls.at(-1)![2]).toBe(21);
   });
 
   it('loads a populated template and supports moving people in 3D with undo', async () => {
@@ -298,37 +301,39 @@ describe('Studio workflow', () => {
     expect(canvas().layout.cameras).toBe(previous.cameras);
   });
 
-  it('opens interactive 6-step spotlight tutorial and custom layout 3-step tutorial', async () => {
+  it('opens interactive 6-step spotlight tutorial and custom layout 5-step tutorial', async () => {
     const text = (n: ReactTestInstance | string): string => typeof n === 'string' ? n : n.children.map(text).join('');
     expect(renderer.root.findAllByProps({ role: 'dialog' })).toHaveLength(0);
     const helpBtn = renderer.root.findByProps({ 'aria-label': 'Hướng dẫn nhanh' });
     await act(async () => { helpBtn.props.onClick(); });
     expect(renderer.root.findAllByProps({ role: 'dialog' })).toHaveLength(1);
     const panelTitle = () => text(renderer.root.findByProps({ role: 'tabpanel' }).findByType('h3'));
-    expect(panelTitle()).toContain('Chọn 18 mẫu sẵn hoặc Tự tạo layout mới');
+    expect(panelTitle()).toContain('Chọn mẫu sẵn hoặc Tự tạo layout');
     await click('Tiếp theo');
-    expect(panelTitle()).toContain('Chỉnh kích thước, Xoay 90° & Lưới');
+    expect(panelTitle()).toContain('Kích thước, Xoay 90° & Trần');
     await click('Tiếp theo');
-    expect(panelTitle()).toContain('Thanh công cụ & Tự dựng tường vách (W)');
+    expect(panelTitle()).toContain('Dựng vách (W), Đo & Đặt người');
     await click('Tiếp theo');
-    expect(panelTitle()).toContain('Thư viện 15 nội thất & Tầng kệ CRAVED');
+    expect(panelTitle()).toContain('15 Nội thất & Tầng kệ CRAVED');
     await click('Tiếp theo');
-    expect(panelTitle()).toContain('Chạy tối ưu & Chống khuất tầm tay (1.0 m)');
+    expect(panelTitle()).toContain('Giảm cam theo KPI & Tầm tay 1.0 m');
     expect(button('Camera và tối ưu').props['aria-expanded']).toBe(true);
     await click('Tiếp theo');
-    expect(panelTitle()).toContain('Đọc bản đồ DORI, Gạch chéo & Chế độ 3D');
+    expect(panelTitle()).toContain('Bản đồ DORI, 3D & Vùng quan sát');
     await click('Quay lại');
-    expect(panelTitle()).toContain('Chạy tối ưu & Chống khuất tầm tay (1.0 m)');
+    expect(panelTitle()).toContain('Giảm cam theo KPI & Tầm tay 1.0 m');
     await click('Tiếp theo');
     await click('Bắt đầu thiết kế');
     expect(renderer.root.findAllByProps({ role: 'dialog' })).toHaveLength(0);
 
-    // Custom layout creator 3-step tutorial
+    // Custom layout creator 5-step visual tutorial across shapes, blueprint & photos tabs
     await act(async () => { renderer.root.findByProps({ 'aria-label': 'Tự tạo layout mới' }).props.onClick(); });
     await act(async () => { renderer.root.findByProps({ 'aria-label': 'Hướng dẫn tạo layout' }).props.onClick(); });
     expect(renderer.root.findAllByProps({ role: 'dialog' })).toHaveLength(2);
-    await click('Tiếp theo');
-    await click('Tiếp theo');
+    await click('Tiếp theo'); // 2/5 shapes
+    await click('Tiếp theo'); // 3/5 preview
+    await click('Tiếp theo'); // 4/5 blueprint
+    await click('Tiếp theo'); // 5/5 photos
     await click('Đã hiểu');
     expect(renderer.root.findAllByProps({ role: 'dialog' })).toHaveLength(1);
     await click('Hủy');
@@ -417,5 +422,34 @@ describe('Studio workflow', () => {
     await click('Từ Ảnh chụp cửa hàng');
     expect(button('Tái tạo mô hình từ ảnh').props.disabled).toBe(true);
     await click('Hủy');
+  });
+
+  it('features KPI camera reduction as a primary action and opens 3D POV directly from the 2.5D inspector', async () => {
+    await click('Camera và tối ưu');
+    expect(renderer.root.findByProps({ className: 'kpi-hero-card' })).toBeDefined();
+    expect(button('Giảm cam theo KPI tối thiểu')).toBeDefined();
+    expect(button('Giảm cam KPI')).toBeDefined();
+
+    const cam = canvas().layout.cameras[0];
+    act(() => canvas().onSelect({ kind: 'cam', id: cam.id }));
+    await click(`Xem góc nhìn 3D từ ${cam.id}`);
+    expect(renderer.root.findByType(Store3D).props.cameraView?.id).toBe(cam.id);
+  });
+
+  it('enforces compulsory 80% 1.0m KPI chip and renders a 3rd KPI tile when dualHeight is enabled', async () => {
+    await click('Camera và tối ưu');
+    const toggle = renderer.root.findByProps({ 'aria-label': 'Chống khuất tầm tay (1.0 m)' });
+    expect(toggle.props.checked).toBe(false);
+    act(() => toggle.props.onChange({ target: { checked: true } }));
+    expect(canvas().layout.optimization?.dualHeight).toBe(true);
+
+    const text = (n: ReactTestInstance | string): string => typeof n === 'string' ? n : n.children.map(text).join('');
+    expect(text(renderer.root.findByProps({ className: 'kpi-hero-targets' }))).toContain('Tầm tay ≥ 80%');
+
+    goTo('Kết quả');
+    const kpiTiles = renderer.root.findAll(n => typeof n.props.className === 'string' && n.props.className.includes('kpi-tile'));
+    expect(kpiTiles).toHaveLength(3);
+    expect(text(kpiTiles[2])).toContain('Tầm tay 1.0 m');
+    expect(text(kpiTiles[2])).toContain('Mục tiêu 80%');
   });
 });

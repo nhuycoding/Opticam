@@ -71,4 +71,36 @@ describe('3D observation view controls', () => {
     expect(renderer.root.findByType(StoreScene).props.fullBright).toBe(false);
   });
 
+  it('keeps the workspace hidden during background pre-warming and shows continued progress when revealed early', () => {
+    const p = props();
+    act(() => { renderer = create(<Store3D {...p} hidden warmupStage={2} loadingProgress={45} loadingLabel="Đang dựng nội thất cửa hàng…" />); });
+    const root = renderer.root.findByProps({ 'aria-hidden': true });
+    expect(root.props.className).toContain('three-workspace');
+    expect(renderer.root.findByType(StoreScene).props.hidden).toBe(true);
+    expect(renderer.root.findByType(StoreScene).props.warmupStage).toBe(2);
+    expect(renderer.root.findAllByProps({ className: 'three-warmup-overlay' })).toHaveLength(0);
+    act(() => renderer.update(<Store3D {...p} hidden={false} warmupStage={4} loadingProgress={72} loadingLabel="Đang bày sản phẩm lên kệ…" />));
+    const overlay = renderer.root.findByProps({ className: 'three-warmup-overlay' });
+    const text = overlay.findAllByType('span').map(s => s.children.join('')).join(' ');
+    expect(text).toContain('72%');
+    act(() => renderer.update(<Store3D {...p} hidden={false} warmupStage={7} />));
+    expect(renderer.root.findAllByProps({ className: 'three-warmup-overlay' })).toHaveLength(0);
+  });
+
+  it('switches cleanly between orbit, first-person walk, and freecam with HUD controls', () => {
+    const p = props(), onNav = vi.fn();
+    act(() => { renderer = create(<Store3D {...p} onNavigationModeChange={onNav} />); });
+    expect(renderer.root.findByType(StoreScene).props.navMode).toBe('orbit');
+    act(() => buttonWith(' Đi bộ').props.onClick());
+    expect(renderer.root.findByType(StoreScene).props.navMode).toBe('walk');
+    expect(onNav).toHaveBeenLastCalledWith('walk');
+    expect(renderer.root.findAllByProps({ className: 'three-freecam-hud' })).toHaveLength(1);
+    act(() => buttonWith(' Tự do').props.onClick());
+    expect(renderer.root.findByType(StoreScene).props.navMode).toBe('freecam');
+    expect(onNav).toHaveBeenLastCalledWith('freecam');
+    act(() => buttonWith(' Thoát').props.onClick());
+    expect(renderer.root.findByType(StoreScene).props.navMode).toBe('orbit');
+    expect(renderer.root.findAllByProps({ className: 'three-freecam-hud' })).toHaveLength(0);
+  });
+
 });

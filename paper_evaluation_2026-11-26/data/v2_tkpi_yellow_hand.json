@@ -1,0 +1,1108 @@
+{
+  "yellow_23_presets": {
+    "curve": [
+      {
+        "tau_yellow": 70,
+        "mean_min_k": 3.0,
+        "mean_uncov_yellow_m2": 2.745,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": -0.0,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 71,
+        "mean_min_k": 3.0,
+        "mean_uncov_yellow_m2": 2.745,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0283,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 72,
+        "mean_min_k": 3.0,
+        "mean_uncov_yellow_m2": 2.745,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0566,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 73,
+        "mean_min_k": 3.0,
+        "mean_uncov_yellow_m2": 2.745,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0849,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 74,
+        "mean_min_k": 3.0,
+        "mean_uncov_yellow_m2": 2.745,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1131,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 75,
+        "mean_min_k": 3.0,
+        "mean_uncov_yellow_m2": 2.745,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1414,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 76,
+        "mean_min_k": 3.0,
+        "mean_uncov_yellow_m2": 2.745,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1697,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 77,
+        "mean_min_k": 3.0,
+        "mean_uncov_yellow_m2": 2.745,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.198,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 78,
+        "mean_min_k": 3.043,
+        "mean_uncov_yellow_m2": 2.506,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1826,
+        "joint_cost_risk": 0.4668
+      },
+      {
+        "tau_yellow": 79,
+        "mean_min_k": 3.043,
+        "mean_uncov_yellow_m2": 2.506,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2109,
+        "joint_cost_risk": 0.4668
+      },
+      {
+        "tau_yellow": 80,
+        "mean_min_k": 3.043,
+        "mean_uncov_yellow_m2": 2.506,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2392,
+        "joint_cost_risk": 0.4668
+      },
+      {
+        "tau_yellow": 81,
+        "mean_min_k": 3.043,
+        "mean_uncov_yellow_m2": 2.506,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2674,
+        "joint_cost_risk": 0.4668
+      },
+      {
+        "tau_yellow": 82,
+        "mean_min_k": 3.043,
+        "mean_uncov_yellow_m2": 2.506,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2957,
+        "joint_cost_risk": 0.4668
+      },
+      {
+        "tau_yellow": 83,
+        "mean_min_k": 3.043,
+        "mean_uncov_yellow_m2": 2.506,
+        "max_uncov_yellow_m2": 9.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.324,
+        "joint_cost_risk": 0.4668
+      },
+      {
+        "tau_yellow": 84,
+        "mean_min_k": 3.13,
+        "mean_uncov_yellow_m2": 2.158,
+        "max_uncov_yellow_m2": 5.75,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2639,
+        "joint_cost_risk": 0.4359
+      },
+      {
+        "tau_yellow": 85,
+        "mean_min_k": 3.13,
+        "mean_uncov_yellow_m2": 2.158,
+        "max_uncov_yellow_m2": 5.75,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2922,
+        "joint_cost_risk": 0.4359
+      },
+      {
+        "tau_yellow": 86,
+        "mean_min_k": 3.174,
+        "mean_uncov_yellow_m2": 2.027,
+        "max_uncov_yellow_m2": 4.75,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2758,
+        "joint_cost_risk": 0.4324
+      },
+      {
+        "tau_yellow": 87,
+        "mean_min_k": 3.174,
+        "mean_uncov_yellow_m2": 2.027,
+        "max_uncov_yellow_m2": 4.75,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.3041,
+        "joint_cost_risk": 0.4324
+      },
+      {
+        "tau_yellow": 88,
+        "mean_min_k": 3.217,
+        "mean_uncov_yellow_m2": 1.886,
+        "max_uncov_yellow_m2": 4.75,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2887,
+        "joint_cost_risk": 0.4255
+      },
+      {
+        "tau_yellow": 89,
+        "mean_min_k": 3.217,
+        "mean_uncov_yellow_m2": 1.886,
+        "max_uncov_yellow_m2": 4.75,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.3169,
+        "joint_cost_risk": 0.4255
+      },
+      {
+        "tau_yellow": 90,
+        "mean_min_k": 3.261,
+        "mean_uncov_yellow_m2": 1.739,
+        "max_uncov_yellow_m2": 4.75,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.3005,
+        "joint_cost_risk": 0.4177
+      },
+      {
+        "tau_yellow": 91,
+        "mean_min_k": 3.304,
+        "mean_uncov_yellow_m2": 1.631,
+        "max_uncov_yellow_m2": 4.75,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2851,
+        "joint_cost_risk": 0.4196
+      },
+      {
+        "tau_yellow": 92,
+        "mean_min_k": 3.348,
+        "mean_uncov_yellow_m2": 1.522,
+        "max_uncov_yellow_m2": 4.75,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2687,
+        "joint_cost_risk": 0.4219
+      },
+      {
+        "tau_yellow": 93,
+        "mean_min_k": 3.391,
+        "mean_uncov_yellow_m2": 1.37,
+        "max_uncov_yellow_m2": 4.75,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2533,
+        "joint_cost_risk": 0.4121
+      },
+      {
+        "tau_yellow": 94,
+        "mean_min_k": 3.609,
+        "mean_uncov_yellow_m2": 1.033,
+        "max_uncov_yellow_m2": 3.25,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0601,
+        "joint_cost_risk": 0.4783
+      },
+      {
+        "tau_yellow": 95,
+        "mean_min_k": 3.696,
+        "mean_uncov_yellow_m2": 0.881,
+        "max_uncov_yellow_m2": 3.0,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": -0.0,
+        "joint_cost_risk": 0.5
+      }
+    ],
+    "kneedle_elbow_tau_yellow": 83,
+    "joint_cost_min_tau_yellow": 93,
+    "tost_80_vs_joint": {
+      "mean_diff": -0.3478,
+      "std_diff": 0.487,
+      "margin": 0.25,
+      "p_tost": 0.71534,
+      "equivalent_p05": false
+    },
+    "tost_80_vs_elbow": {
+      "mean_diff": 0.0,
+      "std_diff": 0.0,
+      "margin": 0.25,
+      "p_tost": 0.0,
+      "equivalent_p05": true
+    }
+  },
+  "yellow_tune_unseen": {
+    "curve": [
+      {
+        "tau_yellow": 70,
+        "mean_min_k": 3.1,
+        "mean_uncov_yellow_m2": 0.358,
+        "max_uncov_yellow_m2": 3.25,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": -0.0,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 71,
+        "mean_min_k": 3.1,
+        "mean_uncov_yellow_m2": 0.358,
+        "max_uncov_yellow_m2": 3.25,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0283,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 72,
+        "mean_min_k": 3.1,
+        "mean_uncov_yellow_m2": 0.358,
+        "max_uncov_yellow_m2": 3.25,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0566,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 73,
+        "mean_min_k": 3.1,
+        "mean_uncov_yellow_m2": 0.358,
+        "max_uncov_yellow_m2": 3.25,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0849,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 74,
+        "mean_min_k": 3.1,
+        "mean_uncov_yellow_m2": 0.358,
+        "max_uncov_yellow_m2": 3.25,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1131,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 75,
+        "mean_min_k": 3.1,
+        "mean_uncov_yellow_m2": 0.358,
+        "max_uncov_yellow_m2": 3.25,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1414,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 76,
+        "mean_min_k": 3.1,
+        "mean_uncov_yellow_m2": 0.358,
+        "max_uncov_yellow_m2": 3.25,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1697,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 77,
+        "mean_min_k": 3.1,
+        "mean_uncov_yellow_m2": 0.358,
+        "max_uncov_yellow_m2": 3.25,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.198,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 78,
+        "mean_min_k": 3.1,
+        "mean_uncov_yellow_m2": 0.358,
+        "max_uncov_yellow_m2": 3.25,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2263,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 79,
+        "mean_min_k": 3.1,
+        "mean_uncov_yellow_m2": 0.358,
+        "max_uncov_yellow_m2": 3.25,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2546,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 80,
+        "mean_min_k": 3.1,
+        "mean_uncov_yellow_m2": 0.358,
+        "max_uncov_yellow_m2": 3.25,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2828,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_yellow": 81,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0778,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 82,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1061,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 83,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1344,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 84,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1626,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 85,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1909,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 86,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2192,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 87,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2475,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 88,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2758,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 89,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.3041,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 90,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.3323,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 91,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.3606,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 92,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.3889,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 93,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.4172,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 94,
+        "mean_min_k": 3.133,
+        "mean_uncov_yellow_m2": 0.25,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.4455,
+        "joint_cost_risk": 0.3564
+      },
+      {
+        "tau_yellow": 95,
+        "mean_min_k": 3.2,
+        "mean_uncov_yellow_m2": 0.183,
+        "max_uncov_yellow_m2": 1.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": -0.0,
+        "joint_cost_risk": 0.5
+      }
+    ],
+    "kneedle_elbow_tau_yellow": 94,
+    "joint_cost_min_tau_yellow": 81,
+    "tost_80_vs_joint": {
+      "mean_diff": -0.0333,
+      "std_diff": 0.1826,
+      "margin": 0.25,
+      "p_tost": 0.0,
+      "equivalent_p05": true
+    },
+    "tost_80_vs_elbow": {
+      "mean_diff": -0.0333,
+      "std_diff": 0.1826,
+      "margin": 0.25,
+      "p_tost": 0.0,
+      "equivalent_p05": true
+    }
+  },
+  "hand_23_presets": {
+    "curve": [
+      {
+        "tau_hand": 65,
+        "mean_min_k": 3.13,
+        "mean_hand_pct": 82.07,
+        "mean_head_only_pct": 15.15,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": -0.0,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_hand": 66,
+        "mean_min_k": 3.174,
+        "mean_hand_pct": 82.75,
+        "mean_head_only_pct": 14.65,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.009,
+        "joint_cost_risk": 0.4905
+      },
+      {
+        "tau_hand": 67,
+        "mean_min_k": 3.217,
+        "mean_hand_pct": 83.37,
+        "mean_head_only_pct": 13.98,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0183,
+        "joint_cost_risk": 0.4741
+      },
+      {
+        "tau_hand": 68,
+        "mean_min_k": 3.217,
+        "mean_hand_pct": 83.37,
+        "mean_head_only_pct": 13.98,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0418,
+        "joint_cost_risk": 0.4741
+      },
+      {
+        "tau_hand": 69,
+        "mean_min_k": 3.217,
+        "mean_hand_pct": 83.37,
+        "mean_head_only_pct": 13.98,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0654,
+        "joint_cost_risk": 0.4741
+      },
+      {
+        "tau_hand": 70,
+        "mean_min_k": 3.217,
+        "mean_hand_pct": 83.37,
+        "mean_head_only_pct": 13.98,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.089,
+        "joint_cost_risk": 0.4741
+      },
+      {
+        "tau_hand": 71,
+        "mean_min_k": 3.261,
+        "mean_hand_pct": 84.36,
+        "mean_head_only_pct": 12.98,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.098,
+        "joint_cost_risk": 0.4448
+      },
+      {
+        "tau_hand": 72,
+        "mean_min_k": 3.304,
+        "mean_hand_pct": 84.95,
+        "mean_head_only_pct": 12.51,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1073,
+        "joint_cost_risk": 0.4363
+      },
+      {
+        "tau_hand": 73,
+        "mean_min_k": 3.304,
+        "mean_hand_pct": 84.95,
+        "mean_head_only_pct": 12.51,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1308,
+        "joint_cost_risk": 0.4363
+      },
+      {
+        "tau_hand": 74,
+        "mean_min_k": 3.304,
+        "mean_hand_pct": 84.95,
+        "mean_head_only_pct": 12.51,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1544,
+        "joint_cost_risk": 0.4363
+      },
+      {
+        "tau_hand": 75,
+        "mean_min_k": 3.348,
+        "mean_hand_pct": 85.39,
+        "mean_head_only_pct": 12.1,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1634,
+        "joint_cost_risk": 0.4304
+      },
+      {
+        "tau_hand": 76,
+        "mean_min_k": 3.348,
+        "mean_hand_pct": 85.39,
+        "mean_head_only_pct": 12.1,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1869,
+        "joint_cost_risk": 0.4304
+      },
+      {
+        "tau_hand": 77,
+        "mean_min_k": 3.348,
+        "mean_hand_pct": 85.39,
+        "mean_head_only_pct": 12.1,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2105,
+        "joint_cost_risk": 0.4304
+      },
+      {
+        "tau_hand": 78,
+        "mean_min_k": 3.391,
+        "mean_hand_pct": 85.83,
+        "mean_head_only_pct": 11.71,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2198,
+        "joint_cost_risk": 0.4251
+      },
+      {
+        "tau_hand": 79,
+        "mean_min_k": 3.435,
+        "mean_hand_pct": 86.1,
+        "mean_head_only_pct": 11.6,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2288,
+        "joint_cost_risk": 0.431
+      },
+      {
+        "tau_hand": 80,
+        "mean_min_k": 3.478,
+        "mean_hand_pct": 86.55,
+        "mean_head_only_pct": 11.32,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2381,
+        "joint_cost_risk": 0.43
+      },
+      {
+        "tau_hand": 81,
+        "mean_min_k": 3.609,
+        "mean_hand_pct": 88.26,
+        "mean_head_only_pct": 9.93,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2182,
+        "joint_cost_risk": 0.4057
+      },
+      {
+        "tau_hand": 82,
+        "mean_min_k": 3.696,
+        "mean_hand_pct": 89.03,
+        "mean_head_only_pct": 9.24,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2129,
+        "joint_cost_risk": 0.3988
+      },
+      {
+        "tau_hand": 83,
+        "mean_min_k": 3.783,
+        "mean_hand_pct": 89.83,
+        "mean_head_only_pct": 8.5,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2076,
+        "joint_cost_risk": 0.39
+      },
+      {
+        "tau_hand": 84,
+        "mean_min_k": 3.826,
+        "mean_hand_pct": 90.14,
+        "mean_head_only_pct": 8.23,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2169,
+        "joint_cost_risk": 0.3894
+      },
+      {
+        "tau_hand": 85,
+        "mean_min_k": 3.957,
+        "mean_hand_pct": 91.15,
+        "mean_head_only_pct": 7.24,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.197,
+        "joint_cost_risk": 0.3809
+      },
+      {
+        "tau_hand": 86,
+        "mean_min_k": 4.0,
+        "mean_hand_pct": 91.52,
+        "mean_head_only_pct": 6.93,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2063,
+        "joint_cost_risk": 0.3787
+      },
+      {
+        "tau_hand": 87,
+        "mean_min_k": 4.13,
+        "mean_hand_pct": 92.12,
+        "mean_head_only_pct": 6.4,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1867,
+        "joint_cost_risk": 0.3882
+      },
+      {
+        "tau_hand": 88,
+        "mean_min_k": 4.217,
+        "mean_hand_pct": 92.65,
+        "mean_head_only_pct": 6.03,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1814,
+        "joint_cost_risk": 0.394
+      },
+      {
+        "tau_hand": 89,
+        "mean_min_k": 4.348,
+        "mean_hand_pct": 93.47,
+        "mean_head_only_pct": 5.62,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1615,
+        "joint_cost_risk": 0.4085
+      },
+      {
+        "tau_hand": 90,
+        "mean_min_k": 4.391,
+        "mean_hand_pct": 93.8,
+        "mean_head_only_pct": 5.37,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1708,
+        "joint_cost_risk": 0.4087
+      },
+      {
+        "tau_hand": 91,
+        "mean_min_k": 4.522,
+        "mean_hand_pct": 94.61,
+        "mean_head_only_pct": 4.73,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1509,
+        "joint_cost_risk": 0.4141
+      },
+      {
+        "tau_hand": 92,
+        "mean_min_k": 4.652,
+        "mean_hand_pct": 95.22,
+        "mean_head_only_pct": 4.16,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1314,
+        "joint_cost_risk": 0.422
+      },
+      {
+        "tau_hand": 93,
+        "mean_min_k": 4.826,
+        "mean_hand_pct": 95.79,
+        "mean_head_only_pct": 3.72,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0972,
+        "joint_cost_risk": 0.4454
+      },
+      {
+        "tau_hand": 94,
+        "mean_min_k": 5.174,
+        "mean_hand_pct": 96.75,
+        "mean_head_only_pct": 2.81,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0053,
+        "joint_cost_risk": 0.4911
+      },
+      {
+        "tau_hand": 95,
+        "mean_min_k": 5.261,
+        "mean_hand_pct": 97.11,
+        "mean_head_only_pct": 2.52,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": -0.0,
+        "joint_cost_risk": 0.5
+      }
+    ],
+    "kneedle_elbow_tau_hand": 80,
+    "joint_cost_min_tau_hand": 86,
+    "tost_80_vs_joint": {
+      "mean_diff": -0.5217,
+      "std_diff": 0.5108,
+      "margin": 0.25,
+      "p_tost": 0.98799,
+      "equivalent_p05": false
+    },
+    "tost_80_vs_elbow": {
+      "mean_diff": 0.0,
+      "std_diff": 0.0,
+      "margin": 0.25,
+      "p_tost": 0.0,
+      "equivalent_p05": true
+    }
+  },
+  "hand_tune_unseen": {
+    "curve": [
+      {
+        "tau_hand": 65,
+        "mean_min_k": 3.167,
+        "mean_hand_pct": 88.49,
+        "mean_head_only_pct": 13.84,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": -0.0,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_hand": 66,
+        "mean_min_k": 3.167,
+        "mean_hand_pct": 88.49,
+        "mean_head_only_pct": 13.84,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0236,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_hand": 67,
+        "mean_min_k": 3.167,
+        "mean_hand_pct": 88.49,
+        "mean_head_only_pct": 13.84,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0471,
+        "joint_cost_risk": 0.5
+      },
+      {
+        "tau_hand": 68,
+        "mean_min_k": 3.2,
+        "mean_hand_pct": 89.11,
+        "mean_head_only_pct": 13.24,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0466,
+        "joint_cost_risk": 0.4833
+      },
+      {
+        "tau_hand": 69,
+        "mean_min_k": 3.2,
+        "mean_hand_pct": 89.11,
+        "mean_head_only_pct": 13.24,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0701,
+        "joint_cost_risk": 0.4833
+      },
+      {
+        "tau_hand": 70,
+        "mean_min_k": 3.2,
+        "mean_hand_pct": 89.11,
+        "mean_head_only_pct": 13.24,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0937,
+        "joint_cost_risk": 0.4833
+      },
+      {
+        "tau_hand": 71,
+        "mean_min_k": 3.2,
+        "mean_hand_pct": 89.11,
+        "mean_head_only_pct": 13.24,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1173,
+        "joint_cost_risk": 0.4833
+      },
+      {
+        "tau_hand": 72,
+        "mean_min_k": 3.2,
+        "mean_hand_pct": 89.11,
+        "mean_head_only_pct": 13.24,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1408,
+        "joint_cost_risk": 0.4833
+      },
+      {
+        "tau_hand": 73,
+        "mean_min_k": 3.2,
+        "mean_hand_pct": 89.11,
+        "mean_head_only_pct": 13.24,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1644,
+        "joint_cost_risk": 0.4833
+      },
+      {
+        "tau_hand": 74,
+        "mean_min_k": 3.233,
+        "mean_hand_pct": 89.81,
+        "mean_head_only_pct": 12.41,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1638,
+        "joint_cost_risk": 0.4537
+      },
+      {
+        "tau_hand": 75,
+        "mean_min_k": 3.233,
+        "mean_hand_pct": 89.81,
+        "mean_head_only_pct": 12.41,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1874,
+        "joint_cost_risk": 0.4537
+      },
+      {
+        "tau_hand": 76,
+        "mean_min_k": 3.233,
+        "mean_hand_pct": 89.81,
+        "mean_head_only_pct": 12.41,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.211,
+        "joint_cost_risk": 0.4537
+      },
+      {
+        "tau_hand": 77,
+        "mean_min_k": 3.267,
+        "mean_hand_pct": 90.38,
+        "mean_head_only_pct": 12.04,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2096,
+        "joint_cost_risk": 0.4505
+      },
+      {
+        "tau_hand": 78,
+        "mean_min_k": 3.267,
+        "mean_hand_pct": 90.38,
+        "mean_head_only_pct": 12.04,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2332,
+        "joint_cost_risk": 0.4505
+      },
+      {
+        "tau_hand": 79,
+        "mean_min_k": 3.267,
+        "mean_hand_pct": 90.38,
+        "mean_head_only_pct": 12.04,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2568,
+        "joint_cost_risk": 0.4505
+      },
+      {
+        "tau_hand": 80,
+        "mean_min_k": 3.267,
+        "mean_hand_pct": 90.38,
+        "mean_head_only_pct": 12.04,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2804,
+        "joint_cost_risk": 0.4505
+      },
+      {
+        "tau_hand": 81,
+        "mean_min_k": 3.267,
+        "mean_hand_pct": 90.38,
+        "mean_head_only_pct": 12.04,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.3039,
+        "joint_cost_risk": 0.4505
+      },
+      {
+        "tau_hand": 82,
+        "mean_min_k": 3.433,
+        "mean_hand_pct": 92.72,
+        "mean_head_only_pct": 10.58,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.206,
+        "joint_cost_risk": 0.4543
+      },
+      {
+        "tau_hand": 83,
+        "mean_min_k": 3.467,
+        "mean_hand_pct": 93.1,
+        "mean_head_only_pct": 10.23,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2047,
+        "joint_cost_risk": 0.4522
+      },
+      {
+        "tau_hand": 84,
+        "mean_min_k": 3.533,
+        "mean_hand_pct": 93.84,
+        "mean_head_only_pct": 9.82,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1799,
+        "joint_cost_risk": 0.4633
+      },
+      {
+        "tau_hand": 85,
+        "mean_min_k": 3.533,
+        "mean_hand_pct": 93.84,
+        "mean_head_only_pct": 9.82,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.2035,
+        "joint_cost_risk": 0.4633
+      },
+      {
+        "tau_hand": 86,
+        "mean_min_k": 3.6,
+        "mean_hand_pct": 94.73,
+        "mean_head_only_pct": 9.21,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.178,
+        "joint_cost_risk": 0.4637
+      },
+      {
+        "tau_hand": 87,
+        "mean_min_k": 3.667,
+        "mean_hand_pct": 95.32,
+        "mean_head_only_pct": 8.18,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1525,
+        "joint_cost_risk": 0.4405
+      },
+      {
+        "tau_hand": 88,
+        "mean_min_k": 3.733,
+        "mean_hand_pct": 95.89,
+        "mean_head_only_pct": 7.58,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1278,
+        "joint_cost_risk": 0.4409
+      },
+      {
+        "tau_hand": 89,
+        "mean_min_k": 3.733,
+        "mean_hand_pct": 95.89,
+        "mean_head_only_pct": 7.58,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1514,
+        "joint_cost_risk": 0.4409
+      },
+      {
+        "tau_hand": 90,
+        "mean_min_k": 3.767,
+        "mean_hand_pct": 96.18,
+        "mean_head_only_pct": 7.13,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1501,
+        "joint_cost_risk": 0.4332
+      },
+      {
+        "tau_hand": 91,
+        "mean_min_k": 3.833,
+        "mean_hand_pct": 96.76,
+        "mean_head_only_pct": 6.83,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.1253,
+        "joint_cost_risk": 0.4505
+      },
+      {
+        "tau_hand": 92,
+        "mean_min_k": 3.9,
+        "mean_hand_pct": 97.28,
+        "mean_head_only_pct": 6.52,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0998,
+        "joint_cost_risk": 0.4677
+      },
+      {
+        "tau_hand": 93,
+        "mean_min_k": 3.933,
+        "mean_hand_pct": 97.38,
+        "mean_head_only_pct": 6.37,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0993,
+        "joint_cost_risk": 0.4763
+      },
+      {
+        "tau_hand": 94,
+        "mean_min_k": 4.0,
+        "mean_hand_pct": 97.77,
+        "mean_head_only_pct": 5.88,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": 0.0738,
+        "joint_cost_risk": 0.4835
+      },
+      {
+        "tau_hand": 95,
+        "mean_min_k": 4.133,
+        "mean_hand_pct": 98.48,
+        "mean_head_only_pct": 4.95,
+        "pct_infeasible": 0.0,
+        "kneedle_elbow": -0.0,
+        "joint_cost_risk": 0.5
+      }
+    ],
+    "kneedle_elbow_tau_hand": 81,
+    "joint_cost_min_tau_hand": 90,
+    "tost_80_vs_joint": {
+      "mean_diff": -0.5,
+      "std_diff": 0.5085,
+      "margin": 0.25,
+      "p_tost": 0.99148,
+      "equivalent_p05": false
+    },
+    "tost_80_vs_elbow": {
+      "mean_diff": 0.0,
+      "std_diff": 0.0,
+      "margin": 0.25,
+      "p_tost": 0.0,
+      "equivalent_p05": true
+    }
+  }
+}

@@ -256,7 +256,7 @@ export function resizeObstacle(l: Layout, id: string, w: number, h: number, opti
 /** Đổi kích thước tường bao: kẹp lại vật cản, khoá lại cửa vào tường, snap lại camera, xoá cọ tô (lưới đổi). */
 export function resizeRoom(l: Layout, W: number, H: number): Layout {
   if (!Number.isFinite(W) || !Number.isFinite(H)) return l;
-  const w = round2(clamp(snap(W, l.gridM), 3, 40)), h = round2(clamp(snap(H, l.gridM), 3, 40));
+  const w = round2(clamp(snap(W, l.gridM), 3, 80)), h = round2(clamp(snap(H, l.gridM), 3, 80));
   if (Math.ceil(w / l.gridM) * Math.ceil(h / l.gridM) > 12000) return l;
   const floorPolygon = l.floorPolygon?.map(([x, y]) => [x * w / l.widthM, y * h / l.heightM] as [number, number]);
   const obstacles = l.obstacles.map((o) => placeObstacle(o, (o.x + o.w / 2) * (floorPolygon ? w / l.widthM : 1), (o.y + o.h / 2) * (floorPolygon ? h / l.heightM : 1), w, h, l.gridM));
@@ -490,8 +490,8 @@ export function polygonForRoomShape(shape: CustomRoomShape, w: number, h: number
 /** Build a fresh user-defined store layout shell with optional starter door, POS, and corner cameras. */
 export function buildCustomLayout(config: CustomLayoutConfig): { layout: Layout; people: Person[] } {
   const gridM = clamp(round2(config.gridM), 0.1, 2);
-  const w = round2(clamp(snap(config.widthM, gridM), 3, 40));
-  const h = round2(clamp(snap(config.heightM, gridM), 3, 40));
+  const w = round2(clamp(snap(config.widthM, gridM), 3, 80));
+  const h = round2(clamp(snap(config.heightM, gridM), 3, 80));
   const ceilingHeight = round2(clamp(config.ceilingHeight, 2.4, 6));
   const rawPoly = polygonForRoomShape(config.shape, w, h);
   const floorPolygon = rawPoly ? validateFloorPolygon(rawPoly, w, h) : undefined;

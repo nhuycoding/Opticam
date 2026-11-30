@@ -109,4 +109,50 @@ describe('Wall and ceiling placement search', () => {
     const bulkyOccluded = dualEffectiveFactor(1.8, 260, 0, true);
     expect(bulkyOccluded).toBeCloseTo(1.0, 4);
   });
+
+  it('spreads cameras spatially without stacking when optimizing high camera counts (K=16 and K=24 on 2000m²)', () => {
+    const store = withManualCams(PRESETS[0]);
+    const opt16 = optimizeCameras(store, buildZones(store), 16, true, { algorithm: 'kpi_hybrid' });
+    expect(opt16.cameras).toHaveLength(16);
+    const unique16 = new Set(opt16.cameras.map(c => `${c.x.toFixed(2)}_${c.y.toFixed(2)}`));
+    expect(unique16.size).toBe(16);
+
+    const mega = PRESETS.find(p => p.name.includes('2000 m²'))!;
+    const opt24 = optimizeCameras(mega, buildZones(mega), 24, true, { algorithm: 'kpi_hybrid' });
+    expect(opt24.cameras).toHaveLength(24);
+    let minPair = Infinity;
+    for (let i = 0; i < opt24.cameras.length; i++) {
+      for (let j = i + 1; j < opt24.cameras.length; j++) {
+        minPair = Math.min(minPair, Math.hypot(opt24.cameras[i].x - opt24.cameras[j].x, opt24.cameras[i].y - opt24.cameras[j].y));
+      }
+    }
+    expect(minPair).toBeGreaterThanOrEqual(1.0);
+  });
+
+  it('places all 100 distributed ceiling and wall cameras with improved coverage on 2000 m² EXP 24 with heterogeneous profiles', () => {
+    const mega = PRESETS.find(p => p.name.includes('2000 m²'))!;
+    const zones = buildZones(mega);
+    const profilesFor = (k: number) => Array.from({ length: k }, (_, i) => mega.cameras[i] ?? mega.cameras[0]);
+
+    const opt40 = optimizeCameras(mega, zones, 40, true, { algorithm: 'kpi_hybrid', cameraProfiles: profilesFor(40) });
+    const eval40 = evaluate({ ...mega, cameras: opt40.cameras }, zones);
+
+    const opt100 = optimizeCameras(mega, zones, 100, true, { algorithm: 'kpi_hybrid', cameraProfiles: profilesFor(100) });
+    const eval100 = evaluate({ ...mega, cameras: opt100.cameras }, zones);
+
+    expect(opt100.cameras).toHaveLength(100);
+    const unique100 = new Set(opt100.cameras.map(c => `${c.x.toFixed(2)}_${c.y.toFixed(2)}`));
+    expect(unique100.size).toBeGreaterThanOrEqual(85);
+    const ceilingCount = opt100.cameras.filter(c => c.mount === 'ceiling').length;
+    expect(ceilingCount).toBeGreaterThanOrEqual(40);
+    let minPair = Infinity;
+    for (let i = 0; i < opt100.cameras.length; i++) {
+      for (let j = i + 1; j < opt100.cameras.length; j++) {
+        minPair = Math.min(minPair, Math.hypot(opt100.cameras[i].x - opt100.cameras[j].x, opt100.cameras[i].y - opt100.cameras[j].y));
+      }
+    }
+    expect(minPair).toBeGreaterThanOrEqual(1.0);
+    expect(eval100.score.weighted).toBeGreaterThan(eval40.score.weighted);
+    expect(eval100.score.red).toBeGreaterThan(eval40.score.red);
+  }, 15_000);
 });

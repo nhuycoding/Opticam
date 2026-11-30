@@ -1,4 +1,4 @@
-import { floorOutline, pointInFloor } from '../../core/footprint';
+import { floorOutline, pointInFloor, projectToSegment } from '../../core/footprint';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Circle, Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text } from 'react-konva';
 import type Konva from 'konva';
@@ -61,6 +61,7 @@ export function OptiCamCanvas(p: CanvasProps) {
   const [wallChain, setWallChain] = useState(true);
   const [polyPts, setPolyPts] = useState<Pt[]>([]);
   const [polyCursor, setPolyCursor] = useState<Pt | null>(null);
+  const [personCursor, setPersonCursor] = useState<Pt | null>(null);
   const [underlayImg, setUnderlayImg] = useState<HTMLImageElement | null>(null);
   const ceilingH = ceilingHeightFor(L);
 
@@ -84,6 +85,7 @@ export function OptiCamCanvas(p: CanvasProps) {
   useEffect(() => {
     if (p.tool !== 'wall') { setWallStart(null); setWallCursor(null); }
     if (p.tool !== 'polygon') { setPolyPts([]); setPolyCursor(null); }
+    if (p.tool !== 'person') setPersonCursor(null);
   }, [p.tool]);
 
   const { snapEndpoints, snapSegments } = useMemo(() => {
@@ -157,10 +159,16 @@ export function OptiCamCanvas(p: CanvasProps) {
 
   const anchors = useMemo(() => wallAnchors(L.widthM, L.heightM, L.gridM, L.floorPolygon), [L.widthM, L.heightM, L.gridM, L.floorPolygon]);
   const labelScale = 1 / Math.max(.55, zoom);
-  const ghost = useMemo(
-    () => (p.placing && placeCursor ? buildObstacleFromDraft(L, p.placing, placeCursor[0], placeCursor[1]) : null),
-    [p.placing, placeCursor, L]
-  );
+  const ghost = useMemo(() => {
+    if (!p.placing || !placeCursor) return null;
+    const built = buildObstacleFromDraft(L, p.placing, placeCursor[0], placeCursor[1]);
+    const obs = built.obstacle;
+    const cx = obs.x + obs.w / 2;
+    const cy = obs.y + obs.h / 2;
+    const centerToWall = Math.min(...snapSegments.map(([a, b]) => projectToSegment([cx, cy], a, b).distance));
+    const wallGap = Math.max(0, round2(centerToWall - Math.min(obs.w, obs.h) / 2));
+    return { ...built, wallGap };
+  }, [p.placing, placeCursor, L, snapSegments]);
   const wallPreview = useMemo(
     () => (p.tool === 'wall' && wallStart && wallCursor ? buildWallObstacle(L, wallStart, wallCursor, { elev: wallHeight }) : null),
     [p.tool, wallStart, wallCursor, L, wallHeight]
@@ -335,6 +343,12 @@ export function OptiCamCanvas(p: CanvasProps) {
       setHover(null);
       return;
     }
+    if (p.tool === 'person' && !p.readOnly) {
+      const raw = meters(e);
+      if (raw) setPersonCursor(raw);
+      setHover(null);
+      return;
+    }
     if (panStart.current) {
       const pointer = e.target.getStage()?.getPointerPosition(), start = panStart.current;
       if (pointer) setPan({ x: start.panX + pointer.x - start.x, y: start.panY + pointer.y - start.y });
@@ -468,10 +482,11 @@ export function OptiCamCanvas(p: CanvasProps) {
             zoomAt(e.evt.deltaY < 0 ? 1.1 : 0.9, pointer ?? undefined);
           }
         }}>
-        <Layer listening={false}>
-          <Rect width={worldWidth} height={worldHeight} fill="#fafbf6" />
-          {underlayImg && <KonvaImage x={PAD} y={PAD} width={L.widthM * ppm} height={L.heightM * ppm} image={underlayImg} opacity={0.55} />}
-        </Layer>
+        {underlayImg && (
+          <Layer listening={false}>
+            <KonvaImage x={PAD} y={PAD} width={L.widthM * ppm} height={L.heightM * ppm} image={underlayImg} opacity={0.55} />
+          </Layer>
+        )}
         <BaseGridLayer layout={L} showGrid={p.showGrid && p.view !== 'risk'} showAnchors={p.showAnchors} anchors={anchors} hasUnderlay={Boolean(underlayImg)} />
         {L.rooms && L.rooms.length > 0 && (
           <Layer listening={false}>
@@ -566,8 +581,27 @@ export function OptiCamCanvas(p: CanvasProps) {
                 fontStyle="bold"
                 fill={ghost.valid ? '#1f4d35' : '#992a20'}
               />
+              <Text
+                x={-36}
+                y={-18}
+                width={ghost.obstacle.w * ppm + 72}
+                text={ghost.valid ? `Cách tường ${ghost.wallGap.toFixed(2)} m · R xoay` : 'Vướng tường / chồng vật cản'}
+                align="center"
+                fontSize={9.5}
+                fontStyle="bold"
+                fill={ghost.valid ? '#24583c' : '#b22c20'}
+              />
             </Group>
           )}
+          {p.tool === 'person' && personCursor && (() => {
+            const validPerson = !(L.floorPolygon && !pointInFloor(personCursor, L.floorPolygon))
+              && personCursor[0] >= 0 && personCursor[1] >= 0 && personCursor[0] <= L.widthM && personCursor[1] <= L.heightM
+              && canPlacePerson(personCursor[0], personCursor[1], L.widthM, L.heightM, L.obstacles, L.floorPolygon);
+            return <Group x={personCursor[0] * ppm} y={personCursor[1] * ppm} listening={false}>
+              <Circle radius={Math.max(9, 0.25 * ppm)} fill={validPerson ? 'rgba(53,109,80,0.22)' : 'rgba(199,71,71,0.22)'} stroke={validPerson ? '#356d50' : '#c74747'} strokeWidth={1.8} dash={[4, 3]} />
+              <Text x={-52} y={-24} width={104} align="center" fontSize={9.5} fontStyle="bold" fill={validPerson ? '#24583c' : '#b22c20'} text={validPerson ? 'Đặt người (bấm)' : 'Vướng vật cản / tường'} />
+            </Group>;
+          })()}
           {p.tool === 'wall' && wallCursor && !wallStart && (
             <Circle x={wallCursor[0] * ppm} y={wallCursor[1] * ppm} radius={5} fill="#765d42" stroke="#fffefb" strokeWidth={1.5} />
           )}

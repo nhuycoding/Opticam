@@ -2,7 +2,7 @@ import { Arrow, Group, Line, Rect, Text } from 'react-konva';
 import type { Layout } from '../../types';
 import { obsPoly } from '../../core/geometry';
 
-const ink = '#777f6c';
+const ink = '#424f3a';
 function marks(length: number) {
   const values = Array.from({ length: Math.floor(length) + 1 }, (_, i) => i);
   if (length - values[values.length - 1] > .05) values.push(length);
@@ -36,10 +36,10 @@ export function PlanAnnotationsLayer({ layout: L, showWalkways = false }: { layo
     {marks(L.heightM).map(m => <Group key={`y${m}`}><Line points={[-28,m*ppm,-19,m*ppm]} stroke={ink} strokeWidth={.7} /><Text x={-48} y={m*ppm-5} width={19} align="right" text={`${m}`} fontSize={9} fill={ink} /></Group>)}
     <Line points={[0,H+16,0,H+35,W,H+35,W,H+16]} stroke={ink} strokeWidth={.7} />
     {[0,W].map(x => <Line key={x} points={[x-4,H+39,x+4,H+31]} stroke={ink} strokeWidth={1} />)}
-    <Rect x={W/2-39} y={H+27} width={78} height={17} fill="#fafbf6" />
-    <Text x={W/2-39} y={H+29} width={78} text={`${L.widthM.toFixed(2)} m`} align="center" fontSize={11} fill="#59634f" />
+    <Rect x={W/2-39} y={H+27} width={78} height={17} fill="#cdd6ca" cornerRadius={4} />
+    <Text x={W/2-39} y={H+29} width={78} text={`${L.widthM.toFixed(2)} m`} align="center" fontSize={11} fontStyle="bold" fill="#2b3626" />
     <Line points={[W+16,0,W+31,0,W+31,H,W+16,H]} stroke={ink} strokeWidth={.7} />
-    <Group x={W+31} y={H/2} rotation={90}><Rect x={-35} y={-8} width={70} height={16} fill="#fafbf6" /><Text x={-35} y={-5} width={70} align="center" text={`${L.heightM.toFixed(2)} m`} fontSize={11} fill="#59634f" /></Group>
+    <Group x={W+31} y={H/2} rotation={90}><Rect x={-35} y={-8} width={70} height={16} fill="#cdd6ca" cornerRadius={4} /><Text x={-35} y={-5} width={70} align="center" text={`${L.heightM.toFixed(2)} m`} fontSize={11} fontStyle="bold" fill="#2b3626" /></Group>
     {aisles.map((a,i) => <Group key={i}>
       <Line points={[(a.x+a.w/2)*ppm,(a.y+.25)*ppm,(a.x+a.w/2)*ppm,(a.y+a.h-.25)*ppm]} stroke="#94a087" strokeWidth={.7} dash={[4,6]} />
       <Rect x={a.x*ppm+4} y={(a.y+a.h/2)*ppm-16} width={Math.max(0,a.w*ppm-8)} height={32} fill="#f5f5ed" opacity={.9} cornerRadius={2} />

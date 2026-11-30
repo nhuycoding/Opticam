@@ -10,8 +10,8 @@ const SKIN_TONES = ['#d8b899', '#cfa884', '#e0c0a3', '#c69b75'];
 const HAIR_COLORS = ['#38322b', '#4d4035', '#272522', '#5b4a3b'];
 const SHOE_COLORS = ['#39423e', '#4f4842', '#2c3338', '#68594c'];
 
-export const PersonModel3D = memo(function PersonModel3D({ person, obstacles, shadowTex = null, selected, onSelect }: {
-  person: Person; obstacles?: Obstacle[]; shadowTex?: Texture | null; selected: boolean; onSelect: (selection: Selection) => void;
+export const PersonModel3D = memo(function PersonModel3D({ person, obstacles, shadowTex = null, hideShadow = false, selected, onSelect }: {
+  person: Person; obstacles?: Obstacle[]; shadowTex?: Texture | null; hideShadow?: boolean; selected: boolean; onSelect: (selection: Selection) => void;
 }) {
   const variation = Array.from(person.id).reduce((sum, letter, idx) => sum + letter.charCodeAt(0) * (idx + 1), 0);
   const isStaff = (obstacles ?? []).some(o => o.type === 'pos' && distToObs(person.x, person.y, o) <= 1.15);
@@ -35,10 +35,10 @@ export const PersonModel3D = memo(function PersonModel3D({ person, obstacles, sh
   }}>
     <group rotation={[0, yaw, 0]}>
       {/* Ground subtle feathered contact shadow */}
-      <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => {}}>
+      {!hideShadow && <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => {}}>
         <planeGeometry args={[0.58, 0.58]} />
         <meshBasicMaterial map={shadowTex ?? undefined} color={shadowTex ? '#ffffff' : '#2f352e'} transparent opacity={shadowTex ? 0.92 : 0.16} depthWrite={false} />
-      </mesh>
+      </mesh>}
 
       {/* Head & realistic facial features (~1.58 m eye line) */}
       <group position={[0, 1.565, 0]} rotation={[pose === 0 ? -0.04 : pose === 2 ? 0.14 : 0.02, pose === 0 ? 0.15 : -0.08, 0]}>

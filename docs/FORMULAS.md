@@ -5,7 +5,7 @@
 > 1. **Chia lưới & gán rủi ro (`W ∈ [1, 5]`):** Quầy thu ngân/cửa quan trọng nhất (`5`), kệ hàng (`1.8–4.8` theo CRAVED), lối đi (`1`).
 > 2. **Chiếu tia 3D & kiểm tra che khuất:** Camera nhìn *qua đầu* quầy `1.1 m` tới mặt khách (`1.6 m`), nhưng bị chắn nếu tia cắt ngang kệ `1.8 m`.
 > 3. **Quy đổi độ nét (`PPM` → `DORI`):** Tính số pixel trên mỗi mét tại mục tiêu, quy ra điểm `0.00–1.00` theo chuẩn quốc tế IEC 62676-4.
-> 4. **Tối ưu 2 giai đoạn (`kpi_hybrid`) + Dual-Height (`1.6 m / 1.0 m`) + BOM:** Khóa đủ nhận diện mặt ở quầy/cửa trước, rồi tối ưu phủ kệ & tầm tay, cuối cùng tính chiều dài dây cáp.  
+> 4. **Tối ưu 2 giai đoạn (`kpi_hybrid`) + Dual-Height (`1.6 m / 1.0 m`) + Bảng thông số lắp đặt:** Khóa đủ nhận diện mặt ở quầy/cửa trước, rồi tối ưu phủ kệ & tầm tay, cuối cùng xuất bảng thông số lắp đặt camera.  
 > *(Gặp thuật ngữ lạ? Xem bảng giải thích nhanh bằng tiếng Việt/Anh tại [**GLOSSARY.md**](../GLOSSARY.md); xem nguồn trích dẫn chuẩn & chứng minh thực nghiệm cho từng công thức tại [**REFERENCES.md**](../REFERENCES.md) và [**ABSTRACT_PROFESSOR.md**](../paper_evaluation_2026-11-26/ABSTRACT_PROFESSOR.md).)*
 
 *Lưu ý: Mô hình lấy mẫu trên mặt phẳng độ cao để hỗ trợ bố trí sơ bộ; không thay thế khảo sát ánh sáng/ống kính thực tế.*
@@ -221,11 +221,11 @@ tham gia hàm mục tiêu. Kết quả không suy rộng thành mức cải thi�
 
 1. **Two-Stage KPI + Local Search (`kpi_hybrid`):**
    - Giai đoạn 1 (`slot < max(1, ceil(0.67 * K))` khi `Red% < 95%`): tối đa hóa `ΔRed × (Σ W_j / max(1, |Red|)) + 0.1 × ΔW` để khóa sớm nhận dạng khuôn mặt vùng POS/cửa.
-   - Giai đoạn 2 và tối đa 3 vòng Local Search 1-swap: tối ưu `ΔWeighted + (H(base) - H(base ∪ c))` với hệ số phạt hinge `λ_Red = 1.5`, `λ_Yel = 0.75` và (khi `dualHeight = true`) **`λ_Hand = 0.50`** cho phần thiếu hụt dưới mục tiêu **`handTargetPct = 80%`**.
+   - Giai đoạn 2 và tối đa 3 vòng Local Search 1-swap (`swapPasses = 0..3` giảm theo `K` và áp dụng giãn cách không gian `hardSep` / `crowdRadius` khi `K >= 4`): tối ưu `ΔWeighted + (H(base) - H(base ∪ c))` với hệ số phạt hinge `λ_Red = 2.0`, `λ_Yel = 1.0` và (khi `dualHeight = true`) **`λ_Hand = 0.85`** cho phần thiếu hụt dưới mục tiêu bắt buộc **`handTarget = 80%`** (có thể chỉnh trong UI) cùng **`λ_HeadOnly = 0.35`** để giảm liên tục vùng chỉ thấy đầu (`1.6 m`) bị khuất tầm tay (`1.0 m`). Khi bật `dualHeight = true`, bộ sinh ứng viên tự bổ sung điểm neo giữa các lối đi song song (`0.6–2.4 m`).
 
 2. **Cơ chế phân bậc 2 cao độ (`DUAL_HEIGHT_SCORING`, `optics.ts` / `greedy_optimizer.py`):**
-   - `evaluate()` luôn tính song song `facePpm` tại `targetHeight` (`1.6 m`) và `handPpm` tại `handHeight = min(targetHeight, 1.0 m)` trong cùng vòng cắt XY 2D (`dualPpmAt`), đồng thời đếm ô chỉ thấy đầu `headOnly` (`facePpm >= 25` và `handPpm < 25`) và tính KPI **`handCoverage`** (`%` ô trống đạt `handPpm >= 62.5 PPM`, ngưỡng Quan sát DORI).
-   - Khi bật `dualHeight = true`, thay cho ngưỡng cắt nhị phân cũ (gây sụt KPI từ `17/18` xuống `8/18` cửa hàng), hệ thống chỉ áp dụng giảm điểm có trọng số tại các ô ưu tiên **`W >= 3.0`** (`minWeightForHandCheck`):
+   - `evaluate()` luôn tính song song `facePpm` tại `targetHeight` (`1.6 m`) và `handPpm` tại `handHeight = min(targetHeight, 1.0 m)` trong cùng vòng cắt XY 2D (`dualPpmAt`), đồng thời đếm ô chỉ thấy đầu `headOnly` (`facePpm >= 25` và `handPpm < 25`) và tính KPI **`handCoverage`** (`%` ô ưu tiên `W >= 3.0` đạt `handPpm >= 62.5 PPM`, ngưỡng Quan sát DORI).
+   - Khi bật `dualHeight = true`, hệ thống áp dụng giảm điểm có trọng số tại các ô ưu tiên **`W >= 3.0`** (`minWeightForHandCheck`):
 
    ```text
    M_hand(h):
@@ -239,35 +239,31 @@ tham gia hàm mục tiêu. Kết quả không suy rộng thành mức cải thi�
    Nếu W >= 4.0 (Vùng Đỏ):
      factor = 0.65 × F(facePpm) + 0.35 × min(F(facePpm), F(facePpm) × M_hand(handPpm))
    Nếu 3.0 <= W < 4.0 (Kệ/Vùng Vàng trọng số cao):
-     factor = 0.80 × F(facePpm) + 0.20 × min(F(facePpm), F(facePpm) × M_hand(handPpm))
+     factor = 0.65 × F(facePpm) + 0.35 × min(F(facePpm), F(facePpm) × M_hand(handPpm))
    ```
 
-   - **Chỉ số Đỏ (`>= 250 PPM`) & Vàng (`>= 125 PPM`):** đánh giá theo `facePpm` (`1.6 m`) nên không đánh rớt oan khi quầy POS cao `1.1 m` che tầm thấp sát chân quầy; trong khi **`handCoverage`** đo riêng độ phủ tầm tay `1.0 m >= 62.5 PPM` (mục tiêu `80%`).
-   - Kết quả tinh chỉnh trên **18 mặt bằng mẫu**: đạt KPI **`17/18` (`94.4%`)** (so với **`8/18` = `44.4%`** ở mô hình nhị phân cũ), đẩy độ phủ tay vùng Đỏ lên **`98.7%`** và giảm **`44%`** ô chỉ thấy đầu (`11.8% → 6.6%`).
+   - **Chỉ số Đỏ (`>= 250 PPM`) & Vàng (`>= 125 PPM`):** đánh giá theo `facePpm` (`1.6 m`) nên không đánh rớt oan khi quầy POS cao `1.1 m` che tầm thấp sát chân quầy; trong khi **`handCoverage`** đo riêng độ phủ tầm tay `1.0 m >= 62.5 PPM` (mục tiêu bắt buộc mặc định `80%` khi bật `dualHeight`).
+   - Kết quả kiểm chứng mới nhất (`v2`, **24 mặt bằng thực tế × 5 biến thể = 120 lượt** & **250 mặt bằng đa quy mô 50–2.000 m² chưa từng thấy across 5 cohort**): đạt **`94.0%` KPI tổng hợp** trên 250 mặt bằng mới (**`100%` (`30/30`)** trên nhóm siêu thị lớn `600–2.240 m²`, `K=24..100`), tăng `handCoverage` từ `96.34% -> 98.13%` (`p < 1e-6`), giảm **`35.7%`** ô chỉ thấy đầu trên 120 lượt kiểm thử mẫu (`6.42% -> 4.13%`, `p < 1e-6`) và tương đương `TOST` (`±1 pp`) về tổng điểm DORI.
 
 3. **Giảm số camera theo KPI vùng rủi ro (`minimumCamerasForTargets`):**
 
 Tái sử dụng một lượt raycast ứng viên duy nhất rồi giải độc lập từng mức `count = 1..M` cho tới khi đạt đồng thời:
 
 ```text
-Đỏ:   tỷ lệ ô có PPM (1.6 m) ≥ 250 ≥ 95%
-Vàng: tỷ lệ ô có PPM (1.6 m) ≥ 125 ≥ 80%
+Đỏ:      tỷ lệ ô có PPM (1.6 m) ≥ 250 ≥ 95%
+Vàng:    tỷ lệ ô có PPM (1.6 m) ≥ 125 ≥ 80%
+Tầm tay: nếu bật dualHeight, tỷ lệ ô W ≥ 3.0 có PPM (1.0 m) ≥ 62.5 ≥ handTarget (mặc định 80%)
 ```
 
 Nếu phương án đủ ngân sách vẫn chưa đạt KPI, giữ phương án đó và báo tỷ lệ thực tế. Cờ
 `target_coverage_reached` của API tối ưu vị trí lại dùng ngưỡng 95% ô trống đạt Detection;
 không đồng nghĩa đạt KPI Đỏ/Vàng của giao diện.
 
-## 6. BOM — chiều dài cáp ước tính
+## 6. Bảng thông số lắp đặt camera (Technical Camera Schedule)
 
-NVR được giả định đặt tại tâm POS; nếu không có POS, dùng `(0, 0)`. Với camera `i` tại
-`(x_i, y_i)`, NVR tại `(x_N, y_N)`, chiều cao camera `H_i`:
-
-```text
-Cable_i = ceil(1.1 × (|x_i - x_N| + |y_i - y_N| + H_i + 3 m))
-Cable_total = Σ_i Cable_i
-Cost_total = N_camera × 1.250.000 VNĐ + 1.500.000 VNĐ (hạ tầng, nếu có camera)
-```
-
-Đây là ước lượng Manhattan cộng 3 m dư/thả cáp và 10% hao hụt; không theo tuyến ống/cáp
-thực tế. Đơn giá được khai báo cố định trong mã, không phải báo giá nhà cung cấp.
+Thay cho ước lượng chiều dài dây cáp hay đơn giá phần cứng cố định, hiệu quả thiết bị được đánh giá trực tiếp qua số lượng camera `K` và bảng thông số lắp đặt chi tiết cho từng camera:
+- Mã camera (`id`), Tên / Model (`name`), Kiểu lắp (`Tường` / `Trần`)
+- Tọa độ 3D `(X, Y, Z)` tính bằng mét
+- Góc xoay ngang `Pan (°)` và góc chúc `Tilt (°)`
+- Thông số ống kính: `FOV (°)`, độ phân giải ngang (`px`), tầm xa (`m`), và mục tiêu giám sát
+- Tổng hợp độ phủ DORI / KPI (`Đỏ %`, `Vàng %`, `Tầm tay 1.0 m %`, điểm trọng số)

@@ -182,10 +182,8 @@ contents cannot be parsed as a valid layout.
 
 ## `POST /api/v1/bom/export?format=json`
 
-Body: a shared layout; BOM rows are generated from its `cameras` array. `format` supports
-`json` (default), `csv`, or `xlsx`. JSON returns `rows`, `totalCameras`, `totalCableM`,
-`totalCostVnd`, and `poePorts`. CSV/XLSX are attachment downloads. Cable length and fixed
-cost assumptions are described in [FORMULAS.md](FORMULAS.md).
+Body: a shared layout; Technical Camera Schedule rows are generated from its `cameras` array. `format` supports
+`json` (default), `csv`, or `xlsx`. JSON returns `rows` (`id`, `name`, `mount`, `mountLabel`, `x`, `y`, `z`, `pan`, `tilt`, `fov`, `res`, `range`, `target`, `model`), `totalCameras`, and `summary` (`totalCameras`, `wallCameras`, `ceilingCameras`). CSV/XLSX are attachment downloads (`OptiCam_Camera_Schedule.csv` / `OptiCam_Camera_Schedule.xlsx`).
 
 ## `POST /api/v1/project/export?download_file=false`
 

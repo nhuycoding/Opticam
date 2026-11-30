@@ -1,7 +1,7 @@
 import { floorOutline, footprintFits, pointInFloor, validateFloorPolygon } from './footprint';
 import type { Fixture, ShelfTier } from '../types';
 import { PERSON_TARGETS, type Camera, type Layout, type Obstacle, type Person, type RiskStroke, type Score, type ShelfRiskCategory } from '../types';
-import { buildBom } from './bom';
+import { buildCameraSchedule } from './bom';
 import { isFixtureName } from './fixtures';
 import { GOODS_BY_ID } from './craved';
 import { clamp, distToObs, norm360, obstacleFitsRoom } from './geometry';
@@ -15,7 +15,6 @@ const TYPES = ['shelf', 'pos', 'entrance'];
 /** Chấp nhận nhiều tên khoá (pan | pan_angle | angle) để khớp schema backend. */
 export function normalizeCameras(list: any[], widthM: number, heightM: number, layout: Pick<Layout, 'ceilingHeight'> = {}): Camera[] {
   if (!Array.isArray(list)) throw new Error('Danh sách camera không hợp lệ.');
-  if (list.length > 20) throw new Error('Mỗi mặt bằng hỗ trợ tối đa 20 camera.');
   const ids = new Set<string>();
   return list.map((c: any, i: number): Camera => {
     if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Error(`Camera #${i + 1} không hợp lệ.`);
@@ -44,7 +43,7 @@ export function normalizeLayout(raw: any): Layout {
   if (!L || typeof L !== 'object' || !Array.isArray(L.obstacles)) throw new Error('File không đúng định dạng layout OptiCam.');
   const widthM = num(L.widthM ?? L.width, 10), heightM = num(L.heightM ?? L.height, 6);
   const ceilingHeight = ceilingHeightFor({ ceilingHeight: L.ceilingHeight });
-  if (widthM < 3 || heightM < 3 || widthM > 40 || heightM > 40) throw new Error('Kích thước mặt bằng ngoài khoảng 3–40 m.');
+  if (widthM < 3 || heightM < 3 || widthM > 80 || heightM > 80) throw new Error('Kích thước mặt bằng ngoài khoảng 3–80 m.');
   const floorPolygon = validateFloorPolygon(L.floorPolygon, widthM, heightM);
   const gridM = num(L.gridM ?? L.grid_size, 0.5);
   if (gridM < 0.1 || gridM > 2) throw new Error('Kích thước ô phải trong khoảng 0,1–2 m.');
@@ -163,7 +162,8 @@ export function normalizeLayout(raw: any): Layout {
     optimization: {
       algorithm: L.optimization?.algorithm === 'greedy' ? 'greedy' : L.optimization?.algorithm === 'hybrid' ? 'hybrid' : 'kpi_hybrid',
       mounts: ['wall', 'ceiling'].includes(L.optimization?.mounts) ? L.optimization.mounts : 'mixed',
-      ...(L.optimization?.dualHeight ? { dualHeight: true } : {})
+      ...(L.optimization?.dualHeight ? { dualHeight: true } : {}),
+      ...(Number.isFinite(L.optimization?.handTarget) ? { handTarget: clamp(num(L.optimization.handTarget, 80), 0, 100) } : {})
     },
     ...(people.length ? { people } : {}),
     description: typeof L.description === 'string' ? L.description : undefined,
@@ -181,9 +181,9 @@ export function download(name: string, data: string | Blob, mime = 'application/
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** Bundle dự án: Layout + Camera + Risk + Score + BOM. */
+/** Bundle dự án: Layout + Camera + Risk + Score + Bảng thông số lắp đặt. */
 export const exportBundle = (l: Layout, score: Score) =>
-  JSON.stringify({ format: 'opticam-bundle', version: '1.0', exportedAt: new Date().toISOString(), layout: l, score, bom: buildBom(l) }, null, 2);
+  JSON.stringify({ format: 'opticam-bundle', version: '1.0', exportedAt: new Date().toISOString(), layout: l, score, cameraSchedule: buildCameraSchedule(l, score) }, null, 2);
 
 export function parseBundle(text: string): Layout {
   if (new Blob([text]).size > 5 * 1024 * 1024) throw new Error('File JSON vượt giới hạn 5 MB.');

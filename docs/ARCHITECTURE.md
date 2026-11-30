@@ -57,7 +57,7 @@ opticam/
 - `core/api.ts`: chuyển layout/ma trận thành payload, gửi `POST /api/v1/optimize`,
   chuẩn hóa response/diagnostics; timeout 15 giây hoặc lỗi sẽ fallback sang optimizer client.
 - `core/io.ts`: chuẩn hóa layout cũ/mới, tải file, export/parse bundle JSON.
-- `core/bom.ts`: BOM client và CSV.
+- `core/bom.ts`: Bảng thông số lắp đặt camera (Technical Camera Schedule) và xuất CSV.
 - `core/editor.ts`: thêm/xóa/resize vật cản, resize phòng, `rotateLayout90()` (tự động xoay 90° cùng chiều kim đồng hồ toàn bộ tường bao, đa giác, nội thất, camera, nét cọ, lối đi và người), `buildWallObstacle()` (dựng vách ngăn giữa 2 điểm) và `buildCustomLayout()` (sinh mặt bằng từ 4 dáng chuẩn + gói khởi tạo).
 
 ### Backend

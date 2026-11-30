@@ -3,58 +3,68 @@ import { CustomBlending, MeshStandardMaterial, NormalBlending, OneFactor, ZeroFa
 const observationShader = /* glsl */`
   varying vec3 observationWorld;
   uniform sampler2D observationDepth;
+  uniform sampler2D observationCameraData;
+  uniform float observationDataRows;
   uniform vec2 atlasTexel;
-  uniform mat4 observationMatrix[20];
-  uniform vec4 observationPositionRange[20];
-  uniform vec4 observationImage[20];
-  uniform vec4 observationRect[20];
   uniform int observationCount;
   uniform bool observationOpaque;
   uniform float ppmReference;
 
+  vec4 obsTexel(float col, float rowV) {
+    return texture2D(observationCameraData, vec2((col + 0.5) / 10.0, rowV));
+  }
+
   float observationQuality(vec3 world, vec3 normal) {
     float best = -1.0;
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < 256; i++) {
       if (i >= observationCount) break;
-      vec4 pose = observationPositionRange[i];
+      float rowV = (float(i) + 0.5) / observationDataRows;
+      vec4 pose = obsTexel(4.0, rowV);
       vec3 toCamera = pose.xyz - world;
-      float distance = length(toCamera);
-      if (distance > pose.w || dot(normal, toCamera) <= 0.0) continue;
-      mat4 sensor = observationMatrix[i];
-      vec4 projected = sensor * vec4(world, 1.0);
+      float distSq = dot(toCamera, toCamera);
+      if (distSq > pose.w * pose.w || dot(normal, toCamera) <= 0.0) continue;
+      float distance = sqrt(distSq);
+      vec4 image = obsTexel(5.0, rowV);
+      float ppm = image.z / max(distance, 0.001);
+      // Skip cameras that cannot beat the sharpest surface quality already found.
+      if (ppm <= best) continue;
+      mat4 obsMatrix = mat4(
+        obsTexel(0.0, rowV),
+        obsTexel(1.0, rowV),
+        obsTexel(2.0, rowV),
+        obsTexel(3.0, rowV)
+      );
+      vec4 projected = obsMatrix * vec4(world, 1.0);
       if (projected.w <= 0.0) continue;
       vec3 ndc = projected.xyz / projected.w;
       if (any(greaterThan(abs(ndc), vec3(1.0)))) continue;
-      vec4 rect = observationRect[i];
+      vec4 rect = obsTexel(6.0, rowV);
       vec2 uv = rect.xy + (ndc.xy * 0.5 + 0.5) * rect.zw;
       uv = clamp(uv, rect.xy + atlasTexel * 0.5, rect.xy + rect.zw - atlasTexel * 0.5);
       float storedDepth = texture2D(observationDepth, uv).r;
-      vec4 image = observationImage[i];
       float capturedDistance = image.x * image.y / (image.y - storedDepth * (image.y - image.x));
 
       // Evaluate at the fixed CCTV texel centre using the actual surface plane.
       // The observer's orbit camera never participates in this calculation.
       vec2 texelUv = (floor(uv / atlasTexel) + 0.5) * atlasTexel;
       vec2 sensorNdc = ((texelUv - rect.xy) / rect.zw) * 2.0 - 1.0;
-      vec3 rowX = vec3(sensor[0][0], sensor[1][0], sensor[2][0]);
-      vec3 rowY = vec3(sensor[0][1], sensor[1][1], sensor[2][1]);
-      vec3 forward = vec3(sensor[0][3], sensor[1][3], sensor[2][3]);
-      vec3 ray = forward + rowX * (sensorNdc.x / dot(rowX, rowX))
-        + rowY * (sensorNdc.y / dot(rowY, rowY));
+      vec3 ray = obsTexel(9.0, rowV).xyz + obsTexel(7.0, rowV).xyz * sensorNdc.x + obsTexel(8.0, rowV).xyz * sensorNdc.y;
       float denominator = dot(normal, ray);
       if (denominator >= -0.00001) continue;
       float expectedDistance = dot(world - pose.xyz, normal) / denominator;
       float tolerance = max(0.006, min(0.015, projected.w * 0.0008));
       if (expectedDistance > capturedDistance + tolerance) continue;
-      float ppm = image.z / max(distance, 0.001);
-      best = max(best, ppm);
+      best = ppm;
     }
     return best;
   }
 `;
 
+let nextObservationMaterialGroupId = 1;
+
 /** Attach the observation mask directly to the physical model's materials. */
 export function createObservationMaterials(uniforms: Record<string, IUniform>) {
+  const instanceId = nextObservationMaterialGroupId++;
   const originals = new Map<Material, { compile: Material['onBeforeCompile']; cacheKey: Material['customProgramCacheKey']; blending: Material['blending']; srcAlpha: Material['blendSrcAlpha']; dstAlpha: Material['blendDstAlpha'] }>();
   const restore = (material: Material) => {
     const original = originals.get(material)!;
@@ -75,7 +85,7 @@ export function createObservationMaterials(uniforms: Record<string, IUniform>) {
         const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         materials.forEach(material => { if (material instanceof MeshStandardMaterial) current.add(material); });
       });
-      for (const material of originals.keys()) if (!current.has(material)) restore(material);
+      for (const material of Array.from(originals.keys())) if (!current.has(material)) restore(material);
       current.forEach(material => {
         if (originals.has(material)) return;
         const compile = material.onBeforeCompile, cacheKey = material.customProgramCacheKey;
@@ -121,10 +131,10 @@ export function createObservationMaterials(uniforms: Record<string, IUniform>) {
             if (observationOpaque) gl_FragColor.a = 0.5 + 0.5 * surfacePpm / (surfacePpm + ppmReference);
           `);
         };
-        material.customProgramCacheKey = () => `${key}|opticam-world-observation-ppm`;
+        material.customProgramCacheKey = () => `${key}|opticam-world-observation-ppm:${instanceId}`;
         material.needsUpdate = true;
       });
     },
-    dispose() { for (const material of originals.keys()) restore(material); }
+    dispose() { for (const material of Array.from(originals.keys())) restore(material); }
   };
 }

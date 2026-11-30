@@ -215,3 +215,73 @@ All configurations below were evaluated identically under the preset camera coun
 | **`10_minW3_65_80_lam50` (Selected Balanced Production)** | `17/18` (`94.4%`) | 97.6% | 98.5% | **98.7%** | 92.6% | 6.6% | 1308.0 | 3.33 |
 
 - **Why `10_minW3_65_80_lam50` (`minW=3.0`) Was Selected:** Relative to `01_baseline_face_only`, it lifts `meanHandRed` (`93.8% -> 98.7%`) and `meanHandPri` (`86.5% -> 92.6%`) to their highest graded levels while cutting `meanHeadOnly` blind spots by **`44%`** (`11.8% -> 6.6%`), restoring KPI pass rate from **`8/18 -> 17/18`** and keeping `meanMinK` (`3.33`) within `+0.05` cameras of unconstrained face-only placement (saving `-0.61` cameras/store vs. the `3.94` binary cliff). Note that tightening `minWeightForHandCheck` to `3.5` remains available as a higher-KPI-throughput variant (`18/18` KPI, `98.2%` `meanHandRed`, `10.4%` `meanHeadOnly`).
+
+---
+
+## 7. Phase 5 (2026-11-30): Complete Constant Audit, `τ_Yellow` / `τ_Hand` 1% Proofs, High-`K` Dispersion & `5×24` / `5×50` Multi-Scale Validation (`v2`)
+
+Expanding OptiCam from `18` single-zone presets (`<= 108 m²`, `<= 20` cameras) to **24 store layouts** up to **2,000 m² (`EXP 24`, up to `100` cameras)**, **16-item tier-level CRAVED merchandising**, **unbounded camera budgets (`K = 4..100+`)**, and a **compulsory `1.0 m` (`handTarget`) KPI grading gate** invalidated several `v1` documentation gaps (`τ_Yellow` lacked a 1% elbow proof, `τ_Hand` was soft-only, and high-`K` corner cramping occurred at `K = 100`). Section 7 completes empirical validation for every active constant in the current release (`v2_ts_runner.ts` + [`run_v2_comprehensive_validation.py`](./scripts/run_v2_comprehensive_validation.py)).
+
+### 7.1 Complete App-Wide Numeric Constant Audit ([`v2_constants_audit.json`](./data/v2_constants_audit.json))
+
+1. **CRAVED 6-Axis Linear Consistency (`GOODS_CATALOG`, 16 Categories, [`craved.ts`](../frontend/src/core/craved.ts)):**
+   - Regressing assigned shelf weights `wmax ∈ [1.6, 4.8]` onto the 6 ordinal CRAVED dimensions `(C, R, A, V, E, D) ∈ {1..5}^6` yields **`R² = 0.9941` (`RMSE = 0.0842`, `max |err| = 0.213`, Spearman `ρ = 0.9859`, `p = 2.81e-12`)**:
+     `w_hat = -0.380 + 0.140·C + 0.102·R + 0.201·A + 0.368·V + 0.122·E + 0.155·D`.
+   - Even an unweighted mean of the 6 CRAVED axes fits `wmax` at `R² = 0.9660` (`RMSE = 0.2027`, slope `1.065`), cleanly separating `high >= 4.0` (`4.3–4.8`), `standard` (`2.9–3.5`), and `bulky < 2.3` (`1.6–2.0`).
+2. **Technical Camera Schedule Output ([`bom.ts`](../frontend/src/core/bom.ts)):**
+   - Exports actionable installation specifications (`id`, `name`, `mount` `Tường`/`Trần`, `(X, Y, Z)` coordinates in meters, `Pan°`/`Tilt°`, `FOV°`, `Resolution`, `Range`, and DORI/KPI summary), evaluating hardware efficiency strictly by camera count `K`.
+3. **Physical Optics & Geometry Bounds ([`camera.ts`](../frontend/src/core/camera.ts), [`optics.ts`](../frontend/src/core/optics.ts)):**
+   - Sensor aspect ratio `16:9` (`vfov = 2 atan(tan(fov/2)/(16/9))`), wall elevation bounds `[1.8, H_ceil - 0.3] m`, ceiling drop `[0.15, min(1.0, H_ceil - 1.8)] m`, IEC 62676-4 DORI ladder `[250, 125, 62.5, 25] PPM`, evaluation planes `FACE_Z = 1.6 m` and `HAND_Z = 1.0 m`.
+
+### 7.2 Coarse-to-Fine (`0–100%` -> `1%` Zoom) Proofs for `τ_Red = 95%`, `τ_Yellow = 80%`, & Compulsory `τ_Hand = 80%` ([`v2_23layouts_proofs.json`](./data/v2_23layouts_proofs.json), [`v2_tkpi_yellow_hand.json`](./data/v2_tkpi_yellow_hand.json))
+
+All `23` architecturally distinct present layouts (all `24` files in `data_samples/`, deduplicating `vn_co_nguoi_78m2` geometry duplicate; `22` stores `<= 223 m²` over `K = 1..10/12` plus `EXP 24 · 2,000 m²` over `K = 5..100`) and `50` multi-scale unseen Cohort-1 stores were scanned first at **`0% → 10% → … → 100%`** (`10%` step), then zoomed at **`1%` resolution** across the transition elbow:
+
+1. **Coarse `0–100%` Scan Across All `23` Present Layouts (`Min-K` on `22` compact + Budget Ratio on all `23`):**
+
+| Threshold | `0–50%` | `60%` | `70%` | `80%` | `90%` | `100%` | Coarse Elbow & Cliff |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **`τ_Red`** (`>=250 PPM`) | `3.23` (`0.77`) | `3.23` (`0.77`) | `3.23` (`0.77`) | `3.23` (`0.77`) | **`3.23` (`0.79`)** | `5.96` (`1.55`, `8.7%` inf) | Flat `0–90%`; sharp cliff in `[90..100%]` |
+| **`τ_Yellow`** (`>=125 PPM`) | `3.36` (`0.83`) | `3.36` (`0.83`) | `3.36` (`0.83`) | **`3.36` (`0.83`)** | `3.68` (`0.90`) | `7.09` (`1.81`, `26.1%` inf) | Zero marginal cost `0–80%`; ramps `82–100%` |
+| **`τ_Hand`** (`1.0 m`, `W>=3`) | `3.09` (`0.77`) | `3.14` (`0.78`) | `3.18` (`0.79`) | **`3.36` (`0.83`)** | `3.91` (`0.96`) | `8.77` (`2.19`, `52.2%` inf) | Head-Only drops `15.4%->11.1%` at `80%`; cliff at `90–100%` |
+
+2. **Fine `1%` Zoom Summary (Kneedle Elbow & `TOST` Capex Ratio Equivalence within `±0.08`):**
+
+| Metric & `1%` Range | Split | Fine Elbow | Joint Min | Selected Fixed Gate | `TOST` Selected vs Elbow (`±0.08` ratio) |
+|---|---|---:|---:|---|---|
+| **`τ_Red`** (`88–100%`) | `Present-23` / `Unseen-50` | **`95%`** / **`95%`** | `94%` / **`95%`** | **`95%`** | `Δratio = 0.000`, `p_tost = 0.0000` **(Equiv)** (`96%` spikes `+0.77–1.50` cams) |
+| **`τ_Yellow`** (`70–95%`) | `Present-23` / `Unseen-50` | `84%` / `89%` | `93%` / `87%` | **`80%`** | `Δratio = -0.011 / -0.018`, `p_tost <= 4e-5` **(Equiv)** (`70–81%` flat) |
+| **`τ_Hand`** (`65–95%`, `v1` -> `v2`) | `Present-23` / `Unseen-50` | `v1: 80/81%` · `v2: 85/86%` | `v2: 87/83%` | **`80%`** *(locked)* | `Δratio = -0.044 / -0.017`, `p_tost = 0.045 / 0.000` **(Equiv)** (`0.0%` infeasible) |
+
+### 7.3 Stage 1–3 Coordinated Parameter Tuning, `23`-Layout Ablation & High-`K` Dispersion ([`v2_tuning_sweep.csv`](./data/v2_tuning_sweep.csv), [`v2_23layouts_proofs.json`](./data/v2_23layouts_proofs.json))
+
+1. **Ablation Across All `23` Unique Present Layouts (`presetK`, Compulsory `Red+Yel+Hand`):**
+   - `hybrid_prev` (`dualHeight=false`): `52.2%` (`12/23`) All-3-KPI, `60.9%` (`14/23`) RY, `91.40%` Red, `85.71%` Hand, **`12.50%` Head-Only**.
+   - `kpi_prev_v1` (`dualHeight v1: yfs=0.80, λ_H=0.50, λ_HO=0, no aisle`): `87.0%` (`20/23`) All-3-KPI, `91.3%` (`21/23`) RY, `96.76%` Red, `91.89%` Hand, `6.60%` Head-Only.
+   - **`kpi_v2_tuned` (`yfs=0.65, λ_H=0.85, λ_HO=0.35, λ_R=2.0, λ_Y=1.0, aisleAnchors + K>=4 pool floor`):** **`91.3%` (`21/23`) All-3-KPI**, **`95.7%` (`22/23`) RY**, **`97.15%` Red**, **`93.84%` Hand**, **`4.36%` Head-Only** (`-65.1%` vs `hybrid_prev`, `-33.9%` vs `kpi_prev_v1`). *(Even prior to the `K>=4` pool fix, `11_hinge_20_10_67` on `store_60m2` `K=4` lifted Hand `81.0%->85.0%` and cut Head-Only `29->17` cells.)*
+2. **High-`K` Dispersion & Candidate Scaling (`K = 4..100` on `>= 200 m²` Multi-Room & `2,000 m²` Stores):**
+   - Without `K >= 4` dispersion (`sp4_no_spread`), cameras stack at **`0.00 m`** worst-case (`0.38 m` mean min pairwise separation, `97.5%` unique XY, `87.8%` hand coverage).
+   - With `crowdRadiusK = 0.45`, `hardSepFactor = 0.58`, `crowdWeight = 0.35`, `distBonusW = 0.25` (`sp0_cur`), **worst-case pairwise distance jumps to `1.52 m` (`2.58 m` mean, `100.0%` unique XY)**, raising `Hand` (`87.8% -> 89.3%`) and `W%` (`82.84% -> 82.94%`); neighboring configs (`sp1..sp3`) produce identical `82.94%` / `2.58 m` metrics, proving broad plateau insensitivity.
+   - Pairing coarse optical-class bucketing (`fov/30°`, `range/5 m`) with `minPerPool = max(240, K * 5)` for `K >= 4` and anchor-preserving `gridMaxStep` fixes the `K = 100` `EXP 24` (`2,000 m²`) pool starvation (`55` corner-stacked cams -> **`100` unique cams: `80` ceiling + `20` wall, `2.11 m` min pair dist, `98.8%` Red, `99.7%` Yellow in `1059 ms`**).
+
+### 7.4 `5 × 24 = 120` Preset Perturbation Folds & `5 × 50 = 250` Multi-Scale Unseen Validation ([`v2_5x24_results.json`](./data/v2_5x24_results.json), [`v2_5x50_unseen_results.json`](./data/v2_5x50_unseen_results.json))
+
+Every test below compares **`Base v2` (`0.65 / 0.80 / λ_Hand=0.50 / λ_HO=0 / no aisle`)** against **`Tuned v2` (`0.65 / 0.65 / λ_Hand=0.85 / λ_HO=0.35 / λ_Red=2.0 / λ_Yel=1.0 / aisleAnchors`)** using paired non-parametric Wilcoxon (`Holm-Bonferroni` adjusted), McNemar, rank-biserial `r`, `2,000×` bootstrap `95% CI`, and `±1.0 pp` `TOST` equivalence:
+
+| Cohort / Split (`N`) | Metric | `Base v2` Mean `[95% CI]` | `Tuned v2` Mean `[95% CI]` | `Δ (Tuned - Base)` | Effect `r` / `W-T-L` | `p_holm` / Proof |
+|---|---|---:|---:|---:|---|---|
+| **5×24 Perturbed (`N=120`)** | **1.0 m Hand %** | `92.01% [90.77, 93.11]` | **`94.29% [93.06, 95.32]`** | **`+2.28 pp`** | `r = +0.851` (`88/20/12`) | **`< 1e-6`** *(Sig ↑)* |
+| **5×24 Perturbed (`N=120`)** | **Head-Only %** ↓ | `6.42% [5.65, 7.27]` | **`4.13% [3.56, 4.75]`** | **`-2.29 pp` (`-35.7%`)** | `r = -0.820` (`91` reduced) | **`< 1e-6`** *(Sig ↓)* |
+| **5×24 Perturbed (`N=120`)** | Weighted DORI % | `94.35% [93.27, 95.30]` | `94.01% [92.92, 94.98]` | `-0.34 pp` | `p_tost = 0.0000` | **`TOST` Equiv (`±1 pp`)** |
+| **5×50 Unseen (`N=250`)** | **All-KPI Pass %** *(Red+Yel+Hand)* | `90.80%` (`227/250`) | **`94.00%` (`235/250`)** | **`+3.20 pp`** | Discordant **`12–4`** | `mcnemar p = 0.077` *(5/5 cohorts ↓ Min-K)* |
+| **5×50 Unseen (`N=250`)** | **1.0 m Hand %** | `96.34% [95.76, 96.86]` | **`98.13% [97.68, 98.54]`** | **`+1.79 pp`** | **`r = +0.804` (`167/57/26`)** | **`< 1e-6`** *(Sig ↑)* |
+| **5×50 Unseen (`N=250`)** | **Head-Only %** ↓ | `5.46% [4.81, 6.11]` | **`4.31%`** | **`-1.14 pp` (`-21.0%`)** | `r = -0.408` (`142` reduced) | **`< 1e-6`** *(Sig ↓)* |
+| **5×50 Unseen (`N=250`)** | Weighted DORI % | `96.17% [95.78, 96.55]` | `95.94% [95.55, 96.32]` | `-0.23 pp` | `p_tost = 0.0000` | **`TOST` Equiv (`±1 pp`)** |
+| **Unseen Large `600–2240 m²` (`N=30`)** | **All-KPI Pass %** | `90.00%` (`27/30`) | **`100.00%` (`30/30`)** | **`+10.0 pp`** | `3–0` (`+1.72 pp` Hand, `25/5/0`, `r=1.0`) | **`p_holm = 1.8e-5`**, Red `+0.61 pp`, `TOST p=0.00036` |
+
+- **Per-Fold & Per-Cohort Consistency:** Across all **5 independent unseen cohorts (`50` stores each, seeds `3001..3401`)**, `Tuned v2` improved or tied `All-KPI Pass` on **5/5 cohorts** (`96/92/92/92/98%` vs `96/88/86/92/92%`), improved `1.0 m` hand coverage on **5/5 cohorts**, cut `Head-Only` blind spots on **5/5 cohorts**, and lowered `mean_min_k` Capex on **5/5 cohorts** (`3.93/4.00/4.09/4.00/3.82` vs `3.96/4.14/4.14/4.07/3.84` cams). On **small `50–120 m²` stores (`n = 180`)**, `All-KPI` rose `95.0% -> 96.7%` and `Hand` rose `97.06% -> 98.74%` (`r = 0.814, p < 1e-16`); on **mid-size `140–380 m²` mini-marts (`n = 40`)**, `All-KPI` rose `72.5% -> 77.5%` and `Hand` rose `91.91% -> 94.24%`; on **large `600–2,240 m²` supermarkets (`n = 30`, `K=24..100`)**, **`All-KPI` reached `30/30 = 100.0%`**, `Hand` reached `99.63%` (`25/5/0`, `r = 1.000`), and even `Red` increased `+0.61 pp` (`96.72% -> 97.32%`).
+
+### 7.5 Production Integration Summary (`2026-11-30`)
+- Applied `11_hinge_20_10_67` + `K >= 4` candidate pool floor + fixed `handTarget = 80%` compulsory KPI gate across [`optics.ts`](../frontend/src/core/optics.ts), [`optimizer.ts`](../frontend/src/core/optimizer.ts), [`greedy_optimizer.py`](../backend/greedy_optimizer.py), [`main.py`](../backend/main.py), [`CameraCountOptimizer.tsx`](../frontend/src/components/CameraCountOptimizer.tsx), and [`Scorecard.tsx`](../frontend/src/components/Scorecard.tsx) (`aisleAnchors` gated cleanly on `dualHeight`, preserving exact `0.00e+00` bit parity on legacy `dualHeight=false` golden fixtures `MiniStop K=3 = 508.173397` and `Circle K K=3 = 655.852273`).
+- Additional scripts & datasets generated under `./paper_evaluation_2026-11-26/`: [`v2_ts_runner.ts`](./scripts/v2_ts_runner.ts), [`v2_multiscale_generator.py`](./scripts/v2_multiscale_generator.py), [`run_v2_comprehensive_validation.py`](./scripts/run_v2_comprehensive_validation.py), [`run_v2_coarse_to_fine_thresholds.py`](./scripts/run_v2_coarse_to_fine_thresholds.py), [`v2_constants_audit.json`](./data/v2_constants_audit.json), [`v2_tkpi_yellow_hand.json`](./data/v2_tkpi_yellow_hand.json), [`v2_tkpi_yellow_1pct.csv`](./data/v2_tkpi_yellow_1pct.csv), [`v2_tkpi_hand_1pct.csv`](./data/v2_tkpi_hand_1pct.csv), [`v2_23layouts_proofs.json`](./data/v2_23layouts_proofs.json), [`v2_tuning_sweep.csv`](./data/v2_tuning_sweep.csv), [`v2_tuning_sweep.json`](./data/v2_tuning_sweep.json), [`v2_5x24_results.json`](./data/v2_5x24_results.json), and [`v2_5x50_unseen_results.json`](./data/v2_5x50_unseen_results.json).
+

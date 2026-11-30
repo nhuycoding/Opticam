@@ -176,6 +176,7 @@ class OptimizationSettings(FiniteModel):
     algorithm: Literal["greedy", "hybrid", "kpi_hybrid"] = "kpi_hybrid"
     mounts: Literal["wall", "mixed", "ceiling"] = "mixed"
     dualHeight: bool = False
+    handTarget: float | None = Field(default=None, ge=0, le=100)
 
 
 class RoomZone(FiniteModel):
@@ -203,8 +204,8 @@ class RoomZone(FiniteModel):
 class LayoutData(FiniteModel):
     version: str = "1.0"
     name: str = "Layout"
-    widthM: float = Field(gt=0, le=40)
-    heightM: float = Field(gt=0, le=40)
+    widthM: float = Field(gt=0, le=80)
+    heightM: float = Field(gt=0, le=80)
     gridM: float = Field(default=0.5, ge=0.1, le=2)
     floorPolygon: list[tuple[float, float]] | None = Field(default=None, min_items=3, max_items=64)
     rooms: list[RoomZone] | None = Field(default=None, max_items=64)
@@ -214,7 +215,7 @@ class LayoutData(FiniteModel):
     obstacles: list[Obstacle] = Field(default_factory=list, max_items=500)
     risk: dict[str, float] = Field(default_factory=dict)
     riskStrokes: list[RiskStroke] = Field(default_factory=list, max_items=50000)
-    cameras: list[dict[str, Any]] = Field(default_factory=list, max_items=20)
+    cameras: list[dict[str, Any]] = Field(default_factory=list)
 
     class Config:
         extra = "allow"
@@ -269,8 +270,8 @@ class GridData(FiniteModel):
 
 
 class OptimizeRequest(FiniteModel):
-    cameraBudgetK: conint(strict=True, ge=1, le=20) = 3
-    cameraProfiles: list[CameraProfile] = Field(default_factory=list, max_items=20)
+    cameraBudgetK: conint(strict=True, ge=1) = 3
+    cameraProfiles: list[CameraProfile] = Field(default_factory=list)
     layout: LayoutData
     grid: GridData
     riskMatrix: list[list[float]]
@@ -324,13 +325,84 @@ def _wall_anchors(width: float, height: float, step: float, floor_polygon=None) 
     return list(points.values())
 
 
-def _camera_configurations(layout, profile, spacing):
+def _snap_to_floor_edge(x: float, y: float, width: float, height: float, floor_polygon=None) -> tuple[float, float]:
+    if not floor_polygon or len(floor_polygon) < 3:
+        return round(max(0.0, min(width, x)), 2), round(max(0.0, min(height, y)), 2)
+    best_x, best_y, best_d2 = x, y, float("inf")
+    n = len(floor_polygon)
+    for i in range(n):
+        ax, ay = floor_polygon[i]
+        bx, by = floor_polygon[(i + 1) % n]
+        vx, vy = bx - ax, by - ay
+        l2 = vx * vx + vy * vy
+        t = 0.0 if l2 <= 1e-12 else max(0.0, min(1.0, ((x - ax) * vx + (y - ay) * vy) / l2))
+        px, py = ax + vx * t, ay + vy * t
+        d2 = (x - px) ** 2 + (y - py) ** 2
+        if d2 < best_d2:
+            best_d2, best_x, best_y = d2, px, py
+    return round(best_x, 2), round(best_y, 2)
+
+
+def _aisle_anchor_points(layout) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
+    shelves = [o for o in layout.obstacles if o.type == "shelf" and o.elev >= 1.2]
+    if len(shelves) < 2:
+        return [], []
+    boxes = []
+    for o in shelves:
+        rp = math.radians(o.angle)
+        c, s = abs(math.cos(rp)), abs(math.sin(rp))
+        cx, cy = o.x + o.w / 2.0, o.y + o.h / 2.0
+        ex, ey = (o.w / 2.0) * c + (o.h / 2.0) * s, (o.w / 2.0) * s + (o.h / 2.0) * c
+        boxes.append((cx - ex, cx + ex, cy - ey, cy + ey))
+    xs, ys = set(), set()
+    wall_pts, ceil_pts = [], []
+    fp = layout.floorPolygon
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            ax0, ax1, ay0, ay1 = boxes[i]
+            bx0, bx1, by0, by1 = boxes[j]
+            ov_y = min(ay1, by1) - max(ay0, by0)
+            gap_x = max(ax0, bx0) - min(ax1, bx1)
+            if ov_y >= 0.8 and 0.6 <= gap_x <= 2.4:
+                mx = round((min(ax1, bx1) + gap_x * 0.5) * 4) / 4
+                if mx not in xs:
+                    xs.add(mx)
+                    ylo, yhi = max(0.5, min(ay0, by0)), min(layout.heightM - 0.5, max(ay1, by1))
+                    wall_pts.append(_snap_to_floor_edge(mx, 0.0, layout.widthM, layout.heightM, fp))
+                    wall_pts.append(_snap_to_floor_edge(mx, layout.heightM, layout.widthM, layout.heightM, fp))
+                    for frac in (0.15, 0.5, 0.85):
+                        cy = round((ylo + (yhi - ylo) * frac) * 4) / 4
+                        if not fp or point_in_floor((mx, cy), fp):
+                            ceil_pts.append((mx, cy))
+            ov_x = min(ax1, bx1) - max(ax0, bx0)
+            gap_y = max(ay0, by0) - min(ay1, by1)
+            if ov_x >= 0.8 and 0.6 <= gap_y <= 2.4:
+                my = round((min(ay1, by1) + gap_y * 0.5) * 4) / 4
+                if my not in ys:
+                    ys.add(my)
+                    xlo, xhi = max(0.5, min(ax0, bx0)), min(layout.widthM - 0.5, max(ax1, bx1))
+                    wall_pts.append(_snap_to_floor_edge(0.0, my, layout.widthM, layout.heightM, fp))
+                    wall_pts.append(_snap_to_floor_edge(layout.widthM, my, layout.widthM, layout.heightM, fp))
+                    for frac in (0.15, 0.5, 0.85):
+                        cx = round((xlo + (xhi - xlo) * frac) * 4) / 4
+                        if not fp or point_in_floor((cx, my), fp):
+                            ceil_pts.append((cx, my))
+    return wall_pts, ceil_pts
+
+
+def _camera_configurations(layout, profile, spacing, pan_step=30, tilt_cap=99):
     configurations = []
+    seen_anchor = set()
     mode = layout.optimization.mounts
     wall_tilt = profile.get("tilt", 20)
-    wall_tilts = list(dict.fromkeys([wall_tilt, max(0, wall_tilt - 15), min(90, wall_tilt + 15)]))
-    ceiling_tilts = list(dict.fromkeys([35, 55, 75, 90] + ([profile["tilt"]] if "tilt" in profile else [])))
+    wall_tilts = list(dict.fromkeys([wall_tilt, max(0, wall_tilt - 15), min(90, wall_tilt + 15)]))[:tilt_cap]
+    ceiling_tilts = list(dict.fromkeys([35, 55, 75, 90] + ([profile["tilt"]] if "tilt" in profile else [])))[:tilt_cap]
+    aisle_wall, aisle_ceil = _aisle_anchor_points(layout) if layout.optimization.dualHeight else ([], [])
     def add(x, y, mount, tilts):
+        akey = f"{mount}:{x:.2f},{y:.2f}"
+        if akey in seen_anchor:
+            return
+        seen_anchor.add(akey)
         if layout.rooms and any((not rm.monitor) and point_in_floor((x, y), rm.polygon) for rm in layout.rooms):
             return
         drop = min(profile.get("ceilingDrop", 0.15), layout.ceilingHeight - 1.8)
@@ -341,11 +413,14 @@ def _camera_configurations(layout, profile, spacing):
             polygon = layout.floorPolygon or [(0, 0), (layout.widthM, 0), (layout.widthM, layout.heightM), (0, layout.heightM)]
             if not all(point_in_floor((x + dx, y + dy), polygon) for dx, dy in [(0,0),(.12,0),(-.12,0),(0,.12),(0,-.12)]):
                 return
+        phase = ((round(x + y) & 1) * (pan_step / 2.0)) if pan_step >= 60 else 0.0
         for tilt in tilts:
-            for pan in range(0, 360, 30):
-                configurations.append({**profile, "x": x, "y": y, "pan": float(pan), "tilt": tilt, "mount": mount, "height": height, **({"ceilingDrop": drop} if mount == "ceiling" else {})})
+            for pan in range(0, 360, pan_step):
+                configurations.append({**profile, "x": x, "y": y, "pan": float((pan + phase) % 360), "tilt": tilt, "mount": mount, "height": height, **({"ceilingDrop": drop} if mount == "ceiling" else {})})
     if mode != "ceiling":
         for x, y in _wall_anchors(layout.widthM, layout.heightM, spacing, layout.floorPolygon):
+            add(x, y, "wall", wall_tilts)
+        for x, y in aisle_wall:
             add(x, y, "wall", wall_tilts)
     if mode != "wall":
         nx, ny = max(1, math.ceil(layout.widthM / max(1, spacing))), max(1, math.ceil(layout.heightM / max(1, spacing)))
@@ -354,6 +429,8 @@ def _camera_configurations(layout, profile, spacing):
                 x, y = layout.widthM * (ix + 0.5) / nx, layout.heightM * (iy + 0.5) / ny
                 if not layout.floorPolygon or point_in_floor((x, y), layout.floorPolygon):
                     add(x, y, "ceiling", ceiling_tilts)
+        for x, y in aisle_ceil:
+            add(x, y, "ceiling", ceiling_tilts)
     return configurations
 
 
@@ -374,18 +451,51 @@ def optimize_layout(request: OptimizeRequest) -> dict[str, Any]:
 
     anchor_step = max(grid, 0.5)
     profile_cache = {}
-    unique = len({json.dumps({k: v for k, v in p.items() if k != "mount"}, sort_keys=True) for p in profiles}) or 1
-    cap = max(1, min(math.floor(12_000 / unique), math.floor(1_500_000 / unique / max(1, len(cells)))))
+    budget_k = request.cameraBudgetK
+    raw_specs = [{k: v for k, v in p.items() if k != "mount"} for p in profiles]
+    raw_unique = len({json.dumps(s, sort_keys=True) for s in raw_specs}) or 1
+
+    def _bucket_key_spec(s: dict[str, Any]) -> dict[str, Any]:
+        if raw_unique <= 3:
+            return s
+        b = {k: v for k, v in s.items() if k not in ("tilt", "height", "model")}
+        if "fov" in b:
+            b["fov"] = round(b["fov"] / 30) * 30
+        if "range" in b:
+            b["range"] = round(b["range"] / 5) * 5
+        return b
+
+    bucket_specs = [_bucket_key_spec(s) for s in raw_specs]
+    unique = len({json.dumps(s, sort_keys=True) for s in bucket_specs}) or 1
+    min_per_pool = min(2000, max(240, budget_k * 5)) if budget_k >= 4 else 1
+    max_cells_budget = 2_400_000 if budget_k >= 4 else 1_500_000
+    cap = max(min_per_pool, min(math.floor(12_000 / unique), math.floor(max_cells_budget / unique / max(1, len(cells)))))
+    area = max(1.0, layout.widthM * layout.heightM)
+    min_anchors = math.ceil(budget_k * 1.35) if budget_k >= 4 else 0
+
     candidate_groups = []
-    for profile in profiles:
-        spec = {k: v for k, v in profile.items() if k != "mount"}
-        key = json.dumps(spec, sort_keys=True)
+    for idx, bspec in enumerate(bucket_specs):
+        key = json.dumps(bspec, sort_keys=True)
         if key not in profile_cache:
+            spec = raw_specs[idx] if raw_unique <= 3 else {**raw_specs[idx], **bspec}
             step = max(grid, 0.5)
+            anchor_max_step = max(step, math.sqrt(area / min_anchors)) if min_anchors > 0 else step
+            spatial_max = max(step, min(4.0, math.sqrt(area / 16.0)), anchor_max_step)
+            grid_max_step = max(spatial_max, math.sqrt(area / max(8.0, budget_k * 1.25))) if budget_k >= 4 else max(layout.widthM, layout.heightM) * 2
             candidates = _camera_configurations(layout, spec, step) if cells else []
-            while len(candidates) > cap and step < max(layout.widthM, layout.heightM) * 2:
-                step *= 2
-                candidates = _camera_configurations(layout, spec, step)
+            if len(candidates) > cap:
+                while len(candidates) > cap and step < spatial_max:
+                    step = min(spatial_max, step * 2)
+                    candidates = _camera_configurations(layout, spec, step)
+                cur_a_step, cur_t_cap = 30, 99
+                for a_step, t_cap in ((45, 2), (60, 2), (90, 1)):
+                    if len(candidates) <= cap:
+                        break
+                    cur_a_step, cur_t_cap = a_step, t_cap
+                    candidates = _camera_configurations(layout, spec, step, a_step, t_cap)
+                while len(candidates) > cap and step < grid_max_step:
+                    step = min(grid_max_step, step * 1.25)
+                    candidates = _camera_configurations(layout, spec, step, cur_a_step, cur_t_cap)
             if len(candidates) > cap:
                 candidates = [candidates[math.floor(i * len(candidates) / cap)] for i in range(cap)]
             anchor_step = max(anchor_step, step)
@@ -395,6 +505,7 @@ def optimize_layout(request: OptimizeRequest) -> dict[str, Any]:
         candidate_groups[0] if candidate_groups else [], cells, request.cameraBudgetK,
         camera_candidate_groups=candidate_groups, algorithm=layout.optimization.algorithm,
         dual_height=layout.optimization.dualHeight,
+        hand_target=layout.optimization.handTarget,
     )
     diagnostics = {**coverage["diagnostics"], "ms": (time.perf_counter() - started) * 1000}
     cameras = [
@@ -424,12 +535,19 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/api/v1/optimize")
-def optimize_camera_layout(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+def _parse_body_model(model_cls: type[FiniteModel], raw_payload: Any):
+    """Parse JSON body dictionaries explicitly with Pydantic v1 models (safe under PEP 563)."""
+    if isinstance(raw_payload, model_cls):
+        return raw_payload
     try:
-        req = OptimizeRequest.parse_obj(payload)
+        return model_cls.parse_obj(raw_payload)
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=exc.errors()) from exc
+
+
+@app.post("/api/v1/optimize")
+def optimize_camera_layout(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    req = _parse_body_model(OptimizeRequest, payload)
     return optimize_layout(req)
 
 
@@ -445,9 +563,10 @@ def _safe_filename(filename: str) -> str:
 
 @app.post("/api/v1/layouts/save")
 def save_layout(
-    payload: LayoutData,
+    payload: dict[str, Any] = Body(...),
     filename: str = Query(default="layout_v1.json", max_length=110),
 ) -> dict[str, str]:
+    layout = _parse_body_model(LayoutData, payload)
     safe_name = _safe_filename(filename)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     target_path = DATA_DIR / safe_name
@@ -455,7 +574,7 @@ def save_layout(
     try:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=DATA_DIR, suffix=".tmp", delete=False) as output:
             temporary_path = Path(output.name)
-            json.dump(payload.dict(), output, ensure_ascii=False, indent=2)
+            json.dump(layout.dict(), output, ensure_ascii=False, indent=2)
         with _SAVE_LOCK:
             for attempt in range(10):
                 try:
@@ -486,86 +605,112 @@ def load_layout(filename: str = Query(default="layout_v1.json", max_length=110))
 def generate_bom_data(layout: LayoutData) -> dict[str, Any]:
     cameras = layout.cameras
     rows: list[dict[str, Any]] = []
-    pos = next((o for o in layout.obstacles if o.type == "pos"), None)
-    nx = pos.x + pos.w / 2 if pos else 0
-    ny = pos.y + pos.h / 2 if pos else 0
 
     for camera in cameras:
-        cable_m = math.ceil((abs(float(camera.get("x", 0)) - nx)
-                             + abs(float(camera.get("y", 0)) - ny)
-                             + float(camera.get("height", 2.4)) + 3) * 1.1)
+        mount = "ceiling" if camera.get("mount") == "ceiling" else "wall"
+        height = float(camera.get("height", 2.4))
+        model = str(camera.get("model", "Dome IP 4MP"))
         rows.append(
             {
                 "id": str(camera.get("id", f"CAM-{len(rows) + 1:02}")),
+                "name": model,
+                "mount": mount,
+                "mountLabel": "Trần" if mount == "ceiling" else "Tường",
                 "x": float(camera.get("x", 0)),
                 "y": float(camera.get("y", 0)),
-                "height": float(camera.get("height", 2.4)),
+                "z": height,
+                "height": height,
                 "pan": float(camera.get("pan", camera.get("pan_angle", 0))),
+                "tilt": float(camera.get("tilt", 45 if mount == "ceiling" else 20)),
                 "fov": float(camera.get("fov", 85)),
-                "mount": camera.get("mount", "wall"),
-                "tilt": camera.get("tilt", 45 if camera.get("mount") == "ceiling" else 20),
+                "res": int(float(camera.get("res", 2560))),
+                "range": float(camera.get("range", 10)),
                 "target": str(camera.get("target", "Giám sát bổ sung")),
-                "model": str(camera.get("model", "Dome IP 4MP")),
-                "cableM": cable_m,
+                "model": model,
             }
         )
 
-    total_cable = sum(row["cableM"] for row in rows)
+    wall_cameras = sum(1 for row in rows if row["mount"] == "wall")
+    ceiling_cameras = len(rows) - wall_cameras
     return {
         "rows": rows,
         "totalCameras": len(rows),
-        "totalCableM": total_cable,
-        "totalCostVnd": len(rows) * 1_250_000 + (1_500_000 if rows else 0),
-        "poePorts": len(rows),
+        "summary": {
+            "totalCameras": len(rows),
+            "wallCameras": wall_cameras,
+            "ceilingCameras": ceiling_cameras,
+        },
     }
 
 
 @app.post("/api/v1/bom/export")
 def export_bom(
-    payload: LayoutData,
+    payload: dict[str, Any] = Body(...),
     format: Literal["json", "csv", "xlsx"] = Query(default="json"),
 ) -> Any:
-    bom = generate_bom_data(payload)
+    layout = _parse_body_model(LayoutData, payload)
+    schedule = generate_bom_data(layout)
     if format == "json":
-        return bom
+        return schedule
 
-    headers = ["Mã camera", "X (m)", "Y (m)", "Cao độ (m)", "Kiểu lắp", "Góc chúc (độ)", "Góc xoay (độ)",
-               "FOV (độ)", "Mục tiêu", "Model", "Cáp dự kiến (m)"]
+    headers = [
+        "Mã camera",
+        "Tên / Model",
+        "Kiểu lắp",
+        "X (m)",
+        "Y (m)",
+        "Z (m)",
+        "Pan (°)",
+        "Tilt (°)",
+        "FOV (°)",
+        "Độ phân giải (px)",
+        "Tầm xa (m)",
+        "Mục tiêu",
+    ]
     def spreadsheet_value(value):
         if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r", "\n")):
             return "'" + value
         return value
 
-    rows = [[spreadsheet_value(row[key]) for key in ("id", "x", "y", "height", "mount", "tilt", "pan", "fov", "target", "model", "cableM")]
-            for row in bom["rows"]]
+    rows = [
+        [
+            spreadsheet_value(row[key])
+            for key in ("id", "name", "mountLabel", "x", "y", "z", "pan", "tilt", "fov", "res", "range", "target")
+        ]
+        for row in schedule["rows"]
+    ]
+    summary = schedule["summary"]
+    summary_text = f'{summary["totalCameras"]} camera ({summary["wallCameras"]} tường / {summary["ceilingCameras"]} trần)'
+    summary_row = ["TỔNG HỢP", summary_text, "", "", "", "", "", "", "", "", "", ""]
+
     if format == "csv":
         stream = io.StringIO()
         stream.write("\ufeff")
         writer = csv.writer(stream)
         writer.writerow(headers)
         writer.writerows(rows)
-        writer.writerow(["TỔNG", "", "", "", "", "", "", "", "", f'{bom["totalCameras"]} camera', bom["totalCableM"]])
+        writer.writerow(summary_row)
         stream.seek(0)
         return StreamingResponse(
             iter([stream.getvalue()]),
             media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": 'attachment; filename="OptiCam_BOM_Report.csv"'},
+            headers={"Content-Disposition": 'attachment; filename="OptiCam_Camera_Schedule.csv"'},
         )
 
     workbook = Workbook()
     sheet = workbook.active
-    sheet.title = "Bao_Cao_BOM"
+    sheet.title = "Thong_So_Lap_Dat"
     sheet.append(headers)
     for row in rows:
         sheet.append(row)
-    sheet.append(["TỔNG", "", "", "", "", "", "", "", "", f'{bom["totalCameras"]} camera', bom["totalCableM"]])
+    sheet.append(summary_row)
     output = io.BytesIO()
     workbook.save(output)
     output.seek(0)
     return StreamingResponse(
         output,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": 'attachment; filename="OptiCam_BOM_Report.xlsx"'},
+        headers={"Content-Disposition": 'attachment; filename="OptiCam_Camera_Schedule.xlsx"'},
     )
 
 
@@ -607,17 +752,18 @@ def _heatmap(layout: LayoutData) -> dict[str, Any]:
 
 @app.post("/api/v1/project/export")
 def export_project(
-    payload: ProjectExportRequest,
+    payload: dict[str, Any] = Body(...),
     download_file: bool = Query(default=False),
 ) -> Any:
-    layout = payload.layout
+    req = _parse_body_model(ProjectExportRequest, payload)
+    layout = req.layout
     bom = generate_bom_data(layout)
     bundle = {
         "format": "opticam-bundle",
         "version": "1.0",
         "exportedAt": datetime.now(timezone.utc).isoformat(),
         "layout": layout.dict(),
-        "score": payload.score,
+        "score": req.score,
         "bom": bom,
         "heatmap": _heatmap(layout),
     }

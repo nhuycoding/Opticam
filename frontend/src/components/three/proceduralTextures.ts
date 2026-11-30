@@ -309,3 +309,36 @@ export function createPackagingLabelTexture(): CanvasTexture | null {
   texture.wrapT = ClampToEdgeWrapping;
   return texture;
 }
+
+const TEXTURE_CACHE = new Map<string, CanvasTexture | null>();
+function cachedTexture(key: string, factory: () => CanvasTexture | null): CanvasTexture | null {
+  if (!TEXTURE_CACHE.has(key)) {
+    const tex = factory();
+    if (tex) tex.dispose = () => {};
+    TEXTURE_CACHE.set(key, tex);
+  }
+  return TEXTURE_CACHE.get(key) ?? null;
+}
+
+export const getCachedFloorTileTexture = () => cachedTexture('floor', createFloorTileTexture);
+export const getCachedFloorRoughnessTexture = () => cachedTexture('floorRough', createFloorRoughnessTexture);
+export const getCachedWallPlasterTexture = () => cachedTexture('wall', createWallPlasterTexture);
+export const getCachedWoodTexture = () => cachedTexture('wood', createWoodTexture);
+export const getCachedCeilingTileTexture = () => cachedTexture('ceiling', createCeilingTileTexture);
+export const getCachedSoftShadowTexture = () => cachedTexture('shadow', createSoftShadowTexture);
+
+const WARMUP_STEPS = [
+  getCachedFloorTileTexture,
+  getCachedFloorRoughnessTexture,
+  getCachedWallPlasterTexture,
+  getCachedWoodTexture,
+  getCachedCeilingTileTexture,
+  getCachedSoftShadowTexture,
+];
+
+/** Pre-bakes a single procedural texture per idle slice during 2.5D setup. */
+export function warmNextProceduralTexture(step: number): boolean {
+  if (step < 0 || step >= WARMUP_STEPS.length) return false;
+  WARMUP_STEPS[step]();
+  return true;
+}

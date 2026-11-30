@@ -133,4 +133,35 @@ describe('scene editing and navigation guards', () => {
     expect(renderer.root.findAllByType('pointLight' as any)).toHaveLength(0);
   });
 
+  it('mounts fixtures and shelf products progressively across warmup stages and defaults to full scene when omitted', () => {
+    const p = props();
+    const total = p.layout.obstacles.length;
+    act(() => { renderer = create(<StoreScene {...p} hidden warmupStage={0} />); });
+    expect(renderer.root.findAllByType(Fixture3D)).toHaveLength(0);
+    act(() => renderer.update(<StoreScene {...p} hidden warmupStage={1} />));
+    expect(renderer.root.findAllByType(Fixture3D)).toHaveLength(Math.ceil(total * 0.25));
+    expect(renderer.root.findAllByType(Fixture3D).every(f => f.props.showProducts === false)).toBe(true);
+    act(() => renderer.update(<StoreScene {...p} hidden={false} warmupStage={4} />));
+    expect(renderer.root.findAllByType(Fixture3D)).toHaveLength(total);
+    expect(renderer.root.findAllByType(Fixture3D).filter(f => f.props.showProducts === true)).toHaveLength(Math.ceil(total * 0.34));
+    act(() => renderer.update(<StoreScene {...p} hidden={false} />));
+    expect(renderer.root.findAllByType(Fixture3D)).toHaveLength(total);
+    expect(renderer.root.findAllByType(Fixture3D).every(f => f.props.showProducts === true)).toBe(true);
+  });
+
+  it('disables orbit and drag interaction in walk mode while showing the store ceiling', () => {
+    const p = props();
+    act(() => { renderer = create(<StoreScene {...p} navMode="walk" />); });
+    expect(mocks.controls[0].enabled).toBe(false);
+    expect(mocks.controls[0].mouseButtons.LEFT).toBeNull();
+    expect(renderer.root.findAllByType(DraggableObject3D).every(node => node.props.enabled === false)).toBe(true);
+    const physicalCeiling = renderer.root.findAllByType('group' as any).find(node => node.props.userData?.physicalCeiling);
+    expect(physicalCeiling?.props.visible).toBe(true);
+    expect(mocks.state.camera.position.y).toBeCloseTo(1.65, 2);
+
+    act(() => renderer.update(<StoreScene {...p} navMode="freecam" />));
+    expect(mocks.controls[0].enabled).toBe(false);
+    expect(physicalCeiling?.props.visible).toBe(false);
+  });
+
 });

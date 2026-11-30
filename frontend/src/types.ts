@@ -116,7 +116,7 @@ export interface Layout {
   widthM: number; heightM: number; gridM: number; pixelsPerMeter: number;
   targetHeight: TargetHeight;
   ceilingHeight?: number;
-  optimization?: { algorithm: OptimizationAlgorithm; mounts: 'wall' | 'mixed' | 'ceiling'; dualHeight?: boolean };
+  optimization?: { algorithm: OptimizationAlgorithm; mounts: 'wall' | 'mixed' | 'ceiling'; dualHeight?: boolean; handTarget?: number };
   floorPolygon?: [number, number][];
   rooms?: RoomZone[];
   description?: string;
@@ -139,6 +139,7 @@ export interface Score {
   redMinPpm: number;
   weighted: number;              // Σ W × Score_DORI
   handCoverage?: number;         // % ô ưu tiên (W ≥ 2) đạt tầm tay 1.0 m (≥ 62.5 PPM)
+  handPriorityCells?: number;    // số ô ưu tiên (W ≥ 3) cần kiểm tra tầm tay 1.0 m
   headOnlyCells?: number; headOnlyPct?: number;
   cams: number; ms: number;
 }

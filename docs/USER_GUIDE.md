@@ -119,8 +119,8 @@ hiện chưa ảnh hưởng heatmap/KPI hoặc phương án tối ưu, và chưa
 
 - Import/Export JSON trên UI xử lý layout/bundle trong trình duyệt; dữ liệu không tự gửi
   lên backend để lưu.
-- API backend Save/Load, BOM CSV/XLSX và project import/export được mô tả tại
+- API backend Save/Load, Technical Camera Schedule CSV/XLSX và project import/export được mô tả tại
   [API_CONTRACT.md](API_CONTRACT.md), hiện cần gọi qua Swagger UI hoặc HTTP client.
-- BOM là ước tính theo giả định tuyến cáp Manhattan; cần khảo sát công trình trước khi đặt mua.
+- Bảng thông số lắp đặt camera chỉ xuất thông số kỹ thuật lắp đặt và độ phủ DORI/KPI (không dự toán dây cáp hay đơn giá phần cứng).
 - FOV vẽ trên Canvas được giới hạn bán kính hiển thị 6 m để dễ quan sát; phép tính sử dụng
   tầm xa camera đã cấu hình.

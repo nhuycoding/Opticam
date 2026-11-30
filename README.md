@@ -2,7 +2,7 @@
 
 [![Engine](https://img.shields.io/badge/Solver-kpi__hybrid%20(TS%20%2B%20Python%200.00e%2B00%20parity)-1f6feb)](#-abstract-for-quick-understanding)
 [![Scale](https://img.shields.io/badge/Scale-50%E2%80%932%2C000%20m%C2%B2%20%7C%20K%3D1..100%2B%20cams-2ea043)](#-abstract-for-quick-understanding)
-[![MILP Gap](https://img.shields.io/badge/MILP%20Optimality-99.19%25%20Dev%20%7C%2098.82%25%20Held--Out-8957e5)](paper_evaluation_2026-11-26/APPLIED_ENGINEERING_PAPER.md)
+[![MILP Gap](https://img.shields.io/badge/MILP%20Optimality-99.19%25%20Dev%20%7C%2098.82%25%20Held--Out-8957e5)](paper_evaluation_2026-11-26/COMPREHENSIVE_EVALUATION_OVERVIEW.md)
 
 ## Executive Abstract (Quick Understanding)
 
@@ -26,7 +26,7 @@ flowchart LR
 | **Multi-Scale Unseen Validation** | `5 × 50 = 250` unseen (`50–2,240 m²`) + `5 × 24 = 120` perturbed | `Hand` **`+1.79 pp` / `+2.28 pp`** ($p_{\text{Holm}} < 10^{-6}$); **`100% (30/30)`** on `600–2,240 m²` mega-stores |
 | **High-`K` Supermarket Stress Test** | `EXP 24` (`56 × 40 m`, `2,000 m²`, `K = 100` cams) | **`100` unique cams** (`80` ceiling + `20` wall, `min pair = 2.11 m`, `98.8%` Red) in **`1,059 ms`** |
 
-> **Tóm tắt tiếng Việt:** **OptiCam-Retail** là ứng dụng web dựng mặt bằng cửa hàng 2.5D/3D (React / Konva / Three.js) và bộ tối ưu CCTV `kpi_hybrid` (TypeScript Web Worker + FastAPI Python đồng bộ `0.00e+00`) theo chuẩn **IEC 62676-4 (PPM / DORI)** và mô hình rủi ro trộm cắp **CRAVED**. Phiên bản `v2` mở rộng lên **24 mẫu cửa hàng** (tới `2,000 m²`), ngân sách **không giới hạn `K = 1..100+` camera**, ngưỡng KPI **bắt buộc `Tầm tay 1.0 m ≥ 80%`**, chế độ **Đi bộ (`Walk`) / `Freecam` 3D**, và bộ chứng minh khoa học cấp bài báo tại [APPLIED_ENGINEERING_PAPER.md](paper_evaluation_2026-11-26/APPLIED_ENGINEERING_PAPER.md).  
+> **Tóm tắt tiếng Việt:** **OptiCam-Retail** là ứng dụng web dựng mặt bằng cửa hàng 2.5D/3D (React / Konva / Three.js) và bộ tối ưu CCTV `kpi_hybrid` (TypeScript Web Worker + FastAPI Python đồng bộ `0.00e+00`) theo chuẩn **IEC 62676-4 (PPM / DORI)** và mô hình rủi ro trộm cắp **CRAVED**. Phiên bản `v2` mở rộng lên **24 mẫu cửa hàng** (tới `2,000 m²`), ngân sách **không giới hạn `K = 1..100+` camera**, ngưỡng KPI **bắt buộc `Tầm tay 1.0 m ≥ 80%`**, chế độ **Đi bộ (`Walk`) / `Freecam` 3D**, và bộ kiểm định thực nghiệm tại [COMPREHENSIVE_EVALUATION_OVERVIEW.md](paper_evaluation_2026-11-26/COMPREHENSIVE_EVALUATION_OVERVIEW.md).  
 > *(Xem nhanh giải thích mọi thuật ngữ kỹ thuật tại [GLOSSARY.md](GLOSSARY.md).)*
 
 ---
@@ -84,7 +84,6 @@ cd ..
 
 ## Tài liệu
 
-- **[Bài báo Kỹ thuật Ứng dụng hoàn chỉnh (`v2`)](paper_evaluation_2026-11-26/APPLIED_ENGINEERING_PAPER.md)** — tài liệu tổng hợp cấp bài báo khoa học: định nghĩa bài toán, công thức toán học, kiến trúc song song WebGL/TS/Python, chứng minh ngưỡng `0→10→…→100%` + `1%`, HiGHS MILP, Roache GCI, Sobol, đối chứng 5 bài báo (`N=50`), thử nghiệm `5×24` + `5×50` tới `2,240 m²` / `K=100` và toàn bộ trích dẫn `[1]–[15]`.
 - [Tổng quan toàn dự án (Project Overview)](PROJECT_OVERVIEW.md) — kiến trúc `v2`, `kpi_hybrid` + `DUAL_HEIGHT_SCORING`, `13` loại nội thất CRAVED, danh sách **24 mặt bằng mẫu (`23` kiến trúc)** và tóm tắt thực nghiệm.
 - [Báo cáo Nghiên cứu Phase 1–5 (`v2`)](paper_evaluation_2026-11-26/COMPREHENSIVE_EVALUATION_OVERVIEW.md) — số liệu chi tiết toàn bộ Phase 1–5 (`2026-11-26` → `2026-11-30`).
 - [Tóm tắt trình bày (Khách hàng / Giảng viên)](paper_evaluation_2026-11-26/PRESENTATION_ABSTRACT.md) — bản giải thích [cho khách hàng](paper_evaluation_2026-11-26/ABSTRACT_CUSTOMER.md) và [cho giảng viên hướng dẫn](paper_evaluation_2026-11-26/ABSTRACT_PROFESSOR.md).
@@ -102,7 +101,7 @@ data_samples/               24 store layout JSON templates (23 unique geometries
 docs/                       User guide, architecture, mathematical formulas, API contract, research notes
 frontend/                   React 18 / Konva 2.5D, Three.js 3D (Orbit/Walk/Freecam/POV), Vitest suites
 legacy_pygame/              Legacy Pygame prototype (reference only)
-paper_evaluation_2026-11-26/ Complete Phase 1-5 scientific evaluation, HiGHS MILP, v2 proofs & APPLIED_ENGINEERING_PAPER.md
+paper_evaluation_2026-11-26/ Complete Phase 1-5 scientific evaluation, HiGHS MILP, and v2 proofs
 results/                    Generated experiment CSV outputs
 scripts/                    Sample layout generation utilities
 ```
@@ -120,4 +119,4 @@ scripts/                    Sample layout generation utilities
   - **Kiểm tra 2 cao độ `v2` (`DUAL_HEIGHT_SCORING`) + Khóa chuẩn `Tầm tay ≥ 80%`:** Sử dụng chia sẻ trọng số đối xứng `redFaceShare = 0.65`, `yellowFaceShare = 0.65`, `lambdaHand = 0.85`, `lambdaHeadOnly = 0.35`, `lambdaRed = 2.0`, `lambdaYel = 1.0`, và `aisleAnchors` trên lối kệ khi bật `dualHeight`. Chế độ giảm số camera (`minimumCamerasForTargets`) **bắt buộc đạt đồng thời 3 cổng KPI** (`Đỏ ≥ 95%`, `Vàng ≥ 80%`, `Tầm tay 1.0 m ≥ 80%`).
 - **Chế độ 3D (`Orbit` / `Walk` / `Freecam` / `POV` & Shader `DataTexture` `256` camera):**
   - Hỗ trợ chế độ **Đi bộ (`Walk`, cao độ mắt `1.65 m`, trượt tường & kệ)**, **`Freecam`**, và **Vùng quan sát 3D** dùng `DataTexture` 10 cột (hỗ trợ tối đa `256` camera) trên bản đồ độ sâu WebGL HDR.
-- **Giới hạn đã biết:** Chưa mô phỏng méo thấu kính phi tuyến, thiếu sáng/ngược sáng, nén video H.264/H.265, góc quay đầu người hay người di chuyển động; người tĩnh tham gia che khuất trong atlas 3D nhưng chưa làm vật cản cứng trong hàm mục tiêu 2D. Chi tiết xem [APPLIED_ENGINEERING_PAPER.md](paper_evaluation_2026-11-26/APPLIED_ENGINEERING_PAPER.md).
+- **Giới hạn đã biết:** Chưa mô phỏng méo thấu kính phi tuyến, thiếu sáng/ngược sáng, nén video H.264/H.265, góc quay đầu người hay người di chuyển động; người tĩnh tham gia che khuất trong atlas 3D nhưng chưa làm vật cản cứng trong hàm mục tiêu 2D. Chi tiết xem [COMPREHENSIVE_EVALUATION_OVERVIEW.md](paper_evaluation_2026-11-26/COMPREHENSIVE_EVALUATION_OVERVIEW.md).

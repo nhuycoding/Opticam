@@ -10,6 +10,7 @@ import { PRESETS } from './data/presets';
 import { makeCamera } from './core/optimizer';
 import Store3D from './components/three/Store3D';
 import { CameraSchedule } from './components/CameraSchedule';
+import { SpotlightOverlay } from './components/SpotlightOverlay';
 import { buildObstacleFromDraft } from './core/editor';
 
 // Exercise App's real state, geometry, scoring, and workflow. Canvas pixels are
@@ -328,14 +329,13 @@ describe('Studio workflow', () => {
     await click('Bắt đầu thiết kế');
     expect(renderer.root.findAllByProps({ role: 'dialog' })).toHaveLength(0);
 
-    // Custom layout creator 5-step visual tutorial across shapes, blueprint & photos tabs
+    // Custom layout creator 4-step visual tutorial across shapes & blueprint tabs
     await act(async () => { renderer.root.findByProps({ 'aria-label': 'Tự tạo layout mới' }).props.onClick(); });
     await act(async () => { renderer.root.findByProps({ 'aria-label': 'Hướng dẫn tạo layout' }).props.onClick(); });
     expect(renderer.root.findAllByProps({ role: 'dialog' })).toHaveLength(2);
-    await click('Tiếp theo'); // 2/5 shapes
-    await click('Tiếp theo'); // 3/5 preview
-    await click('Tiếp theo'); // 4/5 blueprint
-    await click('Tiếp theo'); // 5/5 photos
+    await click('Tiếp theo'); // 2/4 shapes
+    await click('Tiếp theo'); // 3/4 preview
+    await click('Tiếp theo'); // 4/4 blueprint
     await click('Đã hiểu');
     expect(renderer.root.findAllByProps({ role: 'dialog' })).toHaveLength(1);
     await click('Hủy');
@@ -416,13 +416,27 @@ describe('Studio workflow', () => {
     expect(canvas().tool).toBe('wall');
   });
 
-  it('switches between shapes, blueprint import, and photo reconstruction tabs in CustomLayoutModal', async () => {
+  it('hides photo reconstruction tab, updates layout tour to 4 steps, and disables collapsible box animation during main tutorial', async () => {
+    const helpBtn = renderer.root.findByProps({ 'aria-label': 'Hướng dẫn nhanh' });
+    await act(async () => { helpBtn.props.onClick(); });
+    expect(renderer.root.findByProps({ className: 'app is-tutorial-active' })).toBeDefined();
+    await click('Bỏ qua');
+    expect(renderer.root.findByProps({ className: 'app' })).toBeDefined();
+
     const newBtn = renderer.root.findByProps({ 'aria-label': 'Tự tạo layout mới' });
     await act(async () => { newBtn.props.onClick(); });
+    const tabs = renderer.root.findAllByProps({ role: 'tab' });
+    const text = (n: ReactTestInstance | string): string => typeof n === 'string' ? n : n.children.map(text).join('');
+    expect(tabs.some(tab => text(tab).includes('Từ Ảnh chụp cửa hàng'))).toBe(false);
+
+    await click('Hướng dẫn');
+    const tourOverlay = renderer.root.findByType(SpotlightOverlay);
+    expect(text(tourOverlay)).toContain('Bước 1/4');
+    expect(text(tourOverlay)).not.toContain('Ảnh chụp');
+    await act(async () => { renderer.root.findByProps({ 'aria-label': 'Đóng hướng dẫn tạo layout' }).props.onClick(); });
+
     await click('Từ Bản vẽ (PNG/PDF/DXF)');
     expect(button('Phân tích bản vẽ').props.disabled).toBe(true);
-    await click('Từ Ảnh chụp cửa hàng');
-    expect(button('Tái tạo mô hình từ ảnh').props.disabled).toBe(true);
     await click('Hủy');
   });
 

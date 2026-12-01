@@ -144,14 +144,11 @@ export function SpotlightOverlay({
       return;
     }
     const el = document.querySelector(targetSelector) as HTMLElement | null;
-    if (!el) {
-      setRect((prev) => (prev === null ? prev : null));
-      return;
-    }
+    if (!el) return;
     const next = visibleTargetRect(el, vw, vh);
+    if (!next) return;
     setRect((prev) => {
-      if (prev === null && next === null) return prev;
-      if (prev && next && prev.left === next.left && prev.top === next.top && prev.width === next.width && prev.height === next.height) {
+      if (prev && prev.left === next.left && prev.top === next.top && prev.width === next.width && prev.height === next.height) {
         return prev;
       }
       return next;

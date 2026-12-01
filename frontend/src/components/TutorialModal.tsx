@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   Box,
@@ -52,7 +52,6 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
         <span className="tour-shape-pill"><Layers size={12} /> 30 Mẫu sẵn</span>
         <span className="tour-shape-pill"><PenTool size={12} /> Dáng / Vẽ tay</span>
         <span className="tour-shape-pill"><FileUp size={12} /> PDF / DXF</span>
-        <span className="tour-shape-pill"><Camera size={12} /> Ảnh chụp</span>
       </div>
     ),
     actionKey: 'open-builder',
@@ -200,7 +199,7 @@ export function TutorialModal({
   const current = TUTORIAL_STEPS[stepIndex];
   const StepIcon = current.icon;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onFocusStep?.(current);
   }, [current, onFocusStep]);
 

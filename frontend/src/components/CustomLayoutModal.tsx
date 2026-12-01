@@ -67,26 +67,24 @@ const BUILDER_TOUR_STEPS: Array<{
 }> = [
   {
     id: 0,
-    tag: 'Bước 1/5',
+    tag: 'Bước 1/4',
     tab: 'shapes',
-    title: '3 cách tạo mặt bằng',
+    title: '2 cách tạo mặt bằng',
     selector: '[data-layout-tour="modes"]',
     side: 'bottom',
     icon: Sparkles,
-    body: <>Chọn vẽ dáng tay, tải bản vẽ CAD/PDF, hoặc dựng lại từ ảnh chụp thật.</>,
+    body: <>Chọn vẽ dáng tay hoặc tải bản vẽ CAD/PDF để tạo mặt bằng.</>,
     visual: (
       <div className="tour-flow">
         <span className="tour-flow-step"><PenTool size={12} /> Dáng mẫu / Vẽ</span>
         <span className="tour-flow-arrow">+</span>
         <span className="tour-flow-step"><FileUp size={12} /> PNG · PDF · DXF</span>
-        <span className="tour-flow-arrow">+</span>
-        <span className="tour-flow-step"><Camera size={12} /> 2–20 Ảnh chụp</span>
       </div>
     ),
   },
   {
     id: 1,
-    tag: 'Bước 2/5',
+    tag: 'Bước 2/4',
     tab: 'shapes',
     title: '4 khuôn mẫu & Tự vẽ đỉnh',
     selector: '[data-layout-tour="shapes"]',
@@ -116,7 +114,7 @@ const BUILDER_TOUR_STEPS: Array<{
   },
   {
     id: 2,
-    tag: 'Bước 3/5',
+    tag: 'Bước 3/4',
     tab: 'shapes',
     title: 'Xoay 90° & Chọn gói khởi tạo',
     selector: '[data-layout-tour="preview"]',
@@ -135,7 +133,7 @@ const BUILDER_TOUR_STEPS: Array<{
   },
   {
     id: 3,
-    tag: 'Bước 4/5',
+    tag: 'Bước 4/4',
     tab: 'blueprint',
     title: 'Nhập Bản vẽ PNG / PDF / DXF',
     selector: '[data-layout-tour="blueprint-panel"]',
@@ -149,25 +147,6 @@ const BUILDER_TOUR_STEPS: Array<{
         <span className="tour-flow-step"><Ruler size={12} /> 2 điểm chuẩn</span>
         <span className="tour-flow-arrow">→</span>
         <span className="tour-flow-step">Tách · Ghép phòng</span>
-      </div>
-    ),
-  },
-  {
-    id: 4,
-    tag: 'Bước 5/5',
-    tab: 'photos',
-    title: 'Từ Ảnh chụp & Tinh chỉnh phòng',
-    selector: '[data-layout-tour="photos-panel"]',
-    side: 'right',
-    icon: Camera,
-    body: <>Chọn 2–20 ảnh cửa hàng, phân tích xong dùng ngay nút <b>Không cam</b> hoặc <b>Vẽ vách</b>.</>,
-    visual: (
-      <div className="tour-flow">
-        <span className="tour-flow-step"><Camera size={12} /> 2–20 ảnh</span>
-        <span className="tour-flow-arrow">→</span>
-        <span className="tour-flow-step"><BrickWall size={12} /> Vẽ vách thêm</span>
-        <span className="tour-flow-arrow">→</span>
-        <span className="tour-flow-step"><Eraser size={12} /> Tắt vùng Không cam</span>
       </div>
     ),
   },
@@ -633,7 +612,7 @@ export function CustomLayoutModal({
   onCreate: (built: { layout: Layout; people: Person[]; underlayDataUrl?: string }) => void;
   onStartPolygonDraw: (seed: { name: string; widthM: number; heightM: number; ceilingHeight: number; gridM: number }) => void;
 }) {
-  const [modalTab, setModalTab] = useState<ModalTab>(draft?.modalTab ?? 'shapes');
+  const [modalTab, setModalTab] = useState<ModalTab>(draft?.modalTab === 'photos' ? 'shapes' : (draft?.modalTab ?? 'shapes'));
   const [name, setName] = useState(draft?.name ?? 'Mặt bằng tự thiết kế');
   const [shape, setShape] = useState<CustomBuilderMode>(draft?.shape ?? 'rect');
   const [widthM, setWidthM] = useState(draft?.widthM ?? 10);
@@ -1025,15 +1004,6 @@ export function CustomLayoutModal({
             onClick={() => { setModalTab('blueprint'); setImportError(''); }}
           >
             <FileUp size={14} /> Từ Bản vẽ (PNG/PDF/DXF)
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={modalTab === 'photos'}
-            className={`import-mode-tab${modalTab === 'photos' ? ' active' : ''}`}
-            onClick={() => { setModalTab('photos'); setImportError(''); }}
-          >
-            <Camera size={14} /> Từ Ảnh chụp cửa hàng
           </button>
         </div>
 

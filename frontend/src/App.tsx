@@ -79,8 +79,8 @@ const STEPS = [
 type Step = typeof STEPS[number]['id'];
 type PlanGroup = 'room' | 'furniture' | 'priority' | 'camera';
 
-function PlanSection({ id, title, icon: Icon, expanded, onToggle, children }: {
-  id: PlanGroup; title: string; icon: typeof Map; expanded: boolean; onToggle: () => void; children: ReactNode;
+function PlanSection({ id, title, icon: Icon, expanded, disableAnimation = false, onToggle, children }: {
+  id: PlanGroup; title: string; icon: typeof Map; expanded: boolean; disableAnimation?: boolean; onToggle: () => void; children: ReactNode;
 }) {
   const prevExpanded = useRef(expanded);
   const collapseRef = useRef<HTMLDivElement>(null);
@@ -88,10 +88,18 @@ function PlanSection({ id, title, icon: Icon, expanded, onToggle, children }: {
   const [bounceKind, setBounceKind] = useState<'close' | 'open' | null>(null);
 
   useEffect(() => {
-    if (import.meta.env.MODE === 'test') {
+    if (import.meta.env.MODE === 'test' || disableAnimation) {
       prevExpanded.current = expanded;
       setCollapsing(false);
       setBounceKind(null);
+      const el = collapseRef.current;
+      if (el) {
+        el.style.height = '';
+        el.style.opacity = '';
+        el.style.transform = '';
+        el.style.overflow = '';
+        el.style.transition = '';
+      }
       return;
     }
     const wasExpanded = prevExpanded.current;
@@ -149,7 +157,7 @@ function PlanSection({ id, title, icon: Icon, expanded, onToggle, children }: {
       window.clearTimeout(timer);
       if (bounceTimer) window.clearTimeout(bounceTimer);
     };
-  }, [expanded]);
+  }, [expanded, disableAnimation]);
 
   const showBody = expanded || collapsing;
   return <section className={`sidebar-group${bounceKind === 'close' ? ' is-bouncing' : bounceKind === 'open' ? ' is-bouncing-open' : ''}`}>
@@ -659,6 +667,7 @@ export default function App() {
       const details = summary?.parentElement as HTMLDetailsElement | null;
       const body = details?.querySelector('.accordion-body') as HTMLElement | null;
       if (!summary || !details || !body || !details.classList.contains('accordion-card')) return;
+      if (document.querySelector('.app.is-tutorial-active')) return;
       if (details.dataset.animating === '1') {
         event.preventDefault();
         return;
@@ -1150,7 +1159,7 @@ export default function App() {
   };
   const selectedPreset = PRESETS.findIndex((preset) => preset.name === layout.name);
   return (
-    <div className="app">
+    <div className={`app${showTutorial ? ' is-tutorial-active' : ''}`}>
       <header className="app-header">
         <a className="brand-lockup" href="#" onClick={(event) => { event.preventDefault(); goStep('plan'); }} aria-label="OptiCam Studio, về mặt bằng">
           <span className="brand-mark"><ScanLine size={21} strokeWidth={1.5} /></span>
@@ -1287,12 +1296,12 @@ export default function App() {
           <div className="sidebar-body">
             <div key={step} className="sidebar-stage">
             {isPlanning ? <>
-              <PlanSection id="room" title="Kích thước" icon={Ruler} expanded={group === 'room'} onToggle={() => toggleGroup('room')}>
+              <PlanSection id="room" title="Kích thước" icon={Ruler} expanded={group === 'room'} disableAnimation={showTutorial} onToggle={() => toggleGroup('room')}>
                 <PlanningSettings layout={layout} disabled={optimizing || (dimension === '3d' && Boolean(cameraView))}
                   onRoom={setRoom} onSwapRoom={swapRoom90} onOpenCustomBuilder={() => setShowCustomBuilder(true)}
                   onGrid={setGridSize} onScale={pixelsPerMeter => patch({ pixelsPerMeter })} onCeilingHeight={setCeilingHeight} />
               </PlanSection>
-              <PlanSection id="furniture" title="Nội thất" icon={Box} expanded={group === 'furniture'} onToggle={() => toggleGroup('furniture')}>
+              <PlanSection id="furniture" title="Nội thất" icon={Box} expanded={group === 'furniture'} disableAnimation={showTutorial} onToggle={() => toggleGroup('furniture')}>
                 {group === 'furniture' && (dimension === 'plan'
                   ? <Inspector mode="room" layout={layout} sel={sel} onSelect={select} onObs={editObstacle} onCam={editCamera}
                       activeRoomId={activeRoomId} onSelectRoom={setActiveRoomId} onHoverRoom={setHoveredRoomId} onRoomsChange={updateRooms} />
@@ -1356,7 +1365,7 @@ export default function App() {
                   </details>
                 )}
               </PlanSection>
-              <PlanSection id="priority" title="Vùng ưu tiên" icon={ShieldCheck} expanded={group === 'priority'} onToggle={() => toggleGroup('priority')}>
+              <PlanSection id="priority" title="Vùng ưu tiên" icon={ShieldCheck} expanded={group === 'priority'} disableAnimation={showTutorial} onToggle={() => toggleGroup('priority')}>
                 <section className="panel priority-editor">
                   <h3>Cọ vùng ưu tiên</h3>
                   <div className="brush-options">
@@ -1380,7 +1389,7 @@ export default function App() {
                 {group === 'priority' && <Inspector mode="risk" layout={layout} sel={sel} onSelect={select} onObs={editObstacle} onCam={editCamera}
                   activeRoomId={activeRoomId} onSelectRoom={setActiveRoomId} onHoverRoom={setHoveredRoomId} onRoomsChange={updateRooms} />}
               </PlanSection>
-              <PlanSection id="camera" title="Camera và tối ưu" icon={CameraIcon} expanded={group === 'camera'} onToggle={() => toggleGroup('camera')}>
+              <PlanSection id="camera" title="Camera và tối ưu" icon={CameraIcon} expanded={group === 'camera'} disableAnimation={showTutorial} onToggle={() => toggleGroup('camera')}>
                 <CameraCountOptimizer key={layout.name} count={cameraBudget} mounts={layout.optimization?.mounts ?? 'mixed'} dualHeight={true}
                   handTarget={layout.optimization?.handTarget ?? 80}
                   onCountChange={setCameraBudget} onOptimize={autoOptimize} onMinimize={minimizeCameras}

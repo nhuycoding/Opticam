@@ -785,12 +785,13 @@ kbd { padding: 1px 4px; border: 1px solid #d7d5ca; border-radius: 4px; backgroun
 .custom-tour-trigger { min-height: 32px; padding: 5px 12px; border-radius: 999px; border-color: #cdb894; background: #f3e8d2; color: #523b20; font-size: 11.2px; font-weight: 700; }
 .custom-tour-trigger:hover:not(:disabled) { background: #e8d9bc; transform: translateY(-1px); box-shadow: var(--shadow-xs); }
 
+.app.is-tutorial-active .sidebar-group-content { animation: none; }
 /* Interactive Spotlight Overlay & High-Readability Coachmark Card */
 .spotlight-root { position: fixed; inset: 0; pointer-events: none; }
-.spotlight-dim { position: fixed; inset: 0; pointer-events: auto; background: rgba(15, 19, 14, 0.68); animation: backdropIn 180ms var(--ease-out) both; }
+.spotlight-dim { position: fixed; inset: 0; pointer-events: auto; background: rgba(15, 19, 14, 0.68); animation: backdropIn 180ms var(--ease-out) both; transition: clip-path 2s cubic-bezier(0.22, 1, 0.36, 1), -webkit-clip-path 2s cubic-bezier(0.22, 1, 0.36, 1); }
 .spotlight-dim-full { inset: 0; }
-.spotlight-ring { position: fixed; pointer-events: none; border-radius: 10px; border: 2.5px solid #f7d99e; box-shadow: 0 0 0 5px rgba(212, 162, 82, 0.34), 0 12px 32px rgba(0, 0, 0, 0.28); transition: all 200ms var(--ease-out); animation: spotlightHaloPulse 2.4s ease-in-out infinite; }
-.spotlight-card { position: fixed; pointer-events: auto; width: 424px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; scrollbar-width: thin; padding: 17px 19px; border: 2px solid #cbb799; border-radius: 14px; background: var(--card); color: var(--ink); box-shadow: 0 24px 58px rgba(18, 20, 16, 0.34); z-index: 2; transition: left 200ms var(--ease-out), top 200ms var(--ease-out); }
+.spotlight-ring { position: fixed; pointer-events: none; border-radius: 10px; border: 2.5px solid #f7d99e; box-shadow: 0 0 0 5px rgba(212, 162, 82, 0.34), 0 12px 32px rgba(0, 0, 0, 0.28); transition: left 2s cubic-bezier(0.22, 1, 0.36, 1), top 2s cubic-bezier(0.22, 1, 0.36, 1), width 2s cubic-bezier(0.22, 1, 0.36, 1), height 2s cubic-bezier(0.22, 1, 0.36, 1); animation: spotlightHaloPulse 2.4s ease-in-out infinite; }
+.spotlight-card { position: fixed; pointer-events: auto; width: 424px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; scrollbar-width: thin; padding: 17px 19px; border: 2px solid #cbb799; border-radius: 14px; background: var(--card); color: var(--ink); box-shadow: 0 24px 58px rgba(18, 20, 16, 0.34); z-index: 2; transition: left 2s cubic-bezier(0.22, 1, 0.36, 1), top 2s cubic-bezier(0.22, 1, 0.36, 1); }
 .tour-card-inner { display: grid; gap: 11px; animation: panelReveal 220ms var(--ease-out) both; }
 .tour-card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tour-step-pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: #f3e8d2; border: 1px solid #d2b990; color: #523b20; font-size: 11px; font-weight: 700; white-space: nowrap; }

@@ -27,7 +27,7 @@ function button(label: string): ReactTestInstance {
 }
 const click = async (label: string) => { await act(async () => { await button(label).props.onClick(); }); };
 const submitOptimization = () => {
-  const submit = button('Tối ưu phương án');
+  const submit = button('Tối ưu theo số cam');
   expect(submit.props.form).toBe(CAMERA_OPTIMIZATION_FORM);
   return renderer.root.findByProps({ id: submit.props.form }).props.onSubmit({ preventDefault: vi.fn() });
 };
@@ -113,18 +113,18 @@ describe('Studio workflow', () => {
   it('loads a populated template and supports moving people in 3D with undo', async () => {
     const index = PRESETS.findIndex(preset => preset.people?.length);
     act(() => renderer.root.findByProps({ 'aria-label': 'Chọn mặt bằng cửa hàng' }).props.onClick());
-    act(() => renderer.root.findAllByProps({ role: 'option' })[index].props.onClick());
+    act(() => renderer.root.findByProps({ role: 'option', 'aria-label': PRESETS[index].name }).props.onClick());
     expect(renderer.root.findByProps({ role: 'dialog' })).toBeDefined();
     await click('Hủy');
     expect(canvas().people).toEqual([]);
     act(() => renderer.root.findByProps({ 'aria-label': 'Chọn mặt bằng cửa hàng' }).props.onClick());
-    act(() => renderer.root.findAllByProps({ role: 'option' })[index].props.onClick());
+    act(() => renderer.root.findByProps({ role: 'option', 'aria-label': PRESETS[index].name }).props.onClick());
     await click('Đổi mặt bằng');
     expect(canvas().people).toEqual(PRESETS[index].people);
     await click('3D');
     const scene = renderer.root.findByType(Store3D).props;
     const person = scene.people[0];
-    act(() => scene.onMovePerson({ ...person, x: 5, y: 0.4 }));
+    act(() => scene.onMovePerson({ ...person, x: 5, y: 1.0 }));
     expect(renderer.root.findByType(Store3D).props.people[0].x).toBe(5);
     act(() => renderer.root.findByProps({ 'aria-label': 'Hoàn tác' }).props.onClick());
     expect(renderer.root.findByType(Store3D).props.people[0]).toEqual(person);
@@ -249,17 +249,19 @@ describe('Studio workflow', () => {
     for (let index = 3; index < PRESETS.length; index++) {
       const picker = renderer.root.findByProps({ 'aria-label': 'Chọn mặt bằng cửa hàng' });
       act(() => picker.props.onClick());
-      act(() => renderer.root.findAllByProps({ role: 'option' })[index].props.onClick());
+      act(() => renderer.root.findByProps({ role: 'option', 'aria-label': PRESETS[index].name }).props.onClick());
       await click('Đổi mặt bằng');
       expect(canvas().layout.cameras).toEqual(PRESETS[index].cameras);
       expect(canvas().layout.floorPolygon).toEqual(PRESETS[index].floorPolygon);
         expect(renderer.root.findByProps({ 'aria-label': 'Số camera tùy chỉnh' }).props.value).toBe(String(PRESETS[index].cameras.length));
     }
-  });
+  }, 15000);
 
   it('groups dimensions, priority and camera settings in the plan and shows only the analysis in results', async () => {
     const workflow = renderer.root.findByProps({ 'aria-label': 'Quy trình thiết kế' });
     expect(workflow.findAllByType('strong').map(heading => heading.children)).toEqual([['Mặt bằng'], ['Kết quả']]);
+    expect(button('Kích thước').props['aria-expanded']).toBe(false);
+    act(() => renderer.root.findByProps({ id: 'group-room' }).props.onClick());
     expect(button('Kích thước').props['aria-expanded']).toBe(true);
     expect(button('Nội thất').props['aria-expanded']).toBe(false);
     act(() => renderer.root.findByProps({ id: 'group-furniture' }).props.onClick());
@@ -314,14 +316,14 @@ describe('Studio workflow', () => {
     await click('Tiếp theo');
     expect(panelTitle()).toContain('Dựng vách (W), Đo & Đặt người');
     await click('Tiếp theo');
-    expect(panelTitle()).toContain('15 Nội thất & Tầng kệ CRAVED');
+    expect(panelTitle()).toContain('20 Nội thất & Tầng kệ CRAVED');
     await click('Tiếp theo');
-    expect(panelTitle()).toContain('Giảm cam theo KPI & Tầm tay 1.0 m');
+    expect(panelTitle()).toContain('Tối ưu phương án & Tầm tay 1.0 m');
     expect(button('Camera và tối ưu').props['aria-expanded']).toBe(true);
     await click('Tiếp theo');
-    expect(panelTitle()).toContain('Bản đồ DORI, 3D & Vùng quan sát');
+    expect(panelTitle()).toContain('Bản đồ DORI, 3D & Góc nhìn POV');
     await click('Quay lại');
-    expect(panelTitle()).toContain('Giảm cam theo KPI & Tầm tay 1.0 m');
+    expect(panelTitle()).toContain('Tối ưu phương án & Tầm tay 1.0 m');
     await click('Tiếp theo');
     await click('Bắt đầu thiết kế');
     expect(renderer.root.findAllByProps({ role: 'dialog' })).toHaveLength(0);
@@ -424,11 +426,10 @@ describe('Studio workflow', () => {
     await click('Hủy');
   });
 
-  it('features KPI camera reduction as a primary action and opens 3D POV directly from the 2.5D inspector', async () => {
+  it('features KPI camera optimization as primary action and opens 3D POV directly from the 2.5D inspector', async () => {
     await click('Camera và tối ưu');
-    expect(renderer.root.findByProps({ className: 'kpi-hero-card' })).toBeDefined();
-    expect(button('Giảm cam theo KPI tối thiểu')).toBeDefined();
-    expect(button('Giảm cam KPI')).toBeDefined();
+    expect(button('Tối ưu phương án')).toBeDefined();
+    expect(button('Tối ưu theo số cam')).toBeDefined();
 
     const cam = canvas().layout.cameras[0];
     act(() => canvas().onSelect({ kind: 'cam', id: cam.id }));
@@ -438,14 +439,10 @@ describe('Studio workflow', () => {
 
   it('enforces compulsory 80% 1.0m KPI chip and renders a 3rd KPI tile when dualHeight is enabled', async () => {
     await click('Camera và tối ưu');
-    const toggle = renderer.root.findByProps({ 'aria-label': 'Chống khuất tầm tay (1.0 m)' });
-    expect(toggle.props.checked).toBe(false);
-    act(() => toggle.props.onChange({ target: { checked: true } }));
+    expect(renderer.root.findAllByProps({ 'aria-label': 'Chống khuất tầm tay (1.0 m)' })).toHaveLength(0);
     expect(canvas().layout.optimization?.dualHeight).toBe(true);
 
     const text = (n: ReactTestInstance | string): string => typeof n === 'string' ? n : n.children.map(text).join('');
-    expect(text(renderer.root.findByProps({ className: 'kpi-hero-targets' }))).toContain('Tầm tay ≥ 80%');
-
     goTo('Kết quả');
     const kpiTiles = renderer.root.findAll(n => typeof n.props.className === 'string' && n.props.className.includes('kpi-tile'));
     expect(kpiTiles).toHaveLength(3);

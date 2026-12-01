@@ -46,27 +46,30 @@ function readDiagnostics(value: any): OptimizationDiagnostics | undefined {
 /** POST /api/v1/optimize; timeout/error falls back to the same bounded solver in a Worker. */
 export async function requestOptimize(l: Layout, zones: Zone[], K = 3, cameraProfiles?: Camera[], signal?: AbortSignal): Promise<{ cameras: Camera[]; source: 'api' | 'client'; diagnostics?: OptimizationDiagnostics }> {
   if (signal?.aborted) throw new DOMException('Đã hủy tối ưu.', 'AbortError');
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
-  const abort = () => ctl.abort();
-  signal?.addEventListener('abort', abort, { once: true });
-  try {
-    const res = await fetch('/api/v1/optimize', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
-      body: JSON.stringify(toApiPayload(l, zones, K, cameraProfiles))
-    });
-    if (res.ok) {
-      const json = await res.json();
-      const cameras = fromApiResponse(json, l);
-      if (cameras.length > K) throw new Error('Backend trả quá ngân sách camera.');
-      const diagnostics = readDiagnostics(json.diagnostics);
-      if (!diagnostics || diagnostics.algorithm !== (l.optimization?.algorithm ?? 'kpi_hybrid') || diagnostics.candidateCount < cameras.length) throw new Error('Backend cần cập nhật bộ tối ưu camera trần.');
-      const mounts = l.optimization?.mounts ?? 'mixed';
-      if (mounts !== 'mixed' && cameras.some(camera => (camera.mount ?? 'wall') !== mounts)) throw new Error('Backend trả sai kiểu lắp camera.');
-      return { cameras, source: 'api', diagnostics };
+  const isLargeSolve = K >= 16 || l.widthM * l.heightM >= 400 || zones.length > 1600;
+  if (!isLargeSolve) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
+    const abort = () => ctl.abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    try {
+      const res = await fetch('/api/v1/optimize', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
+        body: JSON.stringify(toApiPayload(l, zones, K, cameraProfiles))
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const cameras = fromApiResponse(json, l);
+        if (cameras.length > K) throw new Error('Backend trả quá ngân sách camera.');
+        const diagnostics = readDiagnostics(json.diagnostics);
+        if (!diagnostics || diagnostics.algorithm !== (l.optimization?.algorithm ?? 'kpi_hybrid') || diagnostics.candidateCount < cameras.length) throw new Error('Backend cần cập nhật bộ tối ưu camera trần.');
+        const mounts = l.optimization?.mounts ?? 'mixed';
+        if (mounts !== 'mixed' && cameras.some(camera => (camera.mount ?? 'wall') !== mounts)) throw new Error('Backend trả sai kiểu lắp camera.');
+        return { cameras, source: 'api', diagnostics };
+      }
+    } catch { /* Backend unavailable or invalid response. */ } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
     }
-  } catch { /* Backend unavailable or invalid response. */ } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', abort);
   }
   const result = await solveLocally({ layout: l, zones, count: K, profiles: cameraProfiles ?? [], mode: 'positions' }, signal);
   return { cameras: result.cameras, source: 'client', diagnostics: result.diagnostics };

@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "VN 14 · Mặt tiền xéo hình thang (85 m²)",
+  "name": "Mặt tiền xéo 85 m²",
   "widthM": 11,
   "heightM": 8.5,
   "gridM": 0.5,
@@ -315,6 +315,44 @@
       "elev": 1.45,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "ws_s_1",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Tây",
+      "x": 0.04,
+      "y": 0.6,
+      "w": 0.42,
+      "h": 1.2,
+      "elev": 1.85,
+      "angle": 0
+    },
+    {
+      "id": "seat-1-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 1.22,
+      "y": 1.35,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 188,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-1-chr-2",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 2",
+      "x": 2.12,
+      "y": 1.35,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 188,
+      "riskCategory": "bulky"
     }
   ],
   "optimization": {

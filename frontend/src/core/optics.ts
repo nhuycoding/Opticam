@@ -71,12 +71,20 @@ export const SHELF_RISK_PROFILES: Record<ShelfRiskCategory, { wmax: number; labe
   custom: { wmax: 3, label: 'Tùy chỉnh' }
 };
 
+export const isPrivacyDoorLabel = (label?: string): boolean =>
+  Boolean(label && /wc|toilet|vệ sinh|restroom|kho|cold|office|văn phòng|nhân viên|staff|break/i.test(label));
+
+export const obstacleRiskDefaults = (obstacle: Pick<Obstacle, 'type' | 'label'>) =>
+  obstacle.type === 'entrance' && isPrivacyDoorLabel(obstacle.label)
+    ? { wmax: 1, r0: 0.4, radius: 0.8 }
+    : RISK_DEFAULTS[obstacle.type];
+
 export const obstacleRiskWmax = (obstacle: Obstacle): number =>
   obstacle.riskWmax ?? (obstacle.fixture === 'partition' || obstacle.fixture === 'column'
     ? 1
     : obstacle.type === 'shelf'
       ? SHELF_RISK_PROFILES[obstacle.riskCategory ?? 'standard'].wmax
-      : RISK_DEFAULTS[obstacle.type].wmax);
+      : obstacleRiskDefaults(obstacle).wmax);
 
 export const riskBand = (weight: number): 'red' | 'yellow' | 'green' =>
   weight >= RISK_RED_THRESHOLD ? 'red' : weight >= RISK_YELLOW_THRESHOLD ? 'yellow' : 'green';
@@ -168,7 +176,7 @@ export function buildZones(l: Layout): Zone[] {
     const outFloor = Boolean(l.floorPolygon && !pointInFloor([cx, cy], l.floorPolygon));
     let solid = inUnmonitoredRoom || outFloor;
     if (!solid) {
-      const nearObs = l.obstacles.filter((o) => o.type !== 'entrance' && distToObs(cx, cy, o) <= l.gridM * 0.85);
+      const nearObs = l.obstacles.filter((o) => o.type !== 'entrance' && distToObs(cx, cy, o) <= Math.max(l.gridM * 0.85, 0.25));
       if (nearObs.length > 0) {
         // Sub-grid 3x3 refinement around furniture so off-grid furniture doesn't block partially-free aisle cells
         let freeX = 0, freeY = 0, freeCount = 0;
@@ -176,6 +184,7 @@ export function buildZones(l: Layout): Zone[] {
           const sx = (c + (sc + 0.5) / 3) * l.gridM;
           const sy = (r + (sr + 0.5) / 3) * l.gridM;
           if (l.floorPolygon && !pointInFloor([sx, sy], l.floorPolygon)) continue;
+          if (l.rooms?.some((rm) => !rm.monitor && pointInFloor([sx, sy], rm.polygon))) continue;
           if (nearObs.some((o) => distToObs(sx, sy, o) < 1e-9)) continue;
           freeX += sx; freeY += sy; freeCount++;
         }
@@ -186,13 +195,24 @@ export function buildZones(l: Layout): Zone[] {
             cx = freeX / freeCount;
             cy = freeY / freeCount;
           }
-          // Treat tight unwalkable crevices (< 0.44 m wide) between furniture/walls as solid (no physical threat access)
+          // Treat tight unwalkable crevices (< 0.56 m wide) between furniture/walls as solid (no physical threat access)
           const ptBlocked = (px: number, py: number) =>
             px <= 1e-6 || px >= l.widthM - 1e-6 || py <= 1e-6 || py >= l.heightM - 1e-6 ||
             Boolean(l.floorPolygon && !pointInFloor([px, py], l.floorPolygon)) ||
+            Boolean(l.rooms?.some((rm) => !rm.monitor && pointInFloor([px, py], rm.polygon))) ||
             nearObs.some((o) => distToObs(px, py, o) < 1e-9);
-          if ((ptBlocked(cx - 0.22, cy) && ptBlocked(cx + 0.22, cy)) ||
-              (ptBlocked(cx, cy - 0.22) && ptBlocked(cx, cy + 0.22))) {
+          const clearDist = (dx: number, dy: number) => {
+            for (let step = 1; step <= 8; step++) {
+              const d = step * 0.07;
+              if (ptBlocked(cx + dx * d, cy + dy * d)) return d;
+            }
+            return 0.6;
+          };
+          const minSpan = 0.56;
+          if (clearDist(-1, 0) + clearDist(1, 0) < minSpan ||
+              clearDist(0, -1) + clearDist(0, 1) < minSpan ||
+              clearDist(-0.707, -0.707) + clearDist(0.707, 0.707) < minSpan ||
+              clearDist(0.707, -0.707) + clearDist(-0.707, 0.707) < minSpan) {
             solid = true;
           }
         }
@@ -200,7 +220,7 @@ export function buildZones(l: Layout): Zone[] {
     }
     let w: Weight = 1;
     for (const obstacle of l.obstacles) {
-      const defaults = RISK_DEFAULTS[obstacle.type];
+      const defaults = obstacleRiskDefaults(obstacle);
       const obstacleWeight = riskWeightAt(
         distToObs(cx, cy, obstacle),
         obstacleRiskWmax(obstacle),
@@ -228,6 +248,27 @@ export function buildZones(l: Layout): Zone[] {
     for (let r = minRow; r <= maxRow; r++) for (let c = minCol; c <= maxCol; c++) {
       const zone = zones[r * cols + c];
       if (Math.hypot(zone.cx - stroke.x, zone.cy - stroke.y) <= stroke.radius) zone.w = stroke.weight;
+    }
+  }
+  // Exclude small enclosed/unreachable corner pockets trapped between shelves and walls
+  const minPocketCells = Math.max(2, Math.round(4 / Math.max(0.25, l.gridM * l.gridM)));
+  const visited = new Uint8Array(zones.length);
+  for (let i = 0; i < zones.length; i++) {
+    if (zones[i].solid || visited[i]) continue;
+    const comp: number[] = [];
+    const queue = [i];
+    visited[i] = 1;
+    for (let head = 0; head < queue.length; head++) {
+      const cur = queue[head];
+      comp.push(cur);
+      const cr = Math.floor(cur / cols), cc = cur % cols;
+      if (cr > 0) { const ni = (cr - 1) * cols + cc; if (!zones[ni].solid && !visited[ni]) { visited[ni] = 1; queue.push(ni); } }
+      if (cr + 1 < rows) { const ni = (cr + 1) * cols + cc; if (!zones[ni].solid && !visited[ni]) { visited[ni] = 1; queue.push(ni); } }
+      if (cc > 0) { const ni = cr * cols + (cc - 1); if (!zones[ni].solid && !visited[ni]) { visited[ni] = 1; queue.push(ni); } }
+      if (cc + 1 < cols) { const ni = cr * cols + (cc + 1); if (!zones[ni].solid && !visited[ni]) { visited[ni] = 1; queue.push(ni); } }
+    }
+    if (comp.length < minPocketCells) {
+      for (const idx of comp) zones[idx].solid = true;
     }
   }
   return zones;

@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "VN 01 · Nhà ống 72 m²",
+  "name": "Nhà ống 72 m²",
   "widthM": 4.8,
   "heightM": 15,
   "gridM": 0.25,
@@ -310,6 +310,31 @@
       "elev": 1.45,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "ws_s_1",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Đông",
+      "x": 4.34,
+      "y": 11.8,
+      "w": 0.42,
+      "h": 1.2,
+      "elev": 1.85,
+      "angle": 0
+    },
+    {
+      "id": "eat-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 0.84,
+      "y": 0.71,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
     }
   ],
   "cameras": [
@@ -456,7 +481,7 @@
         ]
       ],
       "monitor": true,
-      "riskWeight": 2.5,
+      "riskWeight": 1,
       "doriTarget": "identify"
     }
   ]

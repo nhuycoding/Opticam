@@ -1,8 +1,8 @@
 {
   "version": "1.0",
-  "name": "Layout 3: MiniStop 50 m2 (8.5m x 6m)",
+  "name": "Chữ nhật 50 m²",
   "widthM": 8.5,
-  "heightM": 6.0,
+  "heightM": 6,
   "gridM": 0.5,
   "pixelsPerMeter": 68,
   "obstacles": [
@@ -10,45 +10,208 @@
       "id": "pos_1",
       "type": "pos",
       "label": "Quầy POS",
-      "x": 1.0,
-      "y": 1.0,
-      "w": 1.5,
-      "h": 0.8,
+      "x": 1.95,
+      "y": 0.9,
+      "w": 1.35,
+      "h": 0.75,
       "elev": 1.1,
-      "angle": 0.0
+      "angle": 180
     },
     {
       "id": "ent_1",
       "type": "entrance",
       "label": "Cửa ra vào",
-      "x": 0.5,
-      "y": 0.0,
+      "x": 0.3,
+      "y": 0,
       "w": 1.5,
       "h": 0.2,
       "elev": 2.4,
-      "angle": 0.0
+      "angle": 0
+    },
+    {
+      "id": "cr_1",
+      "type": "shelf",
+      "fixture": "checkout-rack",
+      "label": "Kệ trước thu ngân",
+      "x": 2.05,
+      "y": 1.9,
+      "w": 1.15,
+      "h": 0.35,
+      "elev": 1.15,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "sb_1",
+      "type": "shelf",
+      "fixture": "snack-bar",
+      "label": "Quầy Gà Rán & Bento",
+      "x": 0.05,
+      "y": 2.4,
+      "w": 0.65,
+      "h": 2.1,
+      "elev": 1.15,
+      "angle": 0
+    },
+    {
+      "id": "seat_1",
+      "type": "shelf",
+      "fixture": "seating",
+      "label": "Góc ăn tại chỗ",
+      "x": 0.15,
+      "y": 5.15,
+      "w": 1.6,
+      "h": 0.75,
+      "elev": 0.75,
+      "angle": 0
+    },
+    {
+      "id": "ws_n1",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Bắc 1",
+      "x": 3.6,
+      "y": 0.05,
+      "w": 1.9,
+      "h": 0.45,
+      "elev": 1.9,
+      "angle": 0
+    },
+    {
+      "id": "ws_n2",
+      "type": "shelf",
+      "fixture": "fridge",
+      "label": "Tủ mát sát tường Bắc",
+      "x": 5.7,
+      "y": 0.05,
+      "w": 2.1,
+      "h": 0.45,
+      "elev": 2,
+      "angle": 0
+    },
+    {
+      "id": "ws_e1",
+      "type": "shelf",
+      "fixture": "fridge",
+      "label": "Tủ mát sát tường Đông 1",
+      "x": 8,
+      "y": 0.65,
+      "w": 0.45,
+      "h": 2.2,
+      "elev": 2,
+      "angle": 0
+    },
+    {
+      "id": "ws_e2",
+      "type": "shelf",
+      "fixture": "freezer",
+      "label": "Tủ đông Kem sát tường Đông",
+      "x": 8,
+      "y": 3.05,
+      "w": 0.45,
+      "h": 2.2,
+      "elev": 1.85,
+      "angle": 0
+    },
+    {
+      "id": "ws_s1",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Nam 1",
+      "x": 2.6,
+      "y": 5.5,
+      "w": 2.4,
+      "h": 0.45,
+      "elev": 1.85,
+      "angle": 0
+    },
+    {
+      "id": "ws_s2",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Nam 2",
+      "x": 5.2,
+      "y": 5.5,
+      "w": 2.4,
+      "h": 0.45,
+      "elev": 1.85,
+      "angle": 0
     },
     {
       "id": "sh_1",
       "type": "shelf",
+      "fixture": "gondola",
       "label": "Kệ Bánh",
-      "x": 3.5,
-      "y": 1.5,
-      "w": 1.0,
-      "h": 3.5,
-      "elev": 1.8,
-      "angle": 0.0
+      "x": 3.85,
+      "y": 1.7,
+      "w": 0.85,
+      "h": 2.6,
+      "elev": 1.65,
+      "angle": 0
+    },
+    {
+      "id": "ec_1",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Bánh",
+      "x": 3.85,
+      "y": 1.25,
+      "w": 0.85,
+      "h": 0.4,
+      "elev": 1.4,
+      "angle": 0,
+      "riskCategory": "high"
     },
     {
       "id": "sh_2",
       "type": "shelf",
+      "fixture": "gondola",
       "label": "Kệ Thực phẩm",
-      "x": 5.5,
-      "y": 1.5,
-      "w": 1.0,
-      "h": 3.5,
-      "elev": 1.8,
-      "angle": 0.0
+      "x": 5.8,
+      "y": 1.7,
+      "w": 0.85,
+      "h": 2.6,
+      "elev": 1.65,
+      "angle": 0
+    },
+    {
+      "id": "ec_2",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Thực phẩm",
+      "x": 5.8,
+      "y": 1.25,
+      "w": 0.85,
+      "h": 0.4,
+      "elev": 1.4,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "seat_1-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 0.32,
+      "y": 4.61,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 0,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat_1-chr-2",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 2",
+      "x": 1.12,
+      "y": 4.61,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 0,
+      "riskCategory": "bulky"
     }
   ],
   "risk": {},
@@ -56,28 +219,28 @@
   "people": [
     {
       "id": "PERSON-01",
-      "x": 1.8,
+      "x": 2.6,
       "y": 0.45
     },
     {
       "id": "PERSON-02",
-      "x": 2.0,
-      "y": 2.2
+      "x": 1.3,
+      "y": 3.6
     },
     {
       "id": "PERSON-03",
-      "x": 4.85,
-      "y": 3.0
+      "x": 5.2,
+      "y": 3
     },
     {
       "id": "PERSON-04",
-      "x": 6.8,
+      "x": 7.3,
       "y": 2.8
     },
     {
       "id": "PERSON-05",
-      "x": 7.6,
-      "y": 4.6
+      "x": 4.5,
+      "y": 4.9
     }
   ]
 }

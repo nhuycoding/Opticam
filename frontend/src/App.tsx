@@ -34,11 +34,14 @@ import { OptiCamCanvas } from './components/canvas/OptiCamCanvas';
 import { DORI_COLOR, PAD, priorityBand, type PriorityBand, type Segment, type Selection, type Tool, type ViewMode } from './components/canvas/shared';
 import { Inspector } from './components/Inspector';
 import { BomModal } from './components/BomModal';
+import { PresetPickerModal } from './components/PresetPickerModal';
+import { SmoothLoadingOverlay, SmoothProgressView, publishLoadingSlot } from './components/SmoothLoadingOverlay';
 import { Scorecard, type RiskMetrics } from './components/Scorecard';
 import { PRESETS, withManualCams } from './data/presets';
 import { buildZones, evaluate, RISK_DEFAULTS, SHELF_RISK_PROFILES } from './core/optics';
 import { makeCamera, manualFourCorners } from './core/optimizer';
 import { solveLocally } from './core/localSolver';
+import { evaluateInWorker } from './core/asyncEval';
 import { requestOptimize } from './core/api';
 import { addObstacle, buildCustomLayout, makePlacementDraft, moveObstacle, removeObstacle, resizeObstacle, resizeRoom, rotateLayout90, rotateObstacle, type PlacementDraft } from './core/editor';
 import { exportBundle, download, parseBundle } from './core/io';
@@ -51,6 +54,7 @@ import { cameraNumber, cameraMount, ceilingHeightFor, normalizeCameraPlacement }
 import { canPlaceCeilingCamera, ceilingInsertionPoint, placeEditedCamera } from './core/cameraEditing';
 import { PlanningSettings } from './components/PlanningSettings';
 import { CAMERA_OPTIMIZATION_FORM, CameraCountOptimizer } from './components/CameraCountOptimizer';
+import { BatchCameraSettings, type DefaultCameraSpec } from './components/BatchCameraSettings';
 import type { Camera, Fixture, Layout, Obstacle, ObsType, Person, RiskStroke, RoomZone, Score, ShelfRiskCategory, Weight } from './types';
 
 const Store3D = lazy(() => import('./components/three/Store3D'));
@@ -78,7 +82,77 @@ type PlanGroup = 'room' | 'furniture' | 'priority' | 'camera';
 function PlanSection({ id, title, icon: Icon, expanded, onToggle, children }: {
   id: PlanGroup; title: string; icon: typeof Map; expanded: boolean; onToggle: () => void; children: ReactNode;
 }) {
-  return <section className="sidebar-group">
+  const prevExpanded = useRef(expanded);
+  const collapseRef = useRef<HTMLDivElement>(null);
+  const [collapsing, setCollapsing] = useState(false);
+  const [bounceKind, setBounceKind] = useState<'close' | 'open' | null>(null);
+
+  useEffect(() => {
+    if (import.meta.env.MODE === 'test') {
+      prevExpanded.current = expanded;
+      setCollapsing(false);
+      setBounceKind(null);
+      return;
+    }
+    const wasExpanded = prevExpanded.current;
+    prevExpanded.current = expanded;
+    const el = collapseRef.current;
+    if (!el || wasExpanded === expanded) return;
+
+    let timer = 0;
+    let bounceTimer = 0;
+    if (expanded) {
+      setCollapsing(false);
+      setBounceKind(null);
+      el.style.overflow = 'hidden';
+      el.style.height = '0px';
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(-6px)';
+      void el.offsetHeight;
+      el.style.transition = 'height 210ms var(--ease-out), opacity 180ms var(--ease-out), transform 210ms var(--ease-out)';
+      el.style.height = `${el.scrollHeight}px`;
+      el.style.opacity = '1';
+      el.style.transform = 'translateY(0)';
+      timer = window.setTimeout(() => {
+        el.style.height = '';
+        el.style.opacity = '';
+        el.style.transform = '';
+        el.style.overflow = '';
+        el.style.transition = '';
+        setBounceKind('open');
+        bounceTimer = window.setTimeout(() => setBounceKind(null), 300);
+      }, 215);
+    } else {
+      setCollapsing(true);
+      setBounceKind(null);
+      el.style.overflow = 'hidden';
+      el.style.height = `${el.scrollHeight}px`;
+      el.style.opacity = '1';
+      el.style.transform = 'translateY(0)';
+      void el.offsetHeight;
+      el.style.transition = 'height 200ms var(--ease-out), opacity 160ms var(--ease-out), transform 200ms var(--ease-out)';
+      el.style.height = '0px';
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(-6px)';
+      timer = window.setTimeout(() => {
+        el.style.height = '';
+        el.style.opacity = '';
+        el.style.transform = '';
+        el.style.overflow = '';
+        el.style.transition = '';
+        setCollapsing(false);
+        setBounceKind('close');
+        bounceTimer = window.setTimeout(() => setBounceKind(null), 300);
+      }, 205);
+    }
+    return () => {
+      window.clearTimeout(timer);
+      if (bounceTimer) window.clearTimeout(bounceTimer);
+    };
+  }, [expanded]);
+
+  const showBody = expanded || collapsing;
+  return <section className={`sidebar-group${bounceKind === 'close' ? ' is-bouncing' : bounceKind === 'open' ? ' is-bouncing-open' : ''}`}>
     <h3 className="sidebar-group-heading">
       <button type="button" id={`group-${id}`} className="sidebar-group-toggle" aria-expanded={expanded} aria-controls={`section-${id}`} onClick={onToggle}>
         <span className="sidebar-group-icon"><Icon size={17} aria-hidden="true" /></span>
@@ -86,19 +160,25 @@ function PlanSection({ id, title, icon: Icon, expanded, onToggle, children }: {
         <ChevronRight className="sidebar-chevron" size={16} aria-hidden="true" />
       </button>
     </h3>
-    <div id={`section-${id}`} className="sidebar-group-content" aria-labelledby={`group-${id}`} hidden={!expanded}>{children}</div>
+    <div ref={collapseRef} className="sidebar-group-collapse" hidden={!showBody}>
+      <div id={`section-${id}`} className="sidebar-group-content" aria-labelledby={`group-${id}`}>{children}</div>
+    </div>
   </section>;
 }
 
 type EditorSnapshot = { layout: Layout; people: Person[] };
 
 export default function App() {
-  const [layout, setLayout] = useState<Layout>(() => withManualCams(PRESETS[0]));
+  const withDualHeight = (l: Layout): Layout => ({
+    ...l,
+    optimization: { algorithm: l.optimization?.algorithm ?? 'kpi_hybrid', mounts: l.optimization?.mounts ?? 'mixed', ...l.optimization, dualHeight: true },
+  });
+  const [layout, setLayout] = useState<Layout>(() => withDualHeight(withManualCams(PRESETS[0])));
   const [view, setView] = useState<ViewMode>('off');
   const [dimension, setDimension] = useState<'plan' | '3d'>('plan');
   const [cameraViewId, setCameraViewId] = useState<string | null>(null);
   const [step, setStep] = useState<Step>('plan');
-  const [group, setGroup] = useState<PlanGroup | null>('room');
+  const [group, setGroup] = useState<PlanGroup | null>(null);
   const isPlanning = step === 'plan';
   const [comparison, setComparison] = useState<{ before: Layout; after: Layout; score: Score } | null>(null);
   const [showBefore, setShowBefore] = useState(false);
@@ -108,13 +188,13 @@ export default function App() {
   const [sel, setSel] = useState<Selection>(null);
   const [people, setPeople] = useState<Person[]>(() => structuredClone(PRESETS[0].people ?? []));
   const [grid, setGrid] = useState(true), [anchors, setAnchors] = useState(false), [bom, setBom] = useState(false);
+  const [defaultCamSpec, setDefaultCamSpec] = useState<DefaultCameraSpec>({ res: 2560, fov: 85, range: 12, model: 'OptiCam IP 4MP 1440p' });
   const [catalogGroup, setCatalogGroup] = useState<'all' | FixtureGroup>('all');
   const [showCustomBuilder, setShowCustomBuilder] = useState(false);
+  const [showPresetPicker, setShowPresetPicker] = useState(false);
   const [builderDraft, setBuilderDraft] = useState<CustomBuilderDraft | null>(null);
   const [builderTourOnOpen, setBuilderTourOnOpen] = useState(false);
   const [exportState, setExportState] = useState<'idle' | 'png' | 'done-png' | 'done-json'>('idle');
-  const [solveElapsedMs, setSolveElapsedMs] = useState(0);
-  const [busyPct, setBusyPct] = useState<number | null>(null);
   const [recoverableDraft, setRecoverableDraft] = useState<Layout | null>(() => {
     if (!canUseDraftStorage()) return null;
     try {
@@ -162,6 +242,7 @@ export default function App() {
   const [cameraBudget, setCameraBudget] = useState(3);
   const [messageTone, setMessageTone] = useState<'success' | 'error'>('success');
   const optimizationController = useRef<AbortController | null>(null);
+  const pendingOptRevealRef = useRef<Layout | null>(null);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   const [optimizing, setOptimizing] = useState(false);
@@ -215,9 +296,68 @@ export default function App() {
     if (messageTimer.current !== null) clearTimeout(messageTimer.current);
   }, []);
 
-  const zones = useMemo(() => buildZones(layout), [layout.obstacles, layout.rooms, layout.risk, layout.riskStrokes, layout.widthM, layout.heightM, layout.gridM, layout.floorPolygon]);
-  const { cells, score } = useMemo(() => evaluate(layout, zones), [layout.cameras, zones, layout.obstacles, layout.targetHeight, layout.floorPolygon]);
-  const manual = useMemo(() => evaluate({ ...layout, cameras: manualFourCorners(layout) }, zones).score, [zones, layout.obstacles, layout.targetHeight, layout.floorPolygon]);
+  const isHeavyEval = import.meta.env.MODE !== 'test' && typeof Worker !== 'undefined' && (
+    (layout.widthM / layout.gridM) * (layout.heightM / layout.gridM) > 2000 ||
+    layout.obstacles.length > 40 ||
+    layout.cameras.length > 25
+  );
+  const [workerEval, setWorkerEval] = useState<{ key: Layout; zones: ReturnType<typeof buildZones>; cells: ReturnType<typeof evaluate>['cells']; score: Score; manual: Score } | null>(null);
+  const syncEval = useMemo(() => {
+    if (isHeavyEval) return null;
+    const z = buildZones(layout);
+    const ev = evaluate(layout, z);
+    const m = evaluate({ ...layout, cameras: manualFourCorners(layout) }, z).score;
+    return { zones: z, cells: ev.cells, score: ev.score, manual: m };
+  }, [isHeavyEval, layout]);
+
+  useEffect(() => {
+    if (!isHeavyEval) {
+      publishLoadingSlot('eval', null);
+      return;
+    }
+    let cancelled = false;
+    const slowTimer = window.setTimeout(() => {
+      if (!cancelled) publishLoadingSlot('eval', { label: 'Đang phân tích lưới & vùng phủ…', pct: 48 });
+    }, 60);
+    evaluateInWorker(layout)
+      .then((res) => {
+        if (cancelled) return;
+        window.clearTimeout(slowTimer);
+        publishLoadingSlot('eval', null);
+        setWorkerEval({ key: layout, zones: res.zones, cells: res.cells, score: res.score, manual: res.manual });
+        if (pendingOptRevealRef.current === layout) {
+          publishLoadingSlot('opt', { label: 'Đang hiển thị kết quả DORI…', pct: 85 });
+          const raf = typeof window.requestAnimationFrame === 'function' ? window.requestAnimationFrame : (fn: FrameRequestCallback) => window.setTimeout(fn, 16);
+          raf(() => raf(() => {
+            if (pendingOptRevealRef.current === layout) {
+              pendingOptRevealRef.current = null;
+              publishLoadingSlot('opt', null);
+            }
+          }));
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        window.clearTimeout(slowTimer);
+        publishLoadingSlot('eval', null);
+        if (pendingOptRevealRef.current === layout) {
+          pendingOptRevealRef.current = null;
+          publishLoadingSlot('opt', null);
+        }
+      });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(slowTimer);
+      publishLoadingSlot('eval', null);
+    };
+  }, [isHeavyEval, layout]);
+
+  const emptyScore: Score = { red: 0, yellow: 0, redMinPpm: 0, weighted: 0, cams: 0, ms: 0 };
+  const activeEval = syncEval ?? (workerEval ? { zones: workerEval.zones, cells: workerEval.cells, score: workerEval.score, manual: workerEval.manual } : { zones: [], cells: [], score: emptyScore, manual: emptyScore });
+  const zones = activeEval.zones;
+  const cells = activeEval.cells;
+  const score = activeEval.score;
+  const manual = activeEval.manual;
   const riskMetrics = useMemo<RiskMetrics>(() => {
     const openCells = cells.filter((cell) => !cell.solid);
     const totals = { low: 0, medium: 0, high: 0 };
@@ -249,23 +389,33 @@ export default function App() {
     setUndoReady(false); setRedoReady(false);
   };
   const applyLayout = (l: Layout, goPlan = false) => {
-    optimizationController.current?.abort();
-    setBrush(null); setTool('select'); setMeasure(null); setRiskFilter(null); setFocusCell(null);
-    setCameraViewId(null); setActiveRoomId(null); setHoveredRoomId(null);
-    const nextPeople = structuredClone(l.people ?? []);
-    resetHistory(l, nextPeople); setLayout(l); setPeople(nextPeople); setSel(null); setUnweighted(null); setSolveMs(0); setCameraBudget(l.cameras.length || 3);
-    if (goPlan) goStep('plan');
+    const commit = () => {
+      const next = withDualHeight(l);
+      optimizationController.current?.abort();
+      setBrush(null); setTool('select'); setMeasure(null); setRiskFilter(null); setFocusCell(null);
+      setCameraViewId(null); setActiveRoomId(null); setHoveredRoomId(null);
+      const nextPeople = structuredClone(next.people ?? []);
+      resetHistory(next, nextPeople); setLayout(next); setPeople(nextPeople); setSel(null); setUnweighted(null); setSolveMs(0); setCameraBudget(next.cameras.length || 3);
+      if (goPlan) goStep('plan');
+    };
+    const isHeavy = (l.widthM / l.gridM) * (l.heightM / l.gridM) > 2000 || l.obstacles.length > 40 || l.cameras.length > 25;
+    if (!isHeavy || import.meta.env.MODE === 'test') {
+      commit();
+      return;
+    }
+    publishLoadingSlot('switch', { label: 'Đang nạp mặt bằng lớn…', pct: 18 });
+    window.setTimeout(() => {
+      try {
+        commit();
+      } finally {
+        window.setTimeout(() => publishLoadingSlot('switch', null), 60);
+      }
+    }, 24);
   };
   const loadLayout = (l: Layout, goPlan = false) => {
     setPendingLayout({ layout: l, goPlan });
     return false;
   };
-  useEffect(() => {
-    if (!optimizing) { setSolveElapsedMs(0); return; }
-    const start = performance.now();
-    const timer = setInterval(() => setSolveElapsedMs(performance.now() - start), 200);
-    return () => clearInterval(timer);
-  }, [optimizing]);
 
   useEffect(() => {
     if (!canUseDraftStorage()) return;
@@ -501,6 +651,73 @@ export default function App() {
     if (Math.ceil(layout.widthM / gridM) * Math.ceil(layout.heightM / gridM) > 12000) return flash('Lưới vượt giới hạn 12.000 ô. Hãy chọn ô lớn hơn.', 'error');
     patch({ gridM, risk: {} });
   };
+  useEffect(() => {
+    if (import.meta.env.MODE === 'test' || typeof document === 'undefined') return;
+    const onSummaryClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      const summary = target?.closest('summary.accordion-summary');
+      const details = summary?.parentElement as HTMLDetailsElement | null;
+      const body = details?.querySelector('.accordion-body') as HTMLElement | null;
+      if (!summary || !details || !body || !details.classList.contains('accordion-card')) return;
+      if (details.dataset.animating === '1') {
+        event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      details.dataset.animating = '1';
+      details.classList.remove('is-bouncing', 'is-bouncing-open');
+
+      if (details.open) {
+        details.classList.add('is-collapsing');
+        const h = body.scrollHeight;
+        body.style.overflow = 'hidden';
+        body.style.boxSizing = 'border-box';
+        body.style.height = `${h}px`;
+        body.style.opacity = '1';
+        body.style.transform = 'translateY(0)';
+        void body.offsetHeight;
+        body.style.transition = 'height 200ms var(--ease-out), opacity 160ms var(--ease-out), transform 200ms var(--ease-out), padding-top 200ms var(--ease-out), padding-bottom 200ms var(--ease-out)';
+        body.style.height = '0px';
+        body.style.paddingTop = '0px';
+        body.style.paddingBottom = '0px';
+        body.style.opacity = '0';
+        body.style.transform = 'translateY(-6px)';
+        window.setTimeout(() => {
+          details.classList.remove('is-collapsing');
+          details.open = false;
+          body.style.cssText = '';
+          delete details.dataset.animating;
+          details.classList.add('is-bouncing');
+          window.setTimeout(() => details.classList.remove('is-bouncing'), 300);
+        }, 205);
+      } else {
+        details.open = true;
+        const targetH = body.scrollHeight;
+        body.style.overflow = 'hidden';
+        body.style.boxSizing = 'border-box';
+        body.style.height = '0px';
+        body.style.paddingTop = '0px';
+        body.style.paddingBottom = '0px';
+        body.style.opacity = '0';
+        body.style.transform = 'translateY(-6px)';
+        void body.offsetHeight;
+        body.style.transition = 'height 210ms var(--ease-out), opacity 180ms var(--ease-out), transform 210ms var(--ease-out), padding-top 210ms var(--ease-out), padding-bottom 210ms var(--ease-out)';
+        body.style.height = `${targetH}px`;
+        body.style.paddingTop = '';
+        body.style.paddingBottom = '';
+        body.style.opacity = '1';
+        body.style.transform = 'translateY(0)';
+        window.setTimeout(() => {
+          body.style.cssText = '';
+          delete details.dataset.animating;
+          details.classList.add('is-bouncing-open');
+          window.setTimeout(() => details.classList.remove('is-bouncing-open'), 300);
+        }, 215);
+      }
+    };
+    document.addEventListener('click', onSummaryClick);
+    return () => document.removeEventListener('click', onSummaryClick);
+  }, []);
   const rotate = (dir: 1 | -1) => {
     if (sel?.kind === 'cam') setLayout((l) => ({ ...l, cameras: l.cameras.map((c) => (c.id === sel.id ? { ...c, pan: snapAngle(c.pan + dir * 15) } : c)) }));
     if (sel?.kind === 'obs') setLayout(current => rotateObstacle(current, sel.id, dir));
@@ -511,13 +728,13 @@ export default function App() {
     const pan = (Math.atan2(l.heightM / 2 - y, l.widthM / 2 - x) * 180) / Math.PI;
     let index = 1;
     while (l.cameras.some((camera) => camera.id === `CAM-${String(index).padStart(2, '0')}`)) index++;
-    return { ...l, cameras: [...l.cameras, normalizeCameraPlacement({ ...makeCamera(`CAM-${String(index).padStart(2, '0')}`, x, y, pan), target: 'Giám sát bổ sung' }, l)] };
+    return { ...l, cameras: [...l.cameras, normalizeCameraPlacement({ ...makeCamera(`CAM-${String(index).padStart(2, '0')}`, x, y, pan), ...defaultCamSpec, target: 'Giám sát bổ sung' }, l)] };
   });
   const addCameraAt = (x: number, y: number, mount: 'wall' | 'ceiling') => {
     const l = layoutRef.current;
     let index = 1;
     while (l.cameras.some(c => c.id === `CAM-${String(index).padStart(2, '0')}`)) index++;
-    const camera = placeEditedCamera({ ...makeCamera(`CAM-${String(index).padStart(2, '0')}`, x, y, 90), mount, tilt: mount === 'ceiling' ? 45 : 20, target: mount === 'ceiling' ? 'Giám sát từ trần' : 'Giám sát bổ sung' }, l);
+    const camera = placeEditedCamera({ ...makeCamera(`CAM-${String(index).padStart(2, '0')}`, x, y, 90), ...defaultCamSpec, mount, tilt: mount === 'ceiling' ? 45 : 20, target: mount === 'ceiling' ? 'Giám sát từ trần' : 'Giám sát bổ sung' }, l);
     if (!camera || l.cameras.some(c => cameraMount(c) === mount && Math.hypot(c.x - camera.x, c.y - camera.y) < .2)) return flash('Vị trí lắp camera vướng vật thể hoặc trùng camera hiện có.', 'error');
     setLayout({ ...l, cameras: [...l.cameras, camera] }); select({ kind: 'cam', id: camera.id });
   };
@@ -569,9 +786,36 @@ export default function App() {
     });
   };
 
-  const cameraProfilesFor = (count: number) => Array.from({ length: count }, (_, index) =>
-    layout.cameras[index] ?? makeCamera(`CAM-${String(index + 1).padStart(2, '0')}`, 0, 0, 0)
-  );
+  const applySpecToAllCameras = (spec: DefaultCameraSpec) => {
+    setDefaultCamSpec(spec);
+    if (!layout.cameras.length) return flash('Đã lưu cấu hình mặc định cho camera mới.');
+    setLayout((l) => ({
+      ...l,
+      cameras: l.cameras.map((c) => ({ ...c, res: spec.res, fov: spec.fov, range: spec.range, model: spec.model })),
+    }));
+    flash(`Đã áp dụng cho ${layout.cameras.length} camera (${spec.range} m · ${spec.fov}° · ${spec.res}px)`);
+  };
+  const cameraProfilesFor = (count: number) => {
+    const fallbackSpec = layout.cameras[0]
+      ? { fov: layout.cameras[0].fov, res: layout.cameras[0].res, range: layout.cameras[0].range, height: layout.cameras[0].height, model: layout.cameras[0].model }
+      : defaultCamSpec;
+    return Array.from({ length: count }, (_, index) =>
+      layout.cameras[index] ?? { ...makeCamera(`CAM-${String(index + 1).padStart(2, '0')}`, 0, 0, 0), ...fallbackSpec }
+    );
+  };
+  const finishOptWithDoriReveal = (after: Layout) => {
+    const heavyAfter =
+      Math.ceil(after.widthM / after.gridM) * Math.ceil(after.heightM / after.gridM) > 1500 ||
+      after.obstacles.length > 40 ||
+      after.cameras.length > 25;
+    if (heavyAfter && import.meta.env.MODE !== 'test') {
+      pendingOptRevealRef.current = after;
+      publishLoadingSlot('opt', { pct: 82, label: 'Đang phủ vùng DORI & hoàn tất kết quả…' });
+    } else {
+      pendingOptRevealRef.current = null;
+      publishLoadingSlot('opt', null);
+    }
+  };
   const autoOptimize = async (count = cameraBudget) => {
     if (!Number.isInteger(count) || count < 1) return flash('Nhập số camera nguyên từ 1 trở lên.', 'error');
     if (optimizationController.current) return;
@@ -581,9 +825,11 @@ export default function App() {
     const inputLayout = layout;
     if (messageTimer.current !== null) { clearTimeout(messageTimer.current); messageTimer.current = null; }
     setOptimizing(true);
+    publishLoadingSlot('opt', { pct: 35, label: `Đang tối ưu vị trí cho ${count} camera…`, indeterminate: true });
     setMsg(`Đang tối ưu vị trí cho tối đa ${count} camera…`);
     const t0 = performance.now();
     const cameraProfiles = cameraProfilesFor(count);
+    let handedOffToDori = false;
     try {
       const { cameras } = await requestOptimize(layout, zones, count, cameraProfiles, controller.signal);
       if (controller.signal.aborted) return flash('Đã hủy tối ưu.');
@@ -599,6 +845,8 @@ export default function App() {
       };
       const dRed = fmtDelta1(afterScore.red - score.red);
       const dWeighted = fmtDelta1(afterScore.weighted - score.weighted);
+      finishOptWithDoriReveal(after);
+      handedOffToDori = pendingOptRevealRef.current === after;
       setLayout(after);
       setComparison({ before: inputLayout, after, score }); goStep('results'); setSolveMs(t1 - t0);
       flash(`Đã tối ưu ${cameras.length}/${count} camera · Đỏ ${dRed}% · Điểm ${dWeighted}`);
@@ -608,6 +856,10 @@ export default function App() {
     } finally {
       optimizationController.current = null;
       setOptimizing(false);
+      if (!handedOffToDori) {
+        pendingOptRevealRef.current = null;
+        publishLoadingSlot('opt', null);
+      }
     }
   };
   const minimizeCameras = async () => {
@@ -618,30 +870,44 @@ export default function App() {
     const inputLayout = layout;
     if (messageTimer.current !== null) { clearTimeout(messageTimer.current); messageTimer.current = null; }
     setOptimizing(true);
+    publishLoadingSlot('opt', { pct: 10, label: 'Đang chuẩn bị tìm số camera tối thiểu…' });
     const dualEnabled = Boolean(layout.optimization?.dualHeight);
     const handTarget = layout.optimization?.handTarget ?? 80;
     setMsg(dualEnabled ? `Đang tìm số camera theo KPI Đỏ ≥95%, Vàng ≥80% và Tầm tay ≥${handTarget}%…` : 'Đang tìm số camera theo KPI Đỏ ≥95% và Vàng ≥80%…');
     const t0 = performance.now();
-    const cameraProfiles = cameraProfilesFor(layout.cameras.length);
+    const maxSearch = Math.min(200, Math.max(layout.cameras.length, Math.ceil((layout.widthM * layout.heightM) / 35)));
+    const cameraProfiles = cameraProfilesFor(maxSearch);
+    let handedOffToDori = false;
     try {
-      const result = await solveLocally({ layout, zones, count: cameraProfiles.length, profiles: cameraProfiles, mode: 'minimum' }, controller.signal);
+      const result = await solveLocally(
+        { layout, zones, count: cameraProfiles.length, profiles: cameraProfiles, mode: 'minimum' },
+        controller.signal,
+        (p) => publishLoadingSlot('opt', { ...p, pct: Math.round(10 + (Math.max(0, Math.min(100, p.pct)) / 100) * 76) })
+      );
       if (controller.signal.aborted) return flash('Đã hủy tối ưu.');
       if (layoutRef.current !== inputLayout) return flash('Mặt bằng đã thay đổi. Hãy tối ưu lại với cấu hình mới.', 'error');
       setSel(null);
       const t1 = performance.now();
       const after = { ...inputLayout, cameras: result.cameras };
+      finishOptWithDoriReveal(after);
+      handedOffToDori = pendingOptRevealRef.current === after;
       setLayout(after);
+      setCameraBudget(result.cameras.length);
       setComparison({ before: inputLayout, after, score }); goStep('results');
       setSolveMs(t1 - t0);
       const status = result.metTargets ? 'Đạt KPI' : 'Chưa đạt đủ KPI';
       const handSuffix = dualEnabled && result.hand !== undefined ? ` · Tầm tay ${(Math.round(result.hand * 10) / 10).toFixed(1)}%` : '';
-      flash(`${status} · giữ ${result.cameras.length}/${cameraProfiles.length} camera · Đỏ ${(Math.round(result.red * 10) / 10).toFixed(1)}% · Vàng ${(Math.round(result.yellow * 10) / 10).toFixed(1)}%${handSuffix}`);
+      flash(`${status} · dùng ${result.cameras.length} camera (tối đa ${cameraProfiles.length}) · Đỏ ${(Math.round(result.red * 10) / 10).toFixed(1)}% · Vàng ${(Math.round(result.yellow * 10) / 10).toFixed(1)}%${handSuffix}`);
       requestAnimationFrame(() => requestAnimationFrame(() => setRenderMs(performance.now() - t1)));
     } catch (error) {
       flash((error as Error).name === 'AbortError' ? 'Đã hủy tối ưu.' : `Tìm số camera thất bại — ${(error as Error).message}`, (error as Error).name === 'AbortError' ? 'success' : 'error');
     } finally {
       optimizationController.current = null;
       setOptimizing(false);
+      if (!handedOffToDori) {
+        pendingOptRevealRef.current = null;
+        publishLoadingSlot('opt', null);
+      }
     }
   };
   const runUnweighted = async () => {
@@ -669,8 +935,7 @@ export default function App() {
   const savePng = async () => {
     if (!stageRef.current || exportState === 'png') return;
     setExportState('png');
-    setBusyPct(20);
-    setMsg('Đang kết xuất bản vẽ PNG…');
+    publishLoadingSlot('export', { label: 'Đang kết xuất bản vẽ PNG…', pct: 20 });
     const { default: Konva } = await import('konva');
     const worldWidth = displayedLayout.widthM * displayedLayout.pixelsPerMeter + PAD * 2;
     const worldHeight = displayedLayout.heightM * displayedLayout.pixelsPerMeter + PAD * 2;
@@ -696,32 +961,31 @@ export default function App() {
         if (camera.target) schedule.add(new Konva.Text({ x: worldWidth + 18, y: y + 33, width: 188, text: camera.target, fontSize: 9, fill: '#848778', wrap: 'none', ellipsis: true }));
       });
       imageStage.add(schedule);
-      setBusyPct(75);
+      publishLoadingSlot('export', { label: 'Đang kết xuất bản vẽ PNG…', pct: 75 });
       const response = await fetch(imageStage.toDataURL({ pixelRatio: 2 }));
       download('opticam_canvas.png', await response.blob());
-      setBusyPct(null);
+      publishLoadingSlot('export', null);
       setExportState('done-png');
       flash('Đã tải bản vẽ PNG ✓');
       setTimeout(() => setExportState(s => s === 'done-png' ? 'idle' : s), 1800);
     } finally {
-      setBusyPct(null);
+      publishLoadingSlot('export', null);
       setExportState(s => s === 'png' ? 'idle' : s);
       imageStage.destroy();
     }
   };
   const benchmark = async () => {
     stress(); setBrush(null); setTool('select');
-    setBusyPct(0);
-    setMsg('Đang đo hiệu năng 20 camera…');
+    publishLoadingSlot('export', { label: 'Đang đo hiệu năng 20 camera…', pct: 4 });
     const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
     await frame(); await frame();
     const dts: number[] = []; let last = await frame();
     for (let f = 0; f < 120; f++) {
       const now = await frame(); dts.push(now - last); last = now;
-      if (f % 6 === 0) setBusyPct(Math.round((f / 120) * 100));
+      if (f % 6 === 0) publishLoadingSlot('export', { label: 'Đang đo hiệu năng 20 camera…', pct: Math.round((f / 120) * 100) });
       setLayout((l) => ({ ...l, cameras: l.cameras.map((c, i) => ({ ...c, pan: snapAngle(c.pan + (f % 3 === i % 3 ? 15 : 0)) })) }));
     }
-    setBusyPct(null);
+    publishLoadingSlot('export', null);
     const mean = dts.reduce((a, b) => a + b, 0) / dts.length, p95 = [...dts].sort((a, b) => a - b)[Math.floor(dts.length * 0.95)];
     flash(`20 camera × 120 khung: ${(1000 / mean).toFixed(0)} FPS TB · p95 ${p95.toFixed(1)} ms · vẽ heatmap ${drawMsRef.current.toFixed(1)} ms`);
   };
@@ -730,10 +994,9 @@ export default function App() {
     event.target.value = '';
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) return flash('Tệp vượt giới hạn 5 MB.', 'error');
-    setBusyPct(35);
-    setMsg('Đang đọc tệp dự án JSON…');
+    publishLoadingSlot('export', { label: 'Đang đọc tệp dự án JSON…', pct: 35 });
     const reader = new FileReader();
-    reader.onerror = () => { setBusyPct(null); flash('Không đọc được tệp đã chọn.', 'error'); };
+    reader.onerror = () => { publishLoadingSlot('export', null); flash('Không đọc được tệp đã chọn.', 'error'); };
     reader.onload = () => {
       try {
         if (loadLayout(parseBundle(String(reader.result)))) { goStep('plan'); flash('Đã nạp dự án'); }
@@ -741,7 +1004,7 @@ export default function App() {
       } catch (error) {
         flash(`Lỗi — ${(error as Error).message}`, 'error');
       } finally {
-        setBusyPct(null);
+        publishLoadingSlot('export', null);
       }
     };
     reader.readAsText(file);
@@ -896,21 +1159,18 @@ export default function App() {
         <span className="header-divider" />
         <div className="project-bar-group" data-tour="project-bar">
           <div className="project-picker"><span className="eyebrow">DỰ ÁN HIỆN TẠI</span>
-            <StudioSelect
-              variant="header"
-              ariaLabel="Chọn mặt bằng cửa hàng"
-              value={selectedPreset < 0 ? '' : String(selectedPreset)}
-              placeholder="Mặt bằng tùy chỉnh"
-              options={PRESETS.map((preset, index) => ({
-                value: String(index),
-                label: preset.name,
-                meta: `${preset.widthM}×${preset.heightM}m · ${floorArea(preset)} m²`,
-              }))}
-              onChange={(value) => {
-                const preset = PRESETS[Number(value)];
-                if (preset) loadLayout(withManualCams(preset), true);
-              }}
-            />
+            <button
+              type="button"
+              className="studio-select-trigger studio-select-trigger-header"
+              aria-label="Chọn mặt bằng cửa hàng"
+              onClick={() => setShowPresetPicker(true)}
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%' }}
+            >
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {selectedPreset < 0 ? layout.name || 'Mặt bằng tùy chỉnh' : PRESETS[selectedPreset].name}
+              </span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </button>
           </div>
           <button type="button" className="new-layout-btn" onClick={() => { setBuilderTourOnOpen(false); setShowCustomBuilder(true); }} title="Tự tạo mặt bằng mới & dựng tường bao" aria-label="Tự tạo layout mới">
             <FilePlus2 size={15} /><span>Tạo layout</span>
@@ -990,9 +1250,10 @@ export default function App() {
                 highlightedRoomId={hoveredRoomId ?? activeRoomId}
                 onRiskFilter={setRiskFilter} onAddPerson={addPerson} onPerson={updatePerson} onInvalidPerson={() => flash('Không thể đặt người sát tường hoặc chồng lên vật cản')} showGrid={grid} showAnchors={anchors} measure={measure} stageRef={stageRef} drawMsRef={drawMsRef}
                 onCamera={updateCamera} onObstacle={updateObstacle} onPaint={paint} onSelect={select} onRotate={rotate} onMeasure={setMeasure} />
+              <SmoothLoadingOverlay onCancel={optimizing ? () => optimizationController.current?.abort() : undefined} />
               {isPlanning && <CameraSchedule cameras={displayedLayout.cameras} selected={sel} onSelect={select} />}
             </div>
-            {shouldRender3D && <SceneBoundary onEditPlan={openPlanEditor} silent={dimension !== '3d'}><Suspense fallback={dimension === '3d' ? <div className="three-loading" role="status"><span className="spinner" /><span>{warmupLabel} {warmupProgress}%</span><div className="three-progress-bar"><span style={{ width: `${Math.max(4, warmupProgress)}%` }} /></div></div> : null}>
+            {shouldRender3D && <SceneBoundary onEditPlan={openPlanEditor} silent={dimension !== '3d'}><Suspense fallback={dimension === '3d' ? <SmoothProgressView className="three-loading" label={warmupLabel} pct={warmupProgress} /> : null}>
               <Store3D hidden={dimension !== '3d'}
                 warmupStage={prewarmEnabled ? sceneWarmupStage : 7}
                 loadingProgress={prewarmEnabled && warmupStep < TOTAL_WARMUP_STEPS ? warmupProgress : undefined}
@@ -1038,29 +1299,13 @@ export default function App() {
                   : <SceneInspector mode="room" layout={layout} selected={sel} people={people} onSelect={select} onEdit={openPlanEditor}
                       readOnly={Boolean(cameraView)} onRotateSelected={() => rotate(1)} onDeleteSelected={deleteSelected} />)}
                 {dimension === 'plan' && (
-                  <details className="accordion-card fixture-catalog" data-tour="fixture-catalog" open>
+                  <details className="accordion-card fixture-catalog" data-tour="fixture-catalog">
                     <summary className="accordion-summary">
                       <span className="accordion-title-with-icon"><Box size={14} /> Thư viện nội thất</span>
                       <span className="accordion-pill">{FURNITURE_CATALOG.length} loại</span>
                       <ChevronRight size={14} className="accordion-chevron" aria-hidden="true" />
                     </summary>
                     <div className="accordion-body fixture-catalog-body">
-                      <button
-                        type="button"
-                        className={`fixture-card-btn${tool === 'wall' ? ' on' : ''}`}
-                        style={{ width: '100%', marginBottom: 8 }}
-                        onClick={() => {
-                          setPlacing(null);
-                          setTool(tool === 'wall' ? 'select' : 'wall');
-                          if (tool !== 'wall') flash('Đã bật Dựng tường (W) — chấm 2 điểm ở mọi góc để dựng tường.');
-                        }}
-                        title="Vẽ tường phòng ở mọi góc độ (phím W)"
-                      >
-                        <span className="fixture-card-top">
-                          <Plus size={12} className="fixture-card-plus" />
-                          <strong>Vẽ tường / Vách phòng (mọi góc)</strong>
-                        </span>
-                      </button>
                       <div className="fixture-group-tabs" role="tablist" aria-label="Nhóm nội thất">
                         <button type="button" role="tab" aria-selected={catalogGroup === 'all'} className={`fixture-group-tab${catalogGroup === 'all' ? ' active' : ''}`} onClick={() => setCatalogGroup('all')}>
                           Tất cả
@@ -1136,43 +1381,25 @@ export default function App() {
                   activeRoomId={activeRoomId} onSelectRoom={setActiveRoomId} onHoverRoom={setHoveredRoomId} onRoomsChange={updateRooms} />}
               </PlanSection>
               <PlanSection id="camera" title="Camera và tối ưu" icon={CameraIcon} expanded={group === 'camera'} onToggle={() => toggleGroup('camera')}>
-                <CameraCountOptimizer key={layout.name} count={cameraBudget} mounts={layout.optimization?.mounts ?? 'mixed'} dualHeight={Boolean(layout.optimization?.dualHeight)}
+                <CameraCountOptimizer key={layout.name} count={cameraBudget} mounts={layout.optimization?.mounts ?? 'mixed'} dualHeight={true}
                   handTarget={layout.optimization?.handTarget ?? 80}
                   onCountChange={setCameraBudget} onOptimize={autoOptimize} onMinimize={minimizeCameras}
                   redPct={score.red} yellowPct={score.yellow} handPct={score.handCoverage} currentCams={layout.cameras.length}
                   onInvalid={() => { setGroup('camera'); setBrush(null); }} disabled={optimizing}
-                  onMounts={mounts => patch({ optimization: { algorithm: layout.optimization?.algorithm ?? 'kpi_hybrid', mounts, ...(layout.optimization?.dualHeight ? { dualHeight: true } : {}) } })}
-                  onDualHeight={dualHeight => patch({ optimization: { algorithm: layout.optimization?.algorithm ?? 'kpi_hybrid', mounts: layout.optimization?.mounts ?? 'mixed', ...(dualHeight ? { dualHeight: true } : {}) } })} />
+                  onMounts={mounts => patch({ optimization: { algorithm: layout.optimization?.algorithm ?? 'kpi_hybrid', mounts, dualHeight: true } })}
+                  onDualHeight={() => patch({ optimization: { algorithm: layout.optimization?.algorithm ?? 'kpi_hybrid', mounts: layout.optimization?.mounts ?? 'mixed', dualHeight: true } })} />
+                <BatchCameraSettings
+                  spec={defaultCamSpec}
+                  cameraCount={layout.cameras.length}
+                  disabled={optimizing || showBefore}
+                  onChangeSpec={setDefaultCamSpec}
+                  onApplyAll={applySpecToAllCameras}
+                />
                 {group === 'camera' && (dimension === 'plan'
                   ? <Inspector mode="camera" layout={layout} sel={sel} onSelect={select} onObs={editObstacle} onCam={editCamera}
                       onViewCamera3D={(camId) => { openCameraView(camId); setDimension('3d'); setPlacing(null); setBrush(null); setTool('select'); }} />
                   : <SceneInspector mode="camera" layout={layout} selected={sel} people={people} onSelect={select} onEdit={openPlanEditor}
                       readOnly={Boolean(cameraView)} onRotateSelected={() => rotate(1)} onDeleteSelected={deleteSelected} onCameraPatch={editCamera} />)}
-                {dimension === 'plan' && <details className="accordion-card advanced-panel">
-                  <summary className="accordion-summary">
-                    <span className="accordion-title-with-icon"><SlidersHorizontal size={14} /> Tùy chọn tối ưu</span>
-                    <span className="accordion-pill">4 lệnh</span>
-                    <ChevronRight size={14} className="accordion-chevron" aria-hidden="true" />
-                  </summary>
-                  <div className="accordion-body project-actions">
-                    <button type="button" className="action-tile-btn" onClick={() => autoOptimize(layout.cameras.length)} disabled={optimizing}>
-                      <Wand2 size={14} />
-                      <span><strong>Tối ưu {layout.cameras.length} camera hiện có</strong><small>Giữ nguyên số camera đang đặt</small></span>
-                    </button>
-                    <button type="button" className="action-tile-btn" onClick={minimizeCameras} disabled={optimizing}>
-                      <ScanLine size={14} />
-                      <span><strong>Giảm số camera theo KPI</strong><small>{layout.optimization?.dualHeight ? `Tìm số camera ít nhất đạt Đỏ ≥ 95%, Vàng ≥ 80%, Tầm tay ≥ ${layout.optimization?.handTarget ?? 80}%` : 'Tìm số camera ít nhất đạt Đỏ ≥ 95%, Vàng ≥ 80%'}</small></span>
-                    </button>
-                    <button type="button" className="action-tile-btn" onClick={() => setLayout((current) => ({ ...current, cameras: manualFourCorners(current) }))}>
-                      <Grid2X2 size={14} />
-                      <span><strong>Đặt 4 camera ở góc tường</strong><small>Tạo cấu hình 4 góc đối chứng nhanh</small></span>
-                    </button>
-                    <button type="button" className="action-tile-btn" onClick={benchmark} disabled={optimizing}>
-                      <Gauge size={14} />
-                      <span><strong>Đo hiệu năng · 20 camera</strong><small>Kiểm tra FPS &amp; thời gian vẽ heatmap</small></span>
-                    </button>
-                  </div>
-                </details>}
               </PlanSection>
               {dimension === 'plan' && sel && group !== 'priority' && <div className="selection-actions">
                 <button onClick={() => rotate(1)} disabled={sel.kind === 'person'}><RotateCw size={14} /> Xoay 15°</button>
@@ -1196,14 +1423,9 @@ export default function App() {
           </div>
           <div className="sidebar-footer">
             {isPlanning
-              ? <div className="sidebar-footer-row">
-                  <button type="button" className="primary" disabled={optimizing} onClick={minimizeCameras} title="Tìm số camera tối thiểu đạt KPI Đỏ ≥ 95%, Vàng ≥ 80%">
-                    {optimizing ? <span className="spinner" /> : <Target size={14} />} {optimizing ? 'Đang tính…' : 'Giảm cam KPI'}
-                  </button>
-                  <button type="submit" form={CAMERA_OPTIMIZATION_FORM} disabled={optimizing}>
-                    {optimizing ? <span className="spinner" /> : <ScanLine size={15} />} {optimizing ? 'Đang tối ưu…' : 'Tối ưu phương án'}
-                  </button>
-                </div>
+              ? <button type="button" className="primary" disabled={optimizing} onClick={minimizeCameras} title="Tìm số camera tối thiểu đạt KPI Đỏ ≥ 95%, Vàng ≥ 80%">
+                  {optimizing ? <span className="spinner" /> : <Target size={14} />} {optimizing ? 'Đang tối ưu…' : 'Tối ưu phương án'}
+                </button>
               : <button onClick={() => goStep('plan')}><ArrowLeft size={16} /> Chỉnh sửa mặt bằng</button>}
           </div>
         </aside>
@@ -1248,6 +1470,16 @@ export default function App() {
           }}
         />
       )}
+      <PresetPickerModal
+        open={showPresetPicker}
+        presets={PRESETS}
+        selectedIndex={selectedPreset}
+        onSelect={(index) => {
+          const preset = PRESETS[index];
+          if (preset) loadLayout(withManualCams(preset), true);
+        }}
+        onClose={() => setShowPresetPicker(false)}
+      />
       {pendingLayout && (
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby="layout-confirm-title" onClick={(event) => { if (event.target === event.currentTarget) setPendingLayout(null); }}>
           <div className="modal-box confirm-modal">
@@ -1293,18 +1525,11 @@ export default function App() {
           }}>Bỏ qua</button>
         </div>
       )}
-      {msg && (
-        <div className={`toast${(optimizing || busyPct !== null) ? ' toast-busy' : messageTone === 'error' ? ' toast-error' : ''}`} role="status" aria-live="polite">
+      {msg && !optimizing && (
+        <div className={`toast${messageTone === 'error' ? ' toast-error' : ''}`} role="status" aria-live="polite">
           <div className="toast-row">
-            {(optimizing || busyPct !== null) && <span className="spinner" />}
-            <span>{msg}{optimizing && solveElapsedMs > 0 ? ` (${(solveElapsedMs / 1000).toFixed(1)}s)` : busyPct !== null && busyPct > 0 ? ` ${busyPct}%` : ''}</span>
-            {optimizing && <button type="button" className="toast-cancel" onClick={() => optimizationController.current?.abort()}>Hủy</button>}
+            <span>{msg}</span>
           </div>
-          {(optimizing || busyPct !== null) && (
-            <div className={`toast-progress${optimizing && busyPct === null ? ' indeterminate' : ''}`}>
-              <span style={busyPct !== null ? { width: `${Math.max(8, Math.min(100, busyPct))}%` } : undefined} />
-            </div>
-          )}
         </div>
       )}
     </div>

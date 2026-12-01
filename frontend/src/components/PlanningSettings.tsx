@@ -110,7 +110,7 @@ export function PlanningSettings({ layout, disabled, onRoom, onSwapRoom, onOpenC
             stepName="Rộng mặt bằng"
             value={layout.widthM}
             min={3}
-            max={80}
+            max={150}
             step={0.5}
             unit="m"
             stepButtons
@@ -121,7 +121,7 @@ export function PlanningSettings({ layout, disabled, onRoom, onSwapRoom, onOpenC
             stepName="Dài mặt bằng"
             value={layout.heightM}
             min={3}
-            max={80}
+            max={150}
             step={0.5}
             unit="m"
             stepButtons

@@ -6,7 +6,7 @@ import { StudioSelect } from './StudioSelect';
 import { type Camera, type Layout, type Obstacle, type RoomKind, type RoomZone, type ShelfRiskCategory, type Fixture } from '../types';
 import type { Selection } from './canvas/shared';
 import { CAMERA_QUALITY_PRESETS, cameraQualityForResolution, cameraProjection, cameraMount, ceilingHeightFor, type CameraQualityId } from '../core/camera';
-import { applyTiersToObstacle } from '../core/craved';
+import { analyzeObstacleCraved, applyTiersToObstacle } from '../core/craved';
 import { FIXTURE_GROUP_LABELS, FIXTURE_SPECS, FIXTURE_VALUES, isMerchandisable, sizePresetsForObstacle, type FixtureGroup } from '../core/fixtures';
 import { RISK_DEFAULTS, SHELF_RISK_PROFILES } from '../core/optics';
 import { applyRoomKind, effectiveRoomRisk, ROOM_KIND_LIST, ROOM_KIND_SPECS } from '../core/rooms';
@@ -113,6 +113,7 @@ export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, onView
   const obs = mode !== 'camera' && sel?.kind === 'obs' ? L.obstacles.find((o) => o.id === sel.id) : undefined;
   const cam = mode === 'camera' && sel?.kind === 'cam' ? L.cameras.find((c) => c.id === sel.id) : undefined;
   if (mode === 'camera' && !cam) return null;
+  if (mode === 'room' && !obs) return null;
 
   const ceilingH = ceilingHeightFor(L);
   const merchandisable = obs ? isMerchandisable(obs) : false;
@@ -123,8 +124,8 @@ export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, onView
 
   return (
     <div className="panel inspector-panel">
-      {mode !== 'camera' && rooms.length > 0 && onRoomsChange && (
-        <details className="accordion-card inspector-rooms-card" open={mode === 'risk'}>
+      {mode === 'risk' && rooms.length > 0 && onRoomsChange && (
+        <details className="accordion-card inspector-rooms-card">
           <summary className="accordion-summary">
             <span>Phòng / Khu vực</span>
             <span className="accordion-pill">{rooms.length} vùng</span>
@@ -144,7 +145,7 @@ export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, onView
                     onClick={() => onSelectRoom?.(rm.id)}
                     title="Bấm để chỉnh loại phòng, mức giám sát và trọng số ưu tiên"
                   >
-                    {rm.name} · {rm.monitor ? `W${effectiveRoomRisk(rm).toFixed(1)}` : 'Không cam'}
+                    {rm.monitor ? rm.name : `${rm.name} · Không cam`}
                   </button>
                 );
               })}
@@ -228,37 +229,17 @@ export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, onView
           </div>
         </details>
       )}
-      {mode !== 'camera' && (
-        <div className="field object-picker">
-          <span>{mode === 'risk' ? 'Vật thể cần ưu tiên' : 'Nội thất đang chọn'}</span>
-          <StudioSelect
-            ariaLabel={mode === 'risk' ? 'Vật thể cần ưu tiên' : 'Nội thất đang chọn'}
-            value={obs?.id ?? ''}
-            placeholder={`Chọn vật thể (${L.obstacles.length})`}
-            options={L.obstacles.map((obstacle) => {
-              const w = obstacle.riskWmax ?? RISK_DEFAULTS[obstacle.type].wmax;
-              const dotColor = w >= 4 ? '#c66558' : w >= 2 ? '#c59f5c' : '#809388';
-              const group = obstacle.type === 'pos' || obstacle.type === 'entrance'
-                ? 'Quầy & Lối ra vào'
-                : FIXTURE_GROUP_LABELS[FIXTURE_SPECS[obstacle.fixture ?? 'gondola'].group];
-              return {
-                value: obstacle.id,
-                label: obstacle.label,
-                meta: `${round2(obstacle.w)}×${round2(obstacle.h)}m · W${w.toFixed(1)}`,
-                group,
-                dotColor,
-              };
-            })}
-            onChange={(id) => onSelect(id ? { kind: 'obs', id } : null)}
-          />
-        </div>
-      )}
-      {mode !== 'camera' && !obs && (
-        <p className="inspector-empty-hint">
-          Nhấp một kệ, tủ, quầy POS hoặc cửa trên sơ đồ để chỉnh kích thước &amp; hàng hóa CRAVED.
-        </p>
-      )}
       {obs && <>
+        <label className="field">
+          <span>Tên nội thất</span>
+          <input
+            type="text"
+            aria-label="Tên nội thất"
+            value={obs.label}
+            maxLength={60}
+            onChange={(e) => onObs(obs.id, { label: e.target.value })}
+          />
+        </label>
         <div className="inspector-obs-tabs" role="tablist" aria-label="Thuộc tính nội thất">
           <button
             type="button"
@@ -374,6 +355,8 @@ export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, onView
         {obsTab === 'craved' && (() => {
           const defaults = RISK_DEFAULTS[obs.type];
           const riskCategory = obs.riskCategory ?? 'standard';
+          const cravedWmax = merchandisable ? analyzeObstacleCraved(obs).wmax : undefined;
+          const shownW = cravedWmax ?? obs.riskWmax ?? (obs.type === 'shelf' ? SHELF_RISK_PROFILES[riskCategory].wmax : defaults.wmax);
           return (
             <div className="inspector-craved-pane">
               {merchandisable && (
@@ -385,14 +368,14 @@ export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, onView
                   }
                 />
               )}
-              <details className="accordion-card inspector-settings" open={!merchandisable}>
+              <details className="accordion-card inspector-settings">
                 <summary className="accordion-summary">
-                  <span>{merchandisable ? 'Tùy chỉnh trọng số & bán kính vùng' : 'Ưu tiên vùng quanh vật thể'}</span>
-                  <span className="accordion-pill">W {(obs.riskWmax ?? (obs.type === 'shelf' ? SHELF_RISK_PROFILES[riskCategory].wmax : defaults.wmax)).toFixed(1)} · {(obs.riskR ?? defaults.radius).toFixed(1)}m</span>
+                  <span>{merchandisable ? 'Bán kính vùng quanh kệ' : 'Ưu tiên vùng quanh vật thể'}</span>
+                  <span className="accordion-pill">W {shownW.toFixed(1)} · {(obs.riskR ?? defaults.radius).toFixed(1)}m</span>
                   <ChevronRight size={14} className="accordion-chevron" aria-hidden="true" />
                 </summary>
                 <div className="accordion-body inspector-settings-content">
-                  {obs.type === 'shelf' && (
+                  {obs.type === 'shelf' && !merchandisable && (
                     <div className="craved-band-pills" role="group" aria-label="Nhóm hàng (CRAVED)">
                       <span className="craved-band-label">Nhóm hàng (CRAVED)</span>
                       <div className="craved-band-row">
@@ -414,7 +397,9 @@ export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, onView
                     </div>
                   )}
                   <div className="row">
-                    <NumberField label="W đỉnh" value={obs.riskWmax ?? (obs.type === 'shelf' ? SHELF_RISK_PROFILES[riskCategory].wmax : defaults.wmax)} min={1} max={5} step={0.1} onChange={(v) => onObs(obs.id, { riskWmax: v })} />
+                    {!merchandisable && (
+                      <NumberField label="W đỉnh" value={shownW} min={1} max={5} step={0.1} onChange={(v) => onObs(obs.id, { riskWmax: v })} />
+                    )}
                     <NumberField label="r₀ giữ nguyên (m)" value={obs.riskR0 ?? defaults.r0} min={0} max={19.9} step={0.1} onChange={(v) => onObs(obs.id, { riskR0: v })} />
                     <NumberField label="R tắt dần (m)" value={obs.riskR ?? defaults.radius} min={(obs.riskR0 ?? defaults.r0) + 0.1} max={20} step={0.1} onChange={(v) => onObs(obs.id, { riskR: v })} />
                   </div>
@@ -424,9 +409,12 @@ export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, onView
           );
         })()}
       </>}
-      {cam && <>
-        <h3>Camera · {cam.id}</h3>
-        {cam.target && <p className="camera-role">Khu vực phụ trách · {cam.target}</p>}
+      {cam && <div style={{ marginTop: 10, padding: 12, borderRadius: 'var(--radius-sm)', border: '1px solid #dfdcd0', background: '#faf8f0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <h3 style={{ margin: 0 }}>Camera · {cam.id}</h3>
+          <span className="accordion-pill">{cameraMount(cam) === 'ceiling' ? 'Gắn trần' : 'Gắn tường'}</span>
+        </div>
+        {cam.target && <p className="camera-role" style={{ margin: 0 }}>{cam.target}</p>}
         {onViewCamera3D && (
           <button type="button" className="inspector-3d-btn" onClick={() => onViewCamera3D(cam.id)}>
             <Eye size={14} /> Xem góc nhìn 3D từ {cam.id}
@@ -485,17 +473,19 @@ export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, onView
             </button>
           </div>
         </div>
-        <div className="row">
+        <div className="row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           {(customResolutionFor === cam.id || cameraQualityForResolution(cam.res) === 'custom') && (
-            <NumberField label="Độ phân giải ngang (px)" value={cam.res} min={640} max={7680} step={160} onChange={(v) => onCam(cam.id, { res: v })} />
+            <div style={{ gridColumn: '1 / -1' }}>
+              <NumberField label="Độ phân giải ngang (px)" value={cam.res} min={640} max={7680} step={160} onChange={(v) => onCam(cam.id, { res: v })} />
+            </div>
           )}
-          <NumberField label="Góc xoay / hướng nhìn (°)" value={cam.pan} min={0} max={345} step={15} onChange={(v) => onCam(cam.id, { pan: v })} />
-          <NumberField label="Góc quay / FOV (°)" value={cam.fov} min={30} max={140} step={5} onChange={(v) => onCam(cam.id, { fov: v })} />
+          <NumberField label="Góc xoay (°)" value={cam.pan} min={0} max={345} step={15} onChange={(v) => onCam(cam.id, { pan: v })} />
+          <NumberField label="FOV (°)" value={cam.fov} min={30} max={140} step={5} onChange={(v) => onCam(cam.id, { fov: v })} />
         </div>
-        <div className="row">
+        <div className="row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <NumberField label="Tầm xa (m)" value={cam.range} min={1} max={30} step={0.5} onChange={(v) => onCam(cam.id, { range: v })} />
           {cameraMount(cam) === 'ceiling' ? <>
-            <NumberField label="Bộ gá dưới trần (m)" value={cam.ceilingDrop ?? .15} min={.15} max={Math.min(1, ceilingHeightFor(L) - 1.8)} step={.05} onChange={ceilingDrop => onCam(cam.id, { ceilingDrop })} />
+            <NumberField label="Hạ trần (m)" value={cam.ceilingDrop ?? .15} min={.15} max={Math.min(1, ceilingHeightFor(L) - 1.8)} step={.05} onChange={ceilingDrop => onCam(cam.id, { ceilingDrop })} />
           </> : <NumberField label="Cao (m)" value={cam.height} min={1.8} max={ceilingHeightFor(L) - .3} step={0.1} onChange={(v) => onCam(cam.id, { height: v })} />}
         </div>
         <details className="accordion-card inspector-settings">
@@ -510,7 +500,7 @@ export function Inspector({ mode, layout: L, sel, onSelect, onObs, onCam, onView
             <button onClick={() => onCam(cam.id, { vfov: undefined })}>Tự tính FOV dọc theo 16:9</button>
           </div>
         </details>
-      </>}
+      </div>}
     </div>
   );
 }

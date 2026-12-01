@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "VN 07 · Cửa hàng 24h & F&B (80 m²)",
+  "name": "Chữ nhật 2 tầng 80 m²",
   "widthM": 10,
   "heightM": 8,
   "gridM": 0.5,
@@ -284,6 +284,121 @@
       "elev": 1.45,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "ws_s_1",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Tây",
+      "x": 0.04,
+      "y": 0.6,
+      "w": 0.42,
+      "h": 1.2,
+      "elev": 1.85,
+      "angle": 0
+    },
+    {
+      "id": "ws_s_2",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Đông",
+      "x": 9.54,
+      "y": 2,
+      "w": 0.42,
+      "h": 1.2,
+      "elev": 1.85,
+      "angle": 0
+    },
+    {
+      "id": "seat-1-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 6.74,
+      "y": 0.9,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-1-chr-2",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 2",
+      "x": 8.24,
+      "y": 0.9,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-1-chr-3",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 3",
+      "x": 8.99,
+      "y": 0.9,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-2-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 7.95,
+      "y": 1.61,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 0,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-2-chr-2",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 2",
+      "x": 8.7,
+      "y": 1.61,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 0,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-2-chr-3",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 3",
+      "x": 7.95,
+      "y": 3.15,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-2-chr-4",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 4",
+      "x": 8.7,
+      "y": 3.15,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
     }
   ],
   "optimization": {
@@ -415,7 +530,7 @@
         ]
       ],
       "monitor": true,
-      "riskWeight": 3,
+      "riskWeight": 1,
       "doriTarget": "identify"
     },
     {
@@ -441,7 +556,7 @@
         ]
       ],
       "monitor": true,
-      "riskWeight": 1.2,
+      "riskWeight": 1,
       "doriTarget": "recognize"
     }
   ]

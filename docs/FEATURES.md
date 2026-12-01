@@ -150,7 +150,7 @@ Available in **2.5D** mode during **Step 1 (`Mặt bằng`)**:
 
 ## 7. Technical Camera Schedule & Backend Export Endpoints
 
-- **Frontend (`bom.ts` / `BomModal.tsx`)**: Exports **`opticam_camera_schedule.csv`** with UTF-8 BOM and spreadsheet formula-injection protection, listing `Mã camera`, `Tên / Model`, `Kiểu lắp` (`Tường` / `Trần`), `X (m)`, `Y (m)`, `Z (m)`, `Pan (°)`, `Tilt (°)`, `FOV (°)`, `Độ phân giải (px)`, `Tầm xa (m)`, `Mục tiêu`, and a `TỔNG HỢP` row with wall/ceiling counts and DORI/KPI percentages.
+- **Frontend (`bom.ts` / `BomModal.tsx`)**: Exports **`opticam_camera_schedule.csv`** with UTF-8 BOM and spreadsheet formula-injection protection, listing `Mã camera`, `Tên / Model`, `Kiểu lắp` (`Tường` / `Trần`), `X (m)`, `Y (m)`, `Z (m)`, `Pan (°)`, `Tilt (°)`, `FOV (°)`, `Độ phân giải (px)`, `Tầm xa (m)`, and a `TỔNG HỢP` row with wall/ceiling counts and DORI/KPI percentages (`BomModal` table omits the redundant `Mục tiêu` column).
 - **Backend (`POST /api/v1/bom/export?format=json|csv|xlsx`)**: Generates the same Technical Camera Schedule as JSON, `OptiCam_Camera_Schedule.csv`, or `OptiCam_Camera_Schedule.xlsx` (sheet `Thong_So_Lap_Dat`).
 
 ---
@@ -169,3 +169,32 @@ Available in **2.5D** mode during **Step 1 (`Mặt bằng`)**:
 | `WASD` + `E` / `Q` | Move in 3D **Đi bộ** (`WASD`) and **Tự do** (`WASD` + `E`/`Q` up/down) modes |
 
 - **Autosave**: Layout, placed people, and score are automatically persisted in browser `localStorage` (`opticam.draft.v1`) so work survives page reloads.
+
+---
+
+## 9. Recent Studio, 3D, Optimizer & Preset Upgrades
+
+### 9.1 Dedicated Preset Picker (`PresetPickerModal.tsx`)
+- Replaced the legacy dropdown with a full modal featuring **30 retail/store presets** (`28 m²` to `10.000 m²`), sorted ascending by floor area.
+- **Size Filters & Search**: `Tất cả`, `Nhỏ (≤80 m²)`, `Vừa (81–999 m²)`, and `Đại siêu thị (≥1.000 m²)`, plus keyword search.
+- **Color-Coded SVG Previews**: Visualizes each preset's `floorPolygon` and color-coded fixtures (`entrance`, `pos`, `snack-bar`, `fridge`, `locked-cabinet`, `gondola`, `wall-shelf`, `seating`, `partition`, etc.) with clean `<Structure> <Area> m²` naming.
+
+### 9.2 Performance & 60fps UI Responsiveness
+- **Decoupled 60fps Loading Overlay (`SmoothLoadingOverlay.tsx`)**: External pub-sub progress store (`opt`, `switch`, `eval`, `canvas25d`) with `requestAnimationFrame` interpolation and GPU-composited `transform: scaleX(...)` — progress ticks never re-render `App` or `OptiCamCanvas`.
+- **Off-Thread Evaluation & Optimization (`eval.worker.ts`, `optimizer.worker.ts`, `asyncEval.ts`)**: Heavy DORI evaluation and KPI solving run in Web Workers; 2.5D canvas mounts heavy layouts in `rAF`-scheduled stages (`stage25d`).
+- **2.5D Canvas Fixes (`OptiCamCanvas.tsx`, `HeatmapLayer.tsx`)**: Fixed stale DORI cache bug, decoupled hover tooltip from `HeatmapLayer` with `rAF` throttling, fixed 2.5D minimap overlap, and counter-scaled room labels (`rmScale = Math.min(1.2, labelScale)`) bounded to `90%` of room width.
+
+### 9.3 Optimization & Risk Scoring (`optimizer.ts`, `optics.ts`, `io.ts`)
+- **KPI Bottom-Up Search (`minimumCamerasForTargets`)**: Primary CTA **`Tối ưu phương án`** with always-on `dualHeight` (`Tầm tay 1.0 m`) and expanded full-grid top-up probing (`bestK + 8` and `maxK` fallback) to push red coverage past `94–95+%`.
+- **Walkable Space Filtering (`optics.ts`)**: Automatically excludes `< 0.56 m` unwalkable crevices and `< 4 m²` trapped pockets from grading.
+- **Furniture-Driven Weights**: Room zones use `riskWeight: 1` (hiding redundant `· W...` labels in `Inspector.tsx`, `CustomLayoutModal.tsx`, and `OptiCamCanvas.tsx`); privacy/interior doors (`WC`, `kho`, `văn phòng`, `nhân viên`) default to `riskWmax = 1` (`r0: 0.4, r: 0.8`); merchandisable shelves use **CRAVED** (`ShelfTierFolders`) as the single source of truth for `W` without duplicate `Nhóm hàng (CRAVED)` / `W đỉnh` inputs.
+
+### 9.4 3D Scene & Fixture Rendering (`Store3D.tsx`, `StoreScene.tsx`, `Fixtures3D.tsx`, `FixtureArt.tsx`)
+- **3D Shelf Draw Distance (`Tầm nhìn kệ`)**: Configurable slider in 3D view controlling shelf/product render distance.
+- **Privacy Doors & Automatic Wall Headers**: Restroom, storage, office, and staff doors render solid opaque leaves (no glass) with lever handles, kickplates, and automatic `#d5d1c5` wall headers up to `ceilingHeight`; built-in walk-in coolers (`8 Door Cooler`) render flush `0.16 m` wall bulkheads up to `ceilingHeight`.
+- **POS vs `snack-bar` & Separate Rotated Chairs**: `snack-bar` / `food-counter` never render as POS registers; `seating` tables render without built-in small stools in 2D and 3D, paired with separate `chair` obstacles rotated (`0° / 90° / 180° / 270°`) to face into the table.
+
+### 9.5 Streamlined Inspector, Tutorial & AI Preset Spec
+- **UI Cleanup (`Inspector.tsx`, `CameraCountOptimizer.tsx`, `BatchCameraSettings.tsx`, `BomModal.tsx`)**: Inline **`Tối ưu theo số cam`**, **`Cài đặt camera`**, editable **`Tên nội thất`**, and cleaner **`BomModal`** schedule without the `Mục tiêu` column.
+- **Updated 6-Step Tutorial (`TutorialModal.tsx`)**: Synced with 30 presets, 20 furniture types + CRAVED tiers, `Tối ưu phương án`, and 3D POV / `Tầm nhìn kệ`.
+- **External AI Preset Spec (`PRESET_JSON_SPEC.md`)**: Complete schema, 20-fixture catalog, rotation rules, and OBB/SAT + polygon validation checklist for generating new presets.

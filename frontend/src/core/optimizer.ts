@@ -39,7 +39,10 @@ export interface CandOpts {
   dualHeight?: boolean;
   maxCandidateCells?: number;
   maxCandidates?: number;
+  bounds?: { minX: number; maxX: number; minY: number; maxY: number };
   targetCount?: number;
+  startK?: number;
+  onProgress?: (progress: { pct: number; label: string }) => void;
   redTarget?: number;
   yellowTarget?: number;
   handTarget?: number;
@@ -208,6 +211,7 @@ export function buildCandidates(l: Layout, free: Zone[], opts: CandOpts = {}): C
     const wTilts = wallTilts.slice(0, tiltCap);
     const cTilts = ceilingTilts.slice(0, tiltCap);
     const add = (x: number, y: number, mount: 'wall' | 'ceiling', tilts: number[]) => {
+      if (opts.bounds && (x < opts.bounds.minX || x > opts.bounds.maxX || y < opts.bounds.minY || y > opts.bounds.maxY)) return;
       const aKey = `${mount}:${x.toFixed(2)},${y.toFixed(2)}`;
       if (seenAnchor.has(aKey)) return;
       seenAnchor.add(aKey);
@@ -215,6 +219,7 @@ export function buildCandidates(l: Layout, free: Zone[], opts: CandOpts = {}): C
       const height = mount === 'ceiling' ? ceilingCameraHeight(l, drop) : Math.min(profile?.height ?? defaults.height, ceilingHeight - 0.3);
       if (l.rooms?.some((rm) => !rm.monitor && pointInFloor([x, y], rm.polygon))) return;
       if (mount === 'ceiling' ? !canPlaceCeilingCamera({ ...defaults, x, y, height }, l) : obstacles.some(o => o.elev >= height - 0.08 && distToObs(x, y, o) < 0.12)) return;
+      if (mount === 'ceiling' && l.widthM * l.heightM >= 300 && (opts.targetCount ?? 0) <= 45 && obstacles.some(o => o.elev >= 1.5 && distToObs(x, y, o) < 0.25)) return;
       const phase = aStep >= 60 ? ((Math.round(x + y) & 1) * (aStep / 2)) : 0;
       for (const tilt of tilts) for (let pan = 0; pan < 360; pan += aStep) {
         result.push({ ...defaults, ...profileOnly(profile), x, y, pan: (pan + phase) % 360, mount, height, tilt, ...(mount === 'ceiling' ? { ceilingDrop: drop } : {}) });
@@ -406,7 +411,10 @@ export function prepareCandidateGroups(l: Layout, free: Zone[], K: number, opts:
   };
   const unique = new Set(rawProfiles.map(p => JSON.stringify(bucketKey(p)))).size || 1;
   const minPerPool = K >= 4 ? Math.min(2000, Math.max(240, K * 5)) : 1;
-  const maxCandCellsBudget = K >= 4 ? 2_400_000 : 1_500_000;
+  const gridScale = K >= 4 && free.length <= 5000 && l.gridM < 0.5
+    ? Math.min(2.2, Math.max(1, (0.5 / Math.max(0.25, l.gridM)) ** 1.15))
+    : 1;
+  const maxCandCellsBudget = (K >= 4 ? 2_400_000 : 1_500_000) * gridScale;
   const cache = new Map<string, Candidate[]>();
   const groups = rawProfiles.map(profile => {
     const key = JSON.stringify(bucketKey(profile));
@@ -575,7 +583,8 @@ export function solvePrepared(
   const spanArea = free.length ? Math.max(1, (maxX - minX + 1) * (maxY - minY + 1)) : 1;
   const avgWeight = free.length ? totalW / free.length : 1;
   const crowdRadius = useSpread ? clamp((solverParams?.crowdRadiusK ?? 0.45) * Math.sqrt(spanArea / K), 1.1, 3.6) : 0;
-  const hardSep = useSpread ? Math.min(1.0, crowdRadius * (solverParams?.hardSepFactor ?? 0.58)) : 0;
+  const hardSepCap = spanArea >= 300 ? 2.2 : 1.0;
+  const hardSep = useSpread ? Math.min(hardSepCap, crowdRadius * (solverParams?.hardSepFactor ?? 0.58)) : 0;
   const crowdWeight = solverParams?.crowdWeight ?? 0.35;
   const distBonusW = solverParams?.distBonusW ?? 0.25;
   const nearestCamDist = (cam: Camera, exceptIndex = -1): number => {
@@ -665,6 +674,196 @@ export function solvePrepared(
   return { cameras, diagnostics: { algorithm, greedyScore, finalScore: objective(merge().baseFactors), iterations, candidateCount, ms: performance.now() - started } };
 }
 
+/** Aggregate dense fine-grid cells (e.g. 0.25 m) into coarser proxy blocks so candidate pools stay rich and fast. */
+export function coarsenFreeZones(free: Zone[], gridM: number, targetMaxCells = 1200): Zone[] {
+  if (gridM >= 0.5 || free.length <= targetMaxCells) return free;
+  const stride = Math.max(2, Math.ceil(Math.sqrt(free.length / 900)));
+  const buckets = new Map<string, { sumX: number; sumY: number; count: number; maxW: number; r: number; c: number }>();
+  for (const z of free) {
+    const br = Math.floor(z.r / stride);
+    const bc = Math.floor(z.c / stride);
+    const key = `${br}_${bc}`;
+    const cur = buckets.get(key);
+    if (cur) {
+      cur.sumX += z.cx;
+      cur.sumY += z.cy;
+      cur.count += 1;
+      if (z.w > cur.maxW) cur.maxW = z.w;
+    } else {
+      buckets.set(key, { sumX: z.cx, sumY: z.cy, count: 1, maxW: z.w, r: br, c: bc });
+    }
+  }
+  return Array.from(buckets.values(), (b) => ({
+    r: b.r,
+    c: b.c,
+    cx: b.sumX / b.count,
+    cy: b.sumY / b.count,
+    w: b.maxW,
+    solid: false,
+  }));
+}
+
+function splitAndSolve(
+  l: Layout,
+  free: Zone[],
+  K: number,
+  weighted: boolean,
+  algorithm: OptimizationAlgorithm,
+  opts: CandOpts,
+  dualHeight: boolean,
+  dualConfig: Partial<DualHeightConfig>,
+  solverParams: SolverParams,
+): { cameras: Camera[]; diagnostics: OptimizationDiagnostics } {
+  const started = performance.now();
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const z of free) {
+    if (z.cx < minX) minX = z.cx;
+    if (z.cx > maxX) maxX = z.cx;
+    if (z.cy < minY) minY = z.cy;
+    if (z.cy > maxY) maxY = z.cy;
+  }
+  const sx = l.widthM >= l.heightM && K >= 48 ? 3 : 2;
+  const sy = 2;
+  const dx = Math.max(1e-6, maxX - minX);
+  const dy = Math.max(1e-6, maxY - minY);
+  const sectors: { cells: Zone[]; weightSum: number; minX: number; maxX: number; minY: number; maxY: number }[] = [];
+  for (let iy = 0; iy < sy; iy++) for (let ix = 0; ix < sx; ix++) {
+    sectors.push({
+      cells: [],
+      weightSum: 0,
+      minX: minX + (ix / sx) * dx + (ix > 0 ? 0.55 : 0),
+      maxX: minX + ((ix + 1) / sx) * dx - (ix < sx - 1 ? 0.55 : 0),
+      minY: minY + (iy / sy) * dy + (iy > 0 ? 0.55 : 0),
+      maxY: minY + ((iy + 1) / sy) * dy - (iy < sy - 1 ? 0.55 : 0),
+    });
+  }
+  for (const z of free) {
+    const ix = Math.min(sx - 1, Math.max(0, Math.floor(((z.cx - minX) / dx) * sx)));
+    const iy = Math.min(sy - 1, Math.max(0, Math.floor(((z.cy - minY) / dy) * sy)));
+    const s = sectors[iy * sx + ix];
+    s.cells.push(z);
+    s.weightSum += weighted ? z.w : 1;
+  }
+  const active = sectors.filter((s) => s.cells.length > 0);
+  const totalW = active.reduce((acc, s) => acc + s.weightSum, 0) || 1;
+  const kReserve = K >= 16 && active.length > 1 ? Math.min(Math.max(2, Math.round(K * 0.15)), K - active.length) : 0;
+  const kMain = K - kReserve;
+  const counts = active.map(() => 0);
+  if (kMain >= active.length) {
+    for (let i = 0; i < active.length; i++) counts[i] = 1;
+  }
+  const remBudget = Math.max(0, kMain - counts.reduce((a, b) => a + b, 0));
+  const quotas = active.map((s) => (s.weightSum / totalW) * remBudget);
+  const floors = quotas.map((q) => Math.floor(q));
+  for (let i = 0; i < active.length; i++) counts[i] += floors[i];
+  let left = remBudget - floors.reduce((a, b) => a + b, 0);
+  const order = quotas.map((q, i) => ({ i, rem: q - floors[i] })).sort((a, b) => b.rem - a.rem);
+  for (let t = 0; t < left; t++) counts[order[t % order.length].i] += 1;
+
+  const allCams: Camera[] = [];
+  let totalCand = 0, totalGreedy = 0, totalFinal = 0, totalIters = 0, profileOffset = 0;
+  const halo = 0;
+  for (let i = 0; i < active.length; i++) {
+    const ks = counts[i];
+    if (ks <= 0) continue;
+    const sec = active[i];
+    const secFree = coarsenFreeZones(sec.cells, l.gridM, 1200);
+    const secWeights = secFree.map((z) => (weighted ? z.w : 1));
+    const secProfiles = opts.cameraProfiles
+      ? Array.from({ length: ks }, (_, j) => opts.cameraProfiles![(profileOffset + j) % opts.cameraProfiles!.length])
+      : undefined;
+    profileOffset += ks;
+    const { groups, candidateCount } = prepareCandidateGroups(l, secFree, ks, {
+      ...opts,
+      cameraProfiles: secProfiles,
+      dualHeight,
+      dualConfig,
+      bounds: { minX: sec.minX - halo, maxX: sec.maxX + halo, minY: sec.minY - halo, maxY: sec.maxY + halo },
+    });
+    const res = solvePrepared(
+      secFree,
+      secWeights,
+      groups,
+      ks,
+      algorithm,
+      weighted,
+      candidateCount,
+      opts.redTarget ?? 95,
+      opts.yellowTarget ?? 80,
+      dualHeight,
+      dualConfig,
+      solverParams,
+    );
+    totalCand += candidateCount;
+    totalGreedy += res.diagnostics.greedyScore;
+    totalFinal += res.diagnostics.finalScore;
+    totalIters += res.diagnostics.iterations;
+    allCams.push(...res.cameras);
+  }
+  if (kReserve > 0) {
+    // Global residual pass: reserve the last ~15% of cameras to mop up the biggest uncovered Red/Yellow/Hand spots.
+    const evalLayout = { ...l, cameras: allCams };
+    const { cells: mainCells } = evaluate(evalLayout, free, dualConfig);
+    const deficitZones: Zone[] = [];
+    for (const c of mainCells) {
+      if (c.solid) continue;
+      const redMiss = c.w >= 4 && c.ppm < 250;
+      const yelMiss = c.w >= 2 && c.ppm < 125;
+      const handMiss = dualHeight && c.w >= 2 && (c.handPpm ?? 0) < 62.5;
+      if (redMiss || yelMiss || handMiss) {
+        const boost = redMiss ? 2.5 : handMiss ? 1.8 : 1.3;
+        deficitZones.push({ r: c.r, c: c.c, cx: c.cx, cy: c.cy, w: (weighted ? c.w : 1) * boost, solid: false });
+      }
+    }
+    const resFree = coarsenFreeZones(deficitZones.length >= 8 ? deficitZones : free, l.gridM, 900);
+    const resWeights = resFree.map((z) => (weighted ? z.w : 1));
+    const resProfiles = opts.cameraProfiles
+      ? Array.from({ length: kReserve }, (_, j) => opts.cameraProfiles![(profileOffset + j) % opts.cameraProfiles!.length])
+      : undefined;
+    const { groups: rawResGroups, candidateCount: resCandCount } = prepareCandidateGroups(l, resFree, kReserve, {
+      ...opts,
+      cameraProfiles: resProfiles,
+      dualHeight,
+      dualConfig,
+    });
+    const resGroups = rawResGroups.map((pool) => {
+      const spaced = pool.filter((cand) => allCams.every((c) => Math.hypot(cand.cam.x - c.x, cand.cam.y - c.y) >= 1.25));
+      return spaced.length >= kReserve ? spaced : pool;
+    });
+    const resOut = solvePrepared(
+      resFree,
+      resWeights,
+      resGroups,
+      kReserve,
+      algorithm,
+      weighted,
+      resCandCount,
+      opts.redTarget ?? 95,
+      opts.yellowTarget ?? 80,
+      dualHeight,
+      dualConfig,
+      solverParams,
+    );
+    totalCand += resCandCount;
+    totalGreedy += resOut.diagnostics.greedyScore;
+    totalFinal += resOut.diagnostics.finalScore;
+    totalIters += resOut.diagnostics.iterations;
+    allCams.push(...resOut.cameras);
+  }
+  const cameras = allCams.map((cam, idx) => ({ ...cam, id: `CAM-${String(idx + 1).padStart(2, '0')}` }));
+  return {
+    cameras,
+    diagnostics: {
+      algorithm,
+      greedyScore: totalGreedy,
+      finalScore: totalFinal,
+      iterations: totalIters,
+      candidateCount: totalCand,
+      ms: performance.now() - started,
+    },
+  };
+}
+
 export function optimizeCameras(l: Layout, zones: Zone[], K = 3, weighted = true, opts: CandOpts = {}): { cameras: Camera[]; diagnostics: OptimizationDiagnostics } {
   if (!Number.isInteger(K) || K < 0) throw new Error('Ngân sách camera phải là số nguyên không âm.');
   const started = performance.now(), algorithm = opts.algorithm ?? l.optimization?.algorithm ?? 'kpi_hybrid';
@@ -680,7 +879,12 @@ export function optimizeCameras(l: Layout, zones: Zone[], K = 3, weighted = true
     crowdRadiusK: opts.crowdRadiusK,
     distBonusW: opts.distBonusW,
   };
-  const free = zones.filter(z => !z.solid), weights = free.map(z => weighted ? z.w : 1);
+  const rawFree = zones.filter(z => !z.solid);
+  if (K >= 16 && (rawFree.length > 2500 || l.widthM * l.heightM >= 600)) {
+    return splitAndSolve(l, rawFree, K, weighted, algorithm, opts, dualHeight, dualConfig, solverParams);
+  }
+  const free = coarsenFreeZones(rawFree, l.gridM, 1200);
+  const weights = free.map(z => weighted ? z.w : 1);
   const { groups, candidateCount } = prepareCandidateGroups(l, free, K, { ...opts, dualHeight, dualConfig });
   const result = solvePrepared(free, weights, groups, K, algorithm, weighted, candidateCount, opts.redTarget ?? 95, opts.yellowTarget ?? 80, dualHeight, dualConfig, solverParams);
   return { ...result, diagnostics: { ...result.diagnostics, ms: performance.now() - started } };
@@ -698,7 +902,7 @@ export interface MinimumCameraSolution {
 /** Dedicated per-K KPI search reusing one shared candidate raycast pass across count = 1..M. */
 export function minimumCamerasForTargets(l: Layout, zones: Zone[], cameraProfiles: Camera[], redTarget = 95, yellowTarget = 80, opts: CandOpts = {}): MinimumCameraSolution {
   const started = performance.now();
-  const free = zones.filter(z => !z.solid), weights = free.map(z => z.w);
+  const free = coarsenFreeZones(zones.filter(z => !z.solid), l.gridM, 1200), weights = free.map(z => z.w);
   const maxK = cameraProfiles.length;
   const minAlg: OptimizationAlgorithm = opts.algorithm ?? (l.optimization?.algorithm === 'greedy' ? 'greedy' : 'kpi_hybrid');
   const dualHeight = opts.dualHeight ?? l.optimization?.dualHeight ?? false;
@@ -713,27 +917,109 @@ export function minimumCamerasForTargets(l: Layout, zones: Zone[], cameraProfile
     crowdRadiusK: opts.crowdRadiusK,
     distBonusW: opts.distBonusW,
   };
+  opts.onProgress?.({ pct: 12, label: 'Đang phân tích lưới & góc nhìn ứng viên…' });
   const { groups, candidateCount } = prepareCandidateGroups(l, free, maxK, { ...opts, cameraProfiles, dualHeight, dualConfig });
 
   let fallbackResult = solvePrepared(free, weights, groups, 0, minAlg, true, candidateCount, redTarget, yellowTarget, dualHeight, dualConfig, solverParams);
   let fallbackScore = evaluate({ ...l, cameras: fallbackResult.cameras }, zones, dualConfig).score;
 
-  for (let count = 1; count <= maxK; count++) {
+  const startK = Math.max(1, Math.min(maxK, opts.startK ?? 1));
+  let probeIdx = 0;
+  const estProbes = maxK - startK <= 10 ? Math.max(1, maxK - startK + 1) : 16;
+  const evalZones = free.length < zones.length ? free : zones;
+  const testK = (count: number, fullEval = false) => {
+    probeIdx++;
+    const pct = Math.min(94, 22 + Math.round((probeIdx / estProbes) * 70));
+    opts.onProgress?.({ pct, label: `Đang thử tối ưu ${count} camera…` });
     const stepResult = solvePrepared(free, weights, groups.slice(0, count), count, minAlg, true, candidateCount, redTarget, yellowTarget, dualHeight, dualConfig, solverParams);
-    const score = evaluate({ ...l, cameras: stepResult.cameras }, zones, dualConfig).score;
-    fallbackResult = stepResult;
-    fallbackScore = score;
+    const score = evaluate({ ...l, cameras: stepResult.cameras }, fullEval ? zones : evalZones, dualConfig).score;
     const handOk = !dualHeight || score.handCoverage === undefined || (score.handPriorityCells ?? 1) === 0 || score.handCoverage >= handTarget;
-    if (score.red >= redTarget && score.yellow >= yellowTarget && handOk) {
+    const met = score.red >= redTarget && score.yellow >= yellowTarget && handOk;
+    return { stepResult, score, met };
+  };
+
+  if (maxK - startK <= 10) {
+    for (let count = startK; count <= maxK; count++) {
+      const { stepResult, score, met } = testK(count, true);
+      fallbackResult = stepResult;
+      fallbackScore = score;
+      if (met) {
+        return {
+          cameras: stepResult.cameras,
+          metTargets: true,
+          red: score.red,
+          yellow: score.yellow,
+          hand: score.handCoverage,
+          diagnostics: { ...stepResult.diagnostics, ms: performance.now() - started }
+        };
+      }
+    }
+  } else {
+    // Bottom-up coarse-to-fine search: probes coarsened free cells (5-8x faster), then verifies winner on full zones.
+    const step = Math.max(2, Math.ceil((maxK - startK) / 10));
+    let prevFailed = startK - 1;
+    let firstHit: ReturnType<typeof testK> | null = null;
+    let hitK = maxK;
+    for (let count = startK; ; count = Math.min(maxK, count + step)) {
+      const probe = testK(count, false);
+      if (probe.score.weighted > fallbackScore.weighted) {
+        fallbackResult = probe.stepResult;
+        fallbackScore = probe.score;
+      }
+      if (probe.met) {
+        firstHit = probe;
+        hitK = count;
+        break;
+      }
+      prevFailed = count;
+      if (count === maxK) break;
+    }
+    if (firstHit) {
+      let best = firstHit;
+      let bestK = hitK;
+      for (let count = prevFailed + 1; count < hitK; count++) {
+        const probe = testK(count, false);
+        if (probe.met) {
+          best = probe;
+          bestK = count;
+          break;
+        }
+      }
+      let finalScore = evaluate({ ...l, cameras: best.stepResult.cameras }, zones, dualConfig).score;
+      let finalHandOk = !dualHeight || finalScore.handCoverage === undefined || (finalScore.handPriorityCells ?? 1) === 0 || finalScore.handCoverage >= handTarget;
+      let finalMet = finalScore.red >= redTarget && finalScore.yellow >= yellowTarget && finalHandOk;
+      if (!finalMet && bestK < maxK) {
+        const minRedFloor = Math.min(redTarget, 94);
+        const topUpLimit = Math.min(maxK, bestK + 8);
+        for (let count = bestK + 1; count <= topUpLimit; count += count < bestK + 5 ? 1 : 2) {
+          const v = testK(count, true);
+          const better = v.met || (!finalMet && (v.score.red > finalScore.red + 0.05 || (v.score.red >= minRedFloor && finalScore.red < minRedFloor)));
+          if (better) {
+            best = v;
+            finalScore = v.score;
+            finalMet = v.met;
+          }
+          if (finalMet) break;
+        }
+        if (!finalMet && finalScore.red < minRedFloor && topUpLimit < maxK) {
+          const v = testK(maxK, true);
+          if (v.met || v.score.red > finalScore.red + 0.05) {
+            best = v;
+            finalScore = v.score;
+            finalMet = v.met;
+          }
+        }
+      }
       return {
-        cameras: stepResult.cameras,
-        metTargets: true,
-        red: score.red,
-        yellow: score.yellow,
-        hand: score.handCoverage,
-        diagnostics: { ...stepResult.diagnostics, ms: performance.now() - started }
+        cameras: best.stepResult.cameras,
+        metTargets: finalMet,
+        red: finalScore.red,
+        yellow: finalScore.yellow,
+        hand: finalScore.handCoverage,
+        diagnostics: { ...best.stepResult.diagnostics, ms: performance.now() - started }
       };
     }
+    fallbackScore = evaluate({ ...l, cameras: fallbackResult.cameras }, zones, dualConfig).score;
   }
   return {
     cameras: fallbackResult.cameras,

@@ -1,13 +1,13 @@
 {
   "version": "1.1",
-  "name": "VN 09 · WinMart+ Nhà ống 5×15m (75 m²)",
+  "name": "Nhà ống dài 75 m²",
   "widthM": 5,
   "heightM": 15,
   "gridM": 0.5,
   "pixelsPerMeter": 48,
   "targetHeight": 1.6,
   "ceilingHeight": 3.2,
-  "description": "Cửa hàng tiện lợi dân cư 5×15 m có quầy rau củ thấp 1.2 m ngay vùng nóng cửa vào, dãy tủ mát dọc tường phải và kho nhỏ phía sau.",
+  "description": "Cửa hàng tiện lợi nhà ống dài 5×15 m với cửa mặt tiền phía Bắc, quầy thu ngân POS, cụm kệ đôi trung tâm, tủ mát – tủ đông dọc tường và kho hậu khép kín phía Nam.",
   "obstacles": [
     {
       "id": "entry-1",
@@ -26,14 +26,13 @@
     {
       "id": "pos-1",
       "type": "pos",
-      "label": "Thu ngân trái",
-      "x": 0.5,
-      "y": 1.2,
+      "label": "Quầy thu ngân POS",
+      "x": 0.55,
+      "y": 1.25,
       "w": 1.5,
       "h": 0.75,
       "elev": 1.1,
       "angle": 0,
-      "fixture": "food-counter",
       "riskWmax": 5,
       "riskR0": 0.6,
       "riskR": 1.8
@@ -107,11 +106,11 @@
       "id": "part-1",
       "type": "shelf",
       "label": "Vách kho hậu",
-      "x": 0,
+      "x": 0.0,
       "y": 12.6,
-      "w": 3.4,
+      "w": 3.45,
       "h": 0.18,
-      "elev": 2.1,
+      "elev": 3.2,
       "angle": 0,
       "fixture": "partition",
       "riskCategory": "bulky"
@@ -189,7 +188,7 @@
       "y": 12.6,
       "w": 0.9,
       "h": 0.18,
-      "elev": 2.1,
+      "elev": 2.2,
       "angle": 0,
       "riskWmax": 1,
       "riskR0": 0.4,
@@ -246,6 +245,44 @@
       "elev": 1.45,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "ws_auto_1",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ kho hậu",
+      "x": 1.2,
+      "y": 14.52,
+      "w": 3.2,
+      "h": 0.44,
+      "elev": 1.9,
+      "angle": 0
+    },
+    {
+      "id": "ws_s_1",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Đông",
+      "x": 4.54,
+      "y": 10.4,
+      "w": 0.42,
+      "h": 1.2,
+      "elev": 1.85,
+      "angle": 0
+    },
+    {
+      "id": "part-2",
+      "type": "shelf",
+      "fixture": "partition",
+      "label": "Vách kho hậu phải",
+      "x": 4.35,
+      "y": 12.6,
+      "w": 0.65,
+      "h": 0.18,
+      "elev": 3.2,
+      "angle": 0,
+      "riskCategory": "bulky",
+      "riskWmax": 1
     }
   ],
   "optimization": {
@@ -255,55 +292,73 @@
   "cameras": [
     {
       "id": "CAM-01",
-      "x": 0.1,
-      "y": 0.1,
+      "x": 0.15,
+      "y": 0.15,
       "pan": 45,
-      "fov": 85,
+      "fov": 90,
       "res": 2560,
-      "range": 10,
-      "height": 2.4,
-      "tilt": 20,
+      "range": 14,
+      "height": 2.8,
+      "tilt": 22,
       "mount": "wall",
-      "model": "Dome IP 4MP (2560px, ống kính 2.8mm)"
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Cửa vào, Thu ngân & Quầy đồ nóng"
     },
     {
       "id": "CAM-02",
-      "x": 4.9,
-      "y": 0.1,
+      "x": 4.85,
+      "y": 0.15,
       "pan": 135,
-      "fov": 85,
+      "fov": 90,
       "res": 2560,
-      "range": 10,
-      "height": 2.4,
-      "tilt": 20,
+      "range": 14,
+      "height": 2.8,
+      "tilt": 22,
       "mount": "wall",
-      "model": "Dome IP 4MP (2560px, ống kính 2.8mm)"
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Quầy rau củ & Lối phải"
     },
     {
       "id": "CAM-03",
-      "x": 4.9,
-      "y": 14.9,
+      "x": 4.85,
+      "y": 12.45,
       "pan": 225,
-      "fov": 85,
+      "fov": 90,
       "res": 2560,
-      "range": 10,
-      "height": 2.4,
-      "tilt": 20,
+      "range": 14,
+      "height": 2.8,
+      "tilt": 22,
       "mount": "wall",
-      "model": "Dome IP 4MP (2560px, ống kính 2.8mm)"
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Tủ mát, Đảo KM & Cửa kho"
     },
     {
       "id": "CAM-04",
-      "x": 0.1,
-      "y": 14.9,
+      "x": 0.15,
+      "y": 12.45,
       "pan": 315,
-      "fov": 85,
+      "fov": 90,
       "res": 2560,
-      "range": 10,
-      "height": 2.4,
-      "tilt": 20,
+      "range": 14,
+      "height": 2.8,
+      "tilt": 22,
       "mount": "wall",
-      "model": "Dome IP 4MP (2560px, ống kính 2.8mm)"
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Tủ đông & Lối trái"
+    },
+    {
+      "id": "CAM-05",
+      "x": 3.35,
+      "y": 6.4,
+      "pan": 270,
+      "fov": 95,
+      "res": 2560,
+      "range": 12,
+      "height": 3.05,
+      "tilt": 40,
+      "mount": "ceiling",
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Hành lang giữa & Kệ đôi"
     }
   ],
   "people": [
@@ -346,14 +401,35 @@
       "id": "PERSON-08",
       "x": 2.2,
       "y": 10
-    },
-    {
-      "id": "PERSON-09",
-      "x": 4,
-      "y": 13.6
     }
   ],
   "rooms": [
+    {
+      "id": "ROOM-MAIN",
+      "name": "Khu bán hàng",
+      "kind": "retail",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          5,
+          0
+        ],
+        [
+          5,
+          12.6
+        ],
+        [
+          0,
+          12.6
+        ]
+      ],
+      "monitor": true,
+      "riskWeight": 1,
+      "doriTarget": "recognize"
+    },
     {
       "id": "ROOM-BACK",
       "name": "Kho hậu",
@@ -376,9 +452,36 @@
           15
         ]
       ],
-      "monitor": true,
+      "monitor": false,
       "riskWeight": 1,
-      "doriTarget": "observe"
+      "doriTarget": "none"
+    }
+  ],
+  "walkways": [
+    {
+      "label": "Luồng tham quan chính",
+      "points": [
+        [
+          3.3,
+          0.5
+        ],
+        [
+          3.1,
+          4.0
+        ],
+        [
+          3.3,
+          9.8
+        ],
+        [
+          1.2,
+          9.8
+        ],
+        [
+          1.2,
+          2.6
+        ]
+      ]
     }
   ]
 }

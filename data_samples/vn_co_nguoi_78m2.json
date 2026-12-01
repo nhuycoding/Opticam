@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "VN 05 · Cửa hàng giờ cao điểm 78 m²",
+  "name": "Chữ nhật 78 m²",
   "widthM": 10,
   "heightM": 8,
   "gridM": 0.25,
@@ -312,6 +312,71 @@
       "elev": 1.45,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "ec_auto_1",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ",
+      "x": 2,
+      "y": 5.56,
+      "w": 0.8,
+      "h": 0.38,
+      "elev": 1.4,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "ec_auto_2",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ",
+      "x": 4.1,
+      "y": 5.56,
+      "w": 0.8,
+      "h": 0.38,
+      "elev": 1.4,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "ec_auto_3",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ",
+      "x": 6.2,
+      "y": 5.56,
+      "w": 0.8,
+      "h": 0.38,
+      "elev": 1.4,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "eat-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 0.9,
+      "y": 1.39,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 90,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "eat-chr-2",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 2",
+      "x": 0.9,
+      "y": 2.65,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 90,
+      "riskCategory": "bulky"
     }
   ],
   "cameras": [

@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "VN 03 · Mặt bằng chữ L 70 m²",
+  "name": "Chữ L 70 m²",
   "widthM": 10,
   "heightM": 9,
   "gridM": 0.25,
@@ -320,6 +320,32 @@
       "elev": 1.45,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "eat-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 0.85,
+      "y": 1.67,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 90,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "eat-chr-2",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 2",
+      "x": 0.85,
+      "y": 2.47,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 90,
+      "riskCategory": "bulky"
     }
   ],
   "cameras": [
@@ -409,11 +435,11 @@
           7.8
         ],
         [
-          1.2,
+          1.65,
           7.8
         ],
         [
-          1.2,
+          1.65,
           3
         ]
       ]

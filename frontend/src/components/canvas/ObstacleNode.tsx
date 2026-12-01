@@ -24,7 +24,7 @@ export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScal
     return { n, hit: n === null };
   };
   const wPx = o.w * ppm, hPx = o.h * ppm;
-  const isShelf = o.type === 'shelf' && (!o.fixture || o.fixture === 'gondola'), isPos = o.type === 'pos', isEntrance = o.type === 'entrance';
+  const isShelf = o.type === 'shelf' && (!o.fixture || o.fixture === 'gondola'), isPos = o.type === 'pos' && !o.fixture, isEntrance = o.type === 'entrance';
   const border = conflict ? '#c74747' : selected ? '#92704b' : '#8b937d';
   const shelfAlongY = hPx >= wPx;
   const shelfLength = shelfAlongY ? hPx : wPx;

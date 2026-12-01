@@ -43,18 +43,22 @@ export function normalizeLayout(raw: any): Layout {
   if (!L || typeof L !== 'object' || !Array.isArray(L.obstacles)) throw new Error('File không đúng định dạng layout OptiCam.');
   const widthM = num(L.widthM ?? L.width, 10), heightM = num(L.heightM ?? L.height, 6);
   const ceilingHeight = ceilingHeightFor({ ceilingHeight: L.ceilingHeight });
-  if (widthM < 3 || heightM < 3 || widthM > 80 || heightM > 80) throw new Error('Kích thước mặt bằng ngoài khoảng 3–80 m.');
+  if (widthM < 3 || heightM < 3 || widthM > 150 || heightM > 150) throw new Error('Kích thước mặt bằng ngoài khoảng 3–150 m.');
   const floorPolygon = validateFloorPolygon(L.floorPolygon, widthM, heightM);
   const gridM = num(L.gridM ?? L.grid_size, 0.5);
   if (gridM < 0.1 || gridM > 2) throw new Error('Kích thước ô phải trong khoảng 0,1–2 m.');
   if (Math.ceil(widthM / gridM) * Math.ceil(heightM / gridM) > 12000) throw new Error('Mặt bằng vượt giới hạn 12.000 ô. Hãy tăng kích thước ô.');
-  if (L.obstacles.length > 500) throw new Error('Mặt bằng hỗ trợ tối đa 500 vật cản.');
+  if (L.obstacles.length > 1000) throw new Error('Mặt bằng hỗ trợ tối đa 1.000 vật cản.');
   if (Array.isArray(L.riskStrokes) && L.riskStrokes.length > 50000) throw new Error('Số nét cọ vượt giới hạn 50.000.');
   const obstacleIds = new Set<string>();
   const obstacles: Obstacle[] = L.obstacles.map((o: any, i: number): Obstacle => {
     if (!o || typeof o !== 'object') throw new Error(`Vật cản #${i + 1} không hợp lệ.`);
     if (!TYPES.includes(o.type)) throw new Error(`Vật cản #${i + 1}: loại "${o.type}" không hợp lệ.`);
-    const defaults = o.type === 'shelf' ? { wmax: 3, r0: 1, radius: 2 } : { wmax: 5, r0: 1, radius: 2.5 };
+    const defaults = o.type === 'shelf'
+      ? { wmax: 3, r0: 1, radius: 2 }
+      : o.type === 'entrance' && /wc|toilet|vệ sinh|restroom|kho|cold|office|văn phòng|nhân viên|staff|break/i.test(String(o.label ?? o.name ?? ''))
+        ? { wmax: 1, r0: 0.4, radius: 0.8 }
+        : { wmax: 5, r0: 1, radius: 2.5 };
     const categoryValues: ShelfRiskCategory[] = ['high', 'standard', 'bulky', 'custom'];
     const hasRiskWmax = typeof o.riskWmax === 'number' && Number.isFinite(o.riskWmax);
     const riskCategory: ShelfRiskCategory | undefined = o.type !== 'shelf'

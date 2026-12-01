@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "VN 08 · Nhà thuốc & Dược mỹ phẩm (64 m²)",
+  "name": "Chữ nhật hẹp 64 m²",
   "widthM": 8,
   "heightM": 8,
   "gridM": 0.5,
@@ -232,6 +232,19 @@
       "elev": 1.45,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "nt-consult-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 7.14,
+      "y": 1.0,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
     }
   ],
   "optimization": {
@@ -358,7 +371,7 @@
         ]
       ],
       "monitor": true,
-      "riskWeight": 3.5,
+      "riskWeight": 1,
       "doriTarget": "identify"
     }
   ]

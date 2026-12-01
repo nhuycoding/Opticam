@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "CS 20 · C-Store 60×40 ft & Kho lạnh (223 m²)",
+  "name": "Chữ nhật có kho lạnh 223 m²",
   "widthM": 18.3,
   "heightM": 12.2,
   "gridM": 0.5,
@@ -42,15 +42,15 @@
         ],
         [
           2.2,
-          3.0
+          3
         ],
         [
           0,
-          3.0
+          3
         ]
       ],
       "monitor": false,
-      "riskWeight": 1.0,
+      "riskWeight": 1,
       "doriTarget": "detect"
     },
     {
@@ -59,7 +59,7 @@
       "kind": "storage",
       "polygon": [
         [
-          3.3,
+          2.2,
           0
         ],
         [
@@ -68,15 +68,15 @@
         ],
         [
           13.2,
-          3.0
+          3
         ],
         [
-          3.3,
-          3.0
+          2.2,
+          3
         ]
       ],
       "monitor": false,
-      "riskWeight": 0.5,
+      "riskWeight": 1,
       "doriTarget": "detect"
     },
     {
@@ -94,15 +94,15 @@
         ],
         [
           15.4,
-          3.0
+          3
         ],
         [
           13.2,
-          3.0
+          3
         ]
       ],
       "monitor": false,
-      "riskWeight": 0.5,
+      "riskWeight": 1,
       "doriTarget": "detect"
     },
     {
@@ -120,15 +120,15 @@
         ],
         [
           18.3,
-          3.0
+          3
         ],
         [
           15.4,
-          3.0
+          3
         ]
       ],
       "monitor": false,
-      "riskWeight": 0.5,
+      "riskWeight": 1,
       "doriTarget": "detect"
     }
   ],
@@ -141,7 +141,7 @@
       "x": 2.15,
       "y": 0.05,
       "w": 0.16,
-      "h": 2.9,
+      "h": 3.01,
       "elev": 3.4,
       "angle": 0,
       "riskCategory": "custom"
@@ -153,8 +153,35 @@
       "label": "Vách dưới Office",
       "x": 0.05,
       "y": 2.9,
-      "w": 2.1,
+      "w": 1.15,
       "h": 0.16,
+      "elev": 3.4,
+      "angle": 0,
+      "riskCategory": "custom"
+    },
+    {
+      "id": "cs60-door-off",
+      "type": "entrance",
+      "label": "Cửa văn phòng",
+      "x": 1.2,
+      "y": 2.9,
+      "w": 0.95,
+      "h": 0.16,
+      "elev": 2.2,
+      "angle": 0,
+      "riskWmax": 1,
+      "riskR0": 0.4,
+      "riskR": 0.8
+    },
+    {
+      "id": "cs60-part-cold-l-top",
+      "type": "shelf",
+      "fixture": "partition",
+      "label": "Vách trái Cold Storage (trên)",
+      "x": 3.25,
+      "y": 0.05,
+      "w": 0.16,
+      "h": 0.9,
       "elev": 3.4,
       "angle": 0,
       "riskCategory": "custom"
@@ -165,9 +192,35 @@
       "fixture": "partition",
       "label": "Vách trái Cold Storage",
       "x": 3.25,
-      "y": 0.05,
+      "y": 1.85,
       "w": 0.16,
-      "h": 2.9,
+      "h": 1.21,
+      "elev": 3.4,
+      "angle": 0,
+      "riskCategory": "custom"
+    },
+    {
+      "id": "cs60-part-cold-bl",
+      "type": "shelf",
+      "fixture": "partition",
+      "label": "Vách dưới trái Cold Storage",
+      "x": 3.41,
+      "y": 2.9,
+      "w": 0.79,
+      "h": 0.16,
+      "elev": 3.4,
+      "angle": 0,
+      "riskCategory": "custom"
+    },
+    {
+      "id": "cs60-part-cold-br",
+      "type": "shelf",
+      "fixture": "partition",
+      "label": "Vách dưới phải Cold Storage",
+      "x": 12.2,
+      "y": 2.9,
+      "w": 0.95,
+      "h": 0.16,
       "elev": 3.4,
       "angle": 0,
       "riskCategory": "custom"
@@ -180,7 +233,7 @@
       "x": 13.15,
       "y": 0.05,
       "w": 0.16,
-      "h": 2.9,
+      "h": 3.01,
       "elev": 3.4,
       "angle": 0,
       "riskCategory": "custom"
@@ -193,19 +246,60 @@
       "x": 15.35,
       "y": 0.05,
       "w": 0.16,
-      "h": 2.9,
+      "h": 3.01,
       "elev": 3.4,
       "angle": 0,
       "riskCategory": "custom"
+    },
+    {
+      "id": "cs60-part-wc-b",
+      "type": "shelf",
+      "fixture": "partition",
+      "label": "Vách dưới WC",
+      "x": 13.31,
+      "y": 2.9,
+      "w": 1.14,
+      "h": 0.16,
+      "elev": 3.4,
+      "angle": 0,
+      "riskCategory": "custom"
+    },
+    {
+      "id": "cs60-door-wc",
+      "type": "entrance",
+      "label": "Cửa WC",
+      "x": 14.45,
+      "y": 2.9,
+      "w": 0.9,
+      "h": 0.16,
+      "elev": 2.2,
+      "angle": 0,
+      "riskWmax": 1,
+      "riskR0": 0.4,
+      "riskR": 0.8
+    },
+    {
+      "id": "cs60-door-brk",
+      "type": "entrance",
+      "label": "Cửa phòng nhân viên",
+      "x": 15.51,
+      "y": 2.9,
+      "w": 0.94,
+      "h": 0.16,
+      "elev": 2.2,
+      "angle": 0,
+      "riskWmax": 1,
+      "riskR0": 0.4,
+      "riskR": 0.8
     },
     {
       "id": "cs60-part-brk",
       "type": "shelf",
       "fixture": "partition",
       "label": "Vách Break / Cleaning",
-      "x": 15.55,
+      "x": 16.45,
       "y": 2.9,
-      "w": 2.7,
+      "w": 1.8,
       "h": 0.16,
       "elev": 3.4,
       "angle": 0,
@@ -217,8 +311,8 @@
       "fixture": "fridge",
       "label": "8 Door Cooler",
       "x": 4.2,
-      "y": 2.25,
-      "w": 8.0,
+      "y": 2.34,
+      "w": 8,
       "h": 0.72,
       "elev": 2.1,
       "angle": 0,
@@ -230,7 +324,7 @@
       "fixture": "food-counter",
       "label": "Bồn rửa WC",
       "x": 13.45,
-      "y": 1.65,
+      "y": 0.45,
       "w": 0.5,
       "h": 0.75,
       "elev": 0.85,
@@ -243,7 +337,7 @@
       "fixture": "food-counter",
       "label": "Toilet",
       "x": 14.55,
-      "y": 2.15,
+      "y": 0.35,
       "w": 0.55,
       "h": 0.65,
       "elev": 0.65,
@@ -256,7 +350,7 @@
       "label": "Main Entrance",
       "x": 8.6,
       "y": 12.02,
-      "w": 2.0,
+      "w": 2,
       "h": 0.18,
       "elev": 2.4,
       "angle": 0,
@@ -267,11 +361,11 @@
     {
       "id": "cs60-door-cold",
       "type": "entrance",
-      "label": "Cửa kho lạnh",
-      "x": 2.35,
-      "y": 0.9,
-      "w": 0.9,
-      "h": 0.2,
+      "label": "Cửa hành lang kho",
+      "x": 2.31,
+      "y": 2.9,
+      "w": 0.94,
+      "h": 0.16,
       "elev": 2.2,
       "angle": 0,
       "riskWmax": 1,
@@ -287,7 +381,7 @@
       "y": 3.55,
       "w": 0.85,
       "h": 1.55,
-      "elev": 2.0,
+      "elev": 2,
       "angle": 0,
       "riskCategory": "standard"
     },
@@ -414,7 +508,7 @@
       "fixture": "gondola",
       "label": "Jerky & Nuts / Candy",
       "x": 2.5,
-      "y": 8.0,
+      "y": 8,
       "w": 5.4,
       "h": 0.9,
       "elev": 1.45,
@@ -534,7 +628,7 @@
       "label": "Sandwiches",
       "x": 17.25,
       "y": 3.55,
-      "w": 1.0,
+      "w": 1,
       "h": 1.8,
       "elev": 1.15,
       "angle": 0,
@@ -549,7 +643,7 @@
       "y": 5.75,
       "w": 1.1,
       "h": 1.4,
-      "elev": 2.0,
+      "elev": 2,
       "angle": 0,
       "riskCategory": "standard"
     },
@@ -562,7 +656,7 @@
       "y": 7.7,
       "w": 1.1,
       "h": 1.4,
-      "elev": 2.0,
+      "elev": 2,
       "angle": 0,
       "riskCategory": "standard"
     },
@@ -578,6 +672,30 @@
       "elev": 1.1,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "ws_auto_1",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Nam",
+      "x": 12.4,
+      "y": 11.72,
+      "w": 1.8,
+      "h": 0.44,
+      "elev": 1.9,
+      "angle": 0
+    },
+    {
+      "id": "ws_auto_2",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Nam",
+      "x": 14.4,
+      "y": 11.72,
+      "w": 1.8,
+      "h": 0.44,
+      "elev": 1.9,
+      "angle": 0
     }
   ],
   "cameras": [
@@ -684,11 +802,11 @@
         ],
         [
           16.3,
-          11.0
+          11
         ],
         [
           13.6,
-          11.0
+          11
         ]
       ]
     }
@@ -736,7 +854,7 @@
     },
     {
       "id": "PERSON-09",
-      "x": 15.0,
+      "x": 15,
       "y": 6.75
     }
   ],

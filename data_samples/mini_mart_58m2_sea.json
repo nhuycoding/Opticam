@@ -1,7 +1,7 @@
 {
   "version": "1.1",
-  "name": "CS 23 · Cửa hàng tiện lợi 58 m² (Aice / Walls / Showcase)",
-  "widthM": 9.0,
+  "name": "Chữ nhật 58 m²",
+  "widthM": 9,
   "heightM": 6.5,
   "gridM": 0.25,
   "pixelsPerMeter": 68,
@@ -14,11 +14,11 @@
       0
     ],
     [
-      9.0,
+      9,
       0
     ],
     [
-      9.0,
+      9,
       6.5
     ],
     [
@@ -50,7 +50,7 @@
         ]
       ],
       "monitor": false,
-      "riskWeight": 0.5,
+      "riskWeight": 1,
       "doriTarget": "detect"
     }
   ],
@@ -328,9 +328,113 @@
       "y": 3.7,
       "w": 0.65,
       "h": 1.55,
-      "elev": 2.0,
+      "elev": 2,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "ec_auto_1",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ",
+      "x": 2.8,
+      "y": 0.71,
+      "w": 0.55,
+      "h": 0.38,
+      "elev": 1.4,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "ec_auto_2",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ",
+      "x": 2.8,
+      "y": 3.46,
+      "w": 0.55,
+      "h": 0.38,
+      "elev": 1.4,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "ec_auto_3",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ",
+      "x": 4.15,
+      "y": 0.71,
+      "w": 0.55,
+      "h": 0.38,
+      "elev": 1.4,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "ec_auto_4",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ",
+      "x": 4.15,
+      "y": 3.46,
+      "w": 0.55,
+      "h": 0.38,
+      "elev": 1.4,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "ec_auto_5",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ",
+      "x": 5.5,
+      "y": 0.71,
+      "w": 0.55,
+      "h": 0.38,
+      "elev": 1.4,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "ec_auto_6",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ",
+      "x": 5.5,
+      "y": 3.66,
+      "w": 0.55,
+      "h": 0.38,
+      "elev": 1.4,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "ec_auto_7",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ",
+      "x": 6.85,
+      "y": 0.71,
+      "w": 0.55,
+      "h": 0.38,
+      "elev": 1.4,
+      "angle": 0,
+      "riskCategory": "high"
+    },
+    {
+      "id": "ec_auto_8",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ",
+      "x": 6.85,
+      "y": 3.46,
+      "w": 0.55,
+      "h": 0.38,
+      "elev": 1.4,
+      "angle": 0,
+      "riskCategory": "high"
     }
   ],
   "cameras": [
@@ -405,11 +509,11 @@
         ],
         [
           2.35,
-          4.0
+          4
         ],
         [
           7.9,
-          4.0
+          4
         ],
         [
           7.9,

@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "VN 11 · Góc ngã tư chữ L 2 cửa (88 m²)",
+  "name": "Chữ L 2 cửa 88 m²",
   "widthM": 11,
   "heightM": 9,
   "gridM": 0.5,
@@ -337,6 +337,32 @@
       "elev": 1.45,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "seat-1-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 7.54,
+      "y": 0.93,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-1-chr-2",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 2",
+      "x": 9.0,
+      "y": 0.93,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
     }
   ],
   "optimization": {

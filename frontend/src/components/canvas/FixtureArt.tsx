@@ -339,33 +339,13 @@ export function FixtureArt({ obstacle: o, width: w, height: h, ppm, roomW, roomH
       </Group>;
     }
     if (isRoundTable) {
-      const r = Math.min(w, h) * 0.31;
-      const sr = Math.max(2, Math.min(5.5, Math.min(w, h) * 0.12));
-      const d = Math.min(w, h) * 0.34;
+      const r = Math.min(w, h) * 0.42;
       return <Group listening={false}>
-        {[Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75].map((ang, i) => (
-          <Circle key={i} x={w / 2 + Math.cos(ang) * d} y={h / 2 + Math.sin(ang) * d} radius={sr} fill="#e3d5b8" stroke="#998768" strokeWidth={0.8} />
-        ))}
         <Circle x={w / 2} y={h / 2} radius={r} fill="#d6c49e" stroke="#968364" strokeWidth={1.1} />
       </Group>;
     }
-    const stoolCount = Math.max(2, Math.min(4, Math.round(length / (ppm * 0.68))));
-    const tableSpanW = vertical ? Math.max(4, w * 0.5) : Math.max(4, w - 6);
-    const tableSpanH = vertical ? Math.max(4, h - 6) : Math.max(4, h * 0.5);
-    const tableX = front === 'left' ? w - tableSpanW - 3 : 3;
-    const tableY = front === 'top' ? h - tableSpanH - 3 : 3;
-    const stoolMaxR = vertical ? Math.max(1.5, w * 0.15) : Math.max(1.5, h * 0.15);
-    const r = Math.min(6.5, stoolMaxR, Math.max(1.5, (length / stoolCount) * 0.24));
-    const stoolPos = (i: number) => vertical
-      ? [front === 'left' ? w * 0.23 : w * 0.77, (i + 0.5) * h / stoolCount]
-      : [(i + 0.5) * w / stoolCount, front === 'top' ? h * 0.23 : h * 0.77];
     return <Group listening={false}>
-      <Rect x={2} y={2} width={Math.max(0, w - 4)} height={Math.max(0, h - 4)} fill="#ede5d3" stroke="#cbbd9e" strokeWidth={0.6} cornerRadius={2} />
-      <Rect x={tableX} y={tableY} width={tableSpanW} height={tableSpanH} fill="#c4b38e" stroke="#968364" strokeWidth={0.9} cornerRadius={2} />
-      {Array.from({ length: stoolCount }, (_, i) => {
-        const [sx, sy] = stoolPos(i);
-        return <Circle key={i} x={sx} y={sy} radius={r} fill="#e3d5b8" stroke="#998768" strokeWidth={0.8} />;
-      })}
+      <Rect x={2} y={2} width={Math.max(0, w - 4)} height={Math.max(0, h - 4)} fill="#d6c49e" stroke="#968364" strokeWidth={1} cornerRadius={2} />
     </Group>;
   }
   if (kind === 'food-counter') {

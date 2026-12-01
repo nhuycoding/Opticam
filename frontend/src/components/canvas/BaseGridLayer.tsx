@@ -1,6 +1,7 @@
 import { floorOutline } from '../../core/footprint';
 import { traceOutline } from './planDrawing';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type Konva from 'konva';
 import { Circle, Group, Image as KImage, Layer, Shape } from 'react-konva';
 import type { Layout } from '../../types';
 import type { Pt } from '../../core/geometry';
@@ -28,12 +29,23 @@ function useImg(src?: string) {
 }
 
 /** LAYER 1 — nền tĩnh (listening=false): ảnh nền theo mét, lưới 0.5 m, tường bao, điểm neo. */
-export function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors, hasUnderlay }: { layout: Layout; showGrid: boolean; showAnchors: boolean; anchors: Pt[]; hasUnderlay?: boolean }) {
+export const BaseGridLayer = memo(function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors, hasUnderlay }: { layout: Layout; showGrid: boolean; showAnchors: boolean; anchors: Pt[]; hasUnderlay?: boolean }) {
   const ppm = L.pixelsPerMeter, px = (m: number) => m * ppm, W = px(L.widthM), H = px(L.heightM);
   const outline = floorOutline(L);
   const bg = useImg(L.background?.dataUrl), g = px(L.gridM);
+  const layerRef = useRef<Konva.Layer>(null);
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    if (!layer || typeof layer.cache !== 'function' || W <= 0 || H <= 0) return;
+    try {
+      layer.clearCache();
+      layer.cache({ x: -24, y: -24, width: W + 48, height: H + 48, pixelRatio: 1 });
+    } catch {
+      // Ignore headless/JSDOM canvas cache errors in tests.
+    }
+  }, [L, showGrid, showAnchors, anchors, hasUnderlay, bg, W, H]);
   return (
-    <Layer x={PAD} y={PAD} listening={false}>
+    <Layer ref={layerRef} x={PAD} y={PAD} listening={false}>
       <Shape sceneFunc={(ctx, shape) => { traceOutline(ctx, outline, ppm); ctx.fillStrokeShape(shape); }} fill={hasUnderlay ? 'rgba(247,245,235,0.22)' : '#f7f5eb'} shadowColor="rgba(22, 32, 26, 0.22)" shadowBlur={22} shadowOffsetY={6} />
       <Group clipFunc={ctx => traceOutline(ctx, outline, ppm)}>
       <Shape sceneFunc={(ctx) => {
@@ -91,4 +103,4 @@ export function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors, hasUn
       {showAnchors && anchors.map(([x, y]) => <Circle key={`${x}_${y}`} x={px(x)} y={px(y)} radius={3} fill="#fff" stroke="#765d42" strokeWidth={1} />)}
     </Layer>
   );
-}
+});

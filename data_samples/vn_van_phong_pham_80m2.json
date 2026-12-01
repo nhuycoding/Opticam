@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "VN 13 · Góc vát 2 cột chịu lực (105 m²)",
+  "name": "Góc vát 2 cột 105 m²",
   "widthM": 12,
   "heightM": 9,
   "gridM": 0.5,
@@ -371,6 +371,45 @@
       "elev": 1.45,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "seat-1-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 1.01,
+      "y": 2.57,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 90,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-1-chr-2",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 2",
+      "x": 1.01,
+      "y": 3.37,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 90,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-1-chr-3",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 3",
+      "x": 1.01,
+      "y": 4.17,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 90,
+      "riskCategory": "bulky"
     }
   ],
   "optimization": {

@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "VN 12 · Cửa hàng trạm dừng 15×6m (90 m²)",
+  "name": "Chữ nhật 15×6 m 90 m²",
   "widthM": 15,
   "heightM": 6,
   "gridM": 0.5,
@@ -298,6 +298,32 @@
       "elev": 1.45,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "td-seat1-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 13.32,
+      "y": 1.15,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "td-seat2-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 1.05,
+      "y": 3.47,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 90,
+      "riskCategory": "bulky"
     }
   ],
   "optimization": {

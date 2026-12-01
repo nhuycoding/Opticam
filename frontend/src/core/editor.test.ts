@@ -33,7 +33,8 @@ describe('Editor', () => {
     expect(noOverlap(resizeObstacle(l, id, 4.5, 4))).toBe(true);
   });
   it('đổi tường bao: vật cản nằm trong phòng, camera bám tường, cửa còn sát tường', () => {
-    const r = resizeRoom(withManualCams(PRESETS[0]), 9, 5.5);
+    const base = { ...withManualCams(PRESETS[0]), obstacles: PRESETS[0].obstacles.filter(o => ['pos_1', 'ent_1', 'sh_1', 'sh_2', 'sh_3'].includes(o.id)) };
+    const r = resizeRoom(base, 9, 5.5);
     expect(r.widthM).toBe(9); expect(r.heightM).toBe(5.5);
     expect(r.cameras.every((c) => c.x === 0 || c.x === 9 || c.y === 0 || c.y === 5.5)).toBe(true);
     expect(r.obstacles.every((o) => o.x >= -1e-9 && o.y >= -1e-9)).toBe(true);

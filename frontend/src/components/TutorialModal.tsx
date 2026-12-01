@@ -46,10 +46,10 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     targetSelector: '[data-tour="project-bar"]',
     preferredSide: 'bottom',
     icon: FilePlus2,
-    description: 'Bắt đầu từ 18 mẫu cửa hàng hoặc mở trình tạo layout mới.',
+    description: 'Chọn từ 30 mẫu mặt bằng phân nhóm theo diện tích hoặc mở trình Tự tạo layout.',
     visual: (
       <div className="tour-mini-shapes" aria-hidden="true">
-        <span className="tour-shape-pill"><Layers size={12} /> 18 Mẫu sẵn</span>
+        <span className="tour-shape-pill"><Layers size={12} /> 30 Mẫu sẵn</span>
         <span className="tour-shape-pill"><PenTool size={12} /> Dáng / Vẽ tay</span>
         <span className="tour-shape-pill"><FileUp size={12} /> PDF / DXF</span>
         <span className="tour-shape-pill"><Camera size={12} /> Ảnh chụp</span>
@@ -105,20 +105,20 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     id: 3,
     num: '04',
     tag: 'Bước 4/6',
-    title: '15 Nội thất & Tầng kệ CRAVED',
+    title: '20 Nội thất & Tầng kệ CRAVED',
     targetSelector: '[data-tour="fixture-catalog"]',
     preferredSide: 'left',
     groupNeeded: 'furniture',
     ensureCatalogOpen: true,
     icon: Box,
-    description: 'Đặt kệ (xoay 15° bằng R), xem khoảng cách tường & gắn rủi ro từng tầng.',
+    description: 'Đặt kệ/tủ/ghế (xoay bằng R), đổi tên tùy ý & gán phân loại CRAVED theo từng tầng kệ.',
     visual: (
       <div className="tour-flow">
-        <span className="tour-flow-step">15 loại kệ/quầy</span>
+        <span className="tour-flow-step">20 loại nội thất</span>
         <span className="tour-flow-arrow">→</span>
         <span className="tour-flow-step">Cách tường m</span>
         <span className="tour-flow-arrow">→</span>
-        <span className="tour-flow-step">16 nhóm CRAVED</span>
+        <span className="tour-flow-step">CRAVED theo tầng</span>
       </div>
     ),
     swatches: [
@@ -131,12 +131,12 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     id: 4,
     num: '05',
     tag: 'Bước 5/6',
-    title: 'Giảm cam theo KPI & Tầm tay 1.0 m',
+    title: 'Tối ưu phương án & Tầm tay 1.0 m',
     targetSelector: '[data-tour="camera-optimizer"]',
     preferredSide: 'left',
     groupNeeded: 'camera',
     icon: Camera,
-    description: 'Ưu tiên lược bỏ camera dư nhưng vẫn khóa chuẩn nhận dạng và tầm tay 1.0 m.',
+    description: 'Tự tìm số cam ít nhất đạt KPI hoặc tối ưu theo số cam cố định, luôn kiểm tra tầm tay 1.0 m.',
     visual: (
       <>
         <div className="tour-kpi-demo">
@@ -144,9 +144,9 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
           <div className="tour-kpi-box warn"><strong>Vàng ≥ 80%</strong><span>Giữ kệ hàng</span></div>
         </div>
         <div className="tour-flow">
-          <span className="tour-flow-step"><Sparkles size={12} /> Giảm cam KPI</span>
-          <span className="tour-flow-arrow">+</span>
-          <span className="tour-flow-step">Tầm tay 1.0 m</span>
+          <span className="tour-flow-step"><Sparkles size={12} /> Tối ưu phương án</span>
+          <span className="tour-flow-arrow">·</span>
+          <span className="tour-flow-step">Theo số cam</span>
           <span className="tour-flow-arrow">+</span>
           <span className="tour-flow-step"><kbd>O</kbd> Tối ưu</span>
         </div>
@@ -157,11 +157,11 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     id: 5,
     num: '06',
     tag: 'Bước 6/6',
-    title: 'Bản đồ DORI, 3D & Vùng quan sát',
+    title: 'Bản đồ DORI, 3D & Góc nhìn POV',
     targetSelector: '[data-tour="workspace-layers"]',
     preferredSide: 'bottom',
     icon: Layers,
-    description: 'Soi nét từng mét sàn trên 2.5D, bật 3D xem POV từng cam & Vùng quan sát.',
+    description: 'Soi nét từng mét sàn trên 2.5D, chuyển 3D đi bộ/tự do, chỉnh Tầm nhìn kệ & xem POV từng cam.',
     visual: (
       <>
         <div className="tour-dori-bar" aria-hidden="true">
@@ -170,11 +170,11 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
           <span className="hatch">Gạch khuất 1.0m</span>
         </div>
         <div className="tour-flow">
-          <span className="tour-flow-step">3D Nền sẵn</span>
+          <span className="tour-flow-step">3D Tổng thể / Đi bộ</span>
           <span className="tour-flow-arrow">·</span>
-          <span className="tour-flow-step"><Eye size={12} /> Vùng quan sát</span>
+          <span className="tour-flow-step"><Eye size={12} /> POV từng cam</span>
           <span className="tour-flow-arrow">·</span>
-          <span className="tour-flow-step"><Sun size={12} /> Sáng đều</span>
+          <span className="tour-flow-step"><Sun size={12} /> Tầm nhìn kệ</span>
         </div>
       </>
     ),

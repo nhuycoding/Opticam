@@ -5,13 +5,14 @@ import { Camera as CameraIcon, Compass, Eye, Footprints, Grid2X2, Lock, Move, Pa
 import { cameraProjection } from '../../core/camera';
 import { FURNITURE_CATALOG } from '../../core/fixtures';
 import { StudioSelect } from '../StudioSelect';
+import { SmoothProgressView } from '../SmoothLoadingOverlay';
 import { type NavigationMode } from './firstPersonNav';
 import { StoreScene, type StoreSceneProps } from './StoreScene';
 import { type ObservationProgress } from './CameraImageEffect';
 import { SceneFailure } from './SceneBoundary';
 import './three-editor.css';
 
-type Props = Omit<StoreSceneProps, 'reset' | 'cutaway' | 'fullBright' | 'editMode' | 'navMode' | 'observationView' | 'imageEffectSupported' | 'showCeilingGrid' | 'lockCamera'> & {
+type Props = Omit<StoreSceneProps, 'reset' | 'cutaway' | 'fullBright' | 'editMode' | 'navMode' | 'observationView' | 'imageEffectSupported' | 'showCeilingGrid' | 'lockCamera' | 'shelfDrawDist'> & {
   onOverview: () => void;
   onEditPlan: () => void;
   loadingProgress?: number;
@@ -48,6 +49,7 @@ export default function Store3D(props: Props) {
   const [obsProgress, setObsProgress] = useState<ObservationProgress>(null);
   const [imageEffectSupported, setImageEffectSupported] = useState(true);
   const [furniture, setFurniture] = useState(0);
+  const [shelfDrawDist, setShelfDrawDist] = useState(110);
   const activeNavMode: NavigationMode = props.cameraView ? 'orbit' : navMode;
   const navChangeRef = props.onNavigationModeChange;
   useEffect(() => { navChangeRef?.(activeNavMode); }, [navChangeRef, activeNavMode]);
@@ -141,6 +143,18 @@ export default function Store3D(props: Props) {
           onClick={() => { setShowCeilingGrid(value => !value); if (showCeilingGrid && editMode === 'ceiling') setEditMode('orbit'); }} title="Hiện lưới vị trí lắp camera trên trần"><Grid2X2 size={14} /> Lưới trần</button>
         <button disabled={viewBusy || Boolean(props.cameraView)} aria-pressed={cutaway} title="Tự ẩn tường phía trước theo góc nhìn" onClick={() => setCutaway(value => !value)}><Eye size={14} /> Tường tự ẩn</button>
         <button disabled={viewBusy || combinedView} className={fullBright ? 'on' : ''} aria-pressed={fullBright} title="Bật ánh sáng đều không đổ bóng để kiểm tra mặt bằng" onClick={() => setFullBright(value => !value)}><Sun size={14} /> Sáng đều</button>
+        {!props.cameraView && !combinedView && <label className="three-dist-slider" title="Khoảng cách ẩn kệ ở xa để dễ quan sát hoặc tăng FPS">
+          <span>Tầm nhìn kệ <strong>{shelfDrawDist >= 185 ? '∞' : `${shelfDrawDist}m`}</strong></span>
+          <input
+            type="range"
+            min={25}
+            max={185}
+            step={5}
+            value={shelfDrawDist}
+            aria-label="Khoảng cách ẩn kệ 3D"
+            onChange={(e) => setShelfDrawDist(Number(e.target.value))}
+          />
+        </label>}
         <button disabled={viewBusy || Boolean(props.cameraView)} title="Đặt lại góc nhìn tổng thể" aria-label="Đặt lại góc nhìn 3D" onClick={() => setReset(value => value + 1)}><RotateCcw size={14} /></button>
       </div>
     </div>
@@ -182,7 +196,7 @@ export default function Store3D(props: Props) {
             gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: ACESFilmicToneMapping, toneMappingExposure: 0.92 }}
             fallback={<span>Mô hình không gian cửa hàng 3D</span>}>
             <ContextMonitor onLost={() => setContextLost(true)} />
-            <StoreScene {...props} hidden={props.hidden} warmupStage={props.warmupStage} lockCamera={viewBusy} showCeilingGrid={showCeilingGrid} reset={reset} cutaway={cutaway} fullBright={fullBright} editMode={activeEditMode} navMode={activeNavMode} observationView={combinedView} imageEffectSupported={imageEffectSupported} onObservationProgress={setObsProgress} />
+            <StoreScene {...props} hidden={props.hidden} warmupStage={props.warmupStage} lockCamera={viewBusy} showCeilingGrid={showCeilingGrid} reset={reset} cutaway={cutaway} fullBright={fullBright} shelfDrawDist={shelfDrawDist >= 185 ? Infinity : shelfDrawDist} editMode={activeEditMode} navMode={activeNavMode} observationView={combinedView} imageEffectSupported={imageEffectSupported} onObservationProgress={setObsProgress} />
           </Canvas>
         }
       </div>
@@ -203,21 +217,12 @@ export default function Store3D(props: Props) {
           </button>
         </div>
       )}
-      {!props.hidden && viewBusy && (
-        <div className="three-warmup-overlay" role="status" aria-live="polite">
-          <span className="spinner" />
-          <span>
-            {obsProgress
-              ? `${obsProgress.label} ${Math.round(obsProgress.pct)}%`
-              : props.loadingProgress !== undefined && props.loadingProgress < 100
-                ? `${props.loadingLabel || 'Đang dựng không gian 3D…'} ${Math.round(props.loadingProgress ?? 0)}%`
-                : 'Đang tối ưu & cập nhật góc nhìn…'}
-          </span>
-          <div className={`three-progress-bar${!obsProgress && (props.loadingProgress === undefined || props.loadingProgress >= 100) ? ' indeterminate' : ''}`}>
-            <span style={{ width: `${Math.max(4, Math.min(100, obsProgress ? obsProgress.pct : (props.loadingProgress ?? 38)))}%` }} />
-          </div>
-        </div>
-      )}
+      <SmoothProgressView
+        active={!props.hidden && viewBusy}
+        label={obsProgress ? obsProgress.label : (props.loadingProgress !== undefined && props.loadingProgress < 100 ? (props.loadingLabel || 'Đang dựng không gian 3D…') : 'Đang tối ưu & cập nhật góc nhìn…')}
+        pct={obsProgress ? obsProgress.pct : (props.loadingProgress ?? 38)}
+        indeterminate={!obsProgress && (props.loadingProgress === undefined || props.loadingProgress >= 100)}
+      />
     </div>
     {props.cameraView ? <div className="three-view-status" aria-live="polite"><span><strong>{props.cameraView.id}</strong> · Mô phỏng góc nhìn</span><span>Cao {props.cameraView.height} m · Chúc {projection!.tilt}° · FOV {props.cameraView.fov}° × {projection!.vfov.toFixed(1)}°</span></div>
       : <div className="three-view-status"><span>{activeNavMode === 'walk' ? 'WASD / Phím mũi tên để đi bộ · Kéo chuột xoay nhìn · Shift chạy nhanh · Esc thoát' : activeNavMode === 'freecam' ? 'WASD bay · E / Q lên xuống · Kéo hoặc cuộn chuột · Shift nhanh · Esc thoát' : activeEditMode === 'ceiling' ? 'Nhấp vào lưới trần để lắp camera · Esc để kết thúc' : activeEditMode === 'move' ? 'Kéo nội thất, người hoặc camera trần để di chuyển · Esc để hủy kéo' : 'Xoay bằng chuột trái · Di chuyển bằng chuột phải · Cuộn để thu phóng'}</span><span>{combinedView ? 'Chỉ hiện bề mặt camera nhìn thấy' : !imageEffectSupported ? 'Thiết bị chưa hỗ trợ hiệu ứng vùng quan sát' : 'Nhấp đúp camera để quan sát'}</span></div>}

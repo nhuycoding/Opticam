@@ -204,15 +204,15 @@ class RoomZone(FiniteModel):
 class LayoutData(FiniteModel):
     version: str = "1.0"
     name: str = "Layout"
-    widthM: float = Field(gt=0, le=80)
-    heightM: float = Field(gt=0, le=80)
+    widthM: float = Field(gt=0, le=150)
+    heightM: float = Field(gt=0, le=150)
     gridM: float = Field(default=0.5, ge=0.1, le=2)
     floorPolygon: list[tuple[float, float]] | None = Field(default=None, min_items=3, max_items=64)
     rooms: list[RoomZone] | None = Field(default=None, max_items=64)
     targetHeight: float = Field(default=1.6, ge=0.5, le=2)
     ceilingHeight: float = Field(default=3.2, ge=2.4, le=6)
     optimization: OptimizationSettings = Field(default_factory=OptimizationSettings)
-    obstacles: list[Obstacle] = Field(default_factory=list, max_items=500)
+    obstacles: list[Obstacle] = Field(default_factory=list, max_items=1000)
     risk: dict[str, float] = Field(default_factory=dict)
     riskStrokes: list[RiskStroke] = Field(default_factory=list, max_items=50000)
     cameras: list[dict[str, Any]] = Field(default_factory=list)
@@ -390,7 +390,7 @@ def _aisle_anchor_points(layout) -> tuple[list[tuple[float, float]], list[tuple[
     return wall_pts, ceil_pts
 
 
-def _camera_configurations(layout, profile, spacing, pan_step=30, tilt_cap=99):
+def _camera_configurations(layout, profile, spacing, pan_step=30, tilt_cap=99, target_k=0, bounds=None):
     configurations = []
     seen_anchor = set()
     mode = layout.optimization.mounts
@@ -399,6 +399,8 @@ def _camera_configurations(layout, profile, spacing, pan_step=30, tilt_cap=99):
     ceiling_tilts = list(dict.fromkeys([35, 55, 75, 90] + ([profile["tilt"]] if "tilt" in profile else [])))[:tilt_cap]
     aisle_wall, aisle_ceil = _aisle_anchor_points(layout) if layout.optimization.dualHeight else ([], [])
     def add(x, y, mount, tilts):
+        if bounds is not None and (x < bounds[0] or x > bounds[1] or y < bounds[2] or y > bounds[3]):
+            return
         akey = f"{mount}:{x:.2f},{y:.2f}"
         if akey in seen_anchor:
             return
@@ -412,6 +414,8 @@ def _camera_configurations(layout, profile, spacing, pan_step=30, tilt_cap=99):
         if mount == "ceiling":
             polygon = layout.floorPolygon or [(0, 0), (layout.widthM, 0), (layout.widthM, layout.heightM), (0, layout.heightM)]
             if not all(point_in_floor((x + dx, y + dy), polygon) for dx, dy in [(0,0),(.12,0),(-.12,0),(0,.12),(0,-.12)]):
+                return
+            if layout.widthM * layout.heightM >= 300.0 and target_k <= 45 and any(o.type != "entrance" and o.elev >= 1.5 and _distance_to_obstacle((x, y), o) < 0.25 for o in layout.obstacles):
                 return
         phase = ((round(x + y) & 1) * (pan_step / 2.0)) if pan_step >= 60 else 0.0
         for tilt in tilts:
@@ -447,67 +451,180 @@ def optimize_layout(request: OptimizeRequest) -> dict[str, Any]:
         layout.widthM, layout.heightM, layout.obstacles, layout.targetHeight,
         layout.riskStrokes, layout.risk, layout.floorPolygon, layout.rooms or ()
     )
-    cells = optimizer.generate_grid(grid, request.riskMatrix, request.blockedMatrix)
+    raw_cells = optimizer.generate_grid(grid, request.riskMatrix, request.blockedMatrix)
 
-    anchor_step = max(grid, 0.5)
-    profile_cache = {}
+    def _coarsen_cells(cell_list: list[tuple[float, float, float]]) -> list[tuple[float, float, float]]:
+        if grid >= 0.5 or len(cell_list) <= 1200:
+            return cell_list
+        stride = max(2, math.ceil(math.sqrt(len(cell_list) / 900.0)))
+        step_m = grid * stride
+        buckets: dict[tuple[int, int], list[float]] = {}
+        for cx, cy, w in cell_list:
+            key = (math.floor(cx / step_m), math.floor(cy / step_m))
+            cur = buckets.get(key)
+            if cur is None:
+                buckets[key] = [cx, cy, 1.0, w]
+            else:
+                cur[0] += cx
+                cur[1] += cy
+                cur[2] += 1.0
+                if w > cur[3]:
+                    cur[3] = w
+        return [(b[0] / b[2], b[1] / b[2], b[3]) for b in buckets.values()]
+
+    def _build_groups_for(
+        target_cells: list[tuple[float, float, float]],
+        target_profiles: list[dict[str, Any]],
+        target_k: int,
+        bounds: tuple[float, float, float, float] | None = None,
+    ) -> list[list[dict[str, Any]]]:
+        nonlocal anchor_step
+        profile_cache: dict[str, list[dict[str, Any]]] = {}
+        raw_specs = [{k: v for k, v in p.items() if k != "mount"} for p in target_profiles]
+        raw_unique = len({json.dumps(s, sort_keys=True) for s in raw_specs}) or 1
+
+        def _bucket_key_spec(s: dict[str, Any]) -> dict[str, Any]:
+            if raw_unique <= 3:
+                return s
+            b = {k: v for k, v in s.items() if k not in ("tilt", "height", "model")}
+            if "fov" in b:
+                b["fov"] = round(b["fov"] / 30) * 30
+            if "range" in b:
+                b["range"] = round(b["range"] / 5) * 5
+            return b
+
+        bucket_specs = [_bucket_key_spec(s) for s in raw_specs]
+        unique = len({json.dumps(s, sort_keys=True) for s in bucket_specs}) or 1
+        min_per_pool = min(2000, max(240, target_k * 5)) if target_k >= 4 else 1
+        max_cells_budget = 2_400_000 if target_k >= 4 else 1_500_000
+        cap = max(min_per_pool, min(math.floor(12_000 / unique), math.floor(max_cells_budget / unique / max(1, len(target_cells)))))
+        area = max(1.0, layout.widthM * layout.heightM)
+        min_anchors = math.ceil(target_k * 1.35) if target_k >= 4 else 0
+
+        groups: list[list[dict[str, Any]]] = []
+        for idx, bspec in enumerate(bucket_specs):
+            key = json.dumps(bspec, sort_keys=True)
+            if key not in profile_cache:
+                spec = raw_specs[idx] if raw_unique <= 3 else {**raw_specs[idx], **bspec}
+                step = max(grid, 0.5)
+                anchor_max_step = max(step, math.sqrt(area / min_anchors)) if min_anchors > 0 else step
+                spatial_max = max(step, min(4.0, math.sqrt(area / 16.0)), anchor_max_step)
+                grid_max_step = max(spatial_max, math.sqrt(area / max(8.0, target_k * 1.25))) if target_k >= 4 else max(layout.widthM, layout.heightM) * 2
+                candidates = _camera_configurations(layout, spec, step, target_k=target_k, bounds=bounds) if target_cells else []
+                if len(candidates) > cap:
+                    while len(candidates) > cap and step < spatial_max:
+                        step = min(spatial_max, step * 2)
+                        candidates = _camera_configurations(layout, spec, step, target_k=target_k, bounds=bounds)
+                    cur_a_step, cur_t_cap = 30, 99
+                    for a_step, t_cap in ((45, 2), (60, 2), (90, 1)):
+                        if len(candidates) <= cap:
+                            break
+                        cur_a_step, cur_t_cap = a_step, t_cap
+                        candidates = _camera_configurations(layout, spec, step, a_step, t_cap, target_k=target_k, bounds=bounds)
+                    while len(candidates) > cap and step < grid_max_step:
+                        step = min(grid_max_step, step * 1.25)
+                        candidates = _camera_configurations(layout, spec, step, cur_a_step, cur_t_cap, target_k=target_k, bounds=bounds)
+                if len(candidates) > cap:
+                    candidates = [candidates[math.floor(i * len(candidates) / cap)] for i in range(cap)]
+                anchor_step = max(anchor_step, step)
+                profile_cache[key] = candidates
+            groups.append(profile_cache[key])
+        return groups
+
     budget_k = request.cameraBudgetK
-    raw_specs = [{k: v for k, v in p.items() if k != "mount"} for p in profiles]
-    raw_unique = len({json.dumps(s, sort_keys=True) for s in raw_specs}) or 1
+    budget_k = request.cameraBudgetK
+    anchor_step = max(grid, 0.5)
+    coverage: dict[str, Any] = {"weighted_coverage_pct": 0.0, "area_coverage_pct": 0.0, "target_coverage_reached": False}
+    if budget_k >= 16 and (len(raw_cells) > 2500 or layout.widthM * layout.heightM >= 600.0):
+        min_x = min(c[0] for c in raw_cells)
+        max_x = max(c[0] for c in raw_cells)
+        min_y = min(c[1] for c in raw_cells)
+        max_y = max(c[1] for c in raw_cells)
+        sx = 3 if layout.widthM >= layout.heightM and budget_k >= 48 else 2
+        sy = 2
+        dx = max(1e-6, max_x - min_x)
+        dy = max(1e-6, max_y - min_y)
+        sectors: list[dict[str, Any]] = [
+            {
+                "cells": [],
+                "weight_sum": 0.0,
+                "bounds": (
+                    min_x + (ix / sx) * dx + (0.55 if ix > 0 else 0.0),
+                    min_x + ((ix + 1) / sx) * dx - (0.55 if ix < sx - 1 else 0.0),
+                    min_y + (iy / sy) * dy + (0.55 if iy > 0 else 0.0),
+                    min_y + ((iy + 1) / sy) * dy - (0.55 if iy < sy - 1 else 0.0),
+                ),
+            }
+            for iy in range(sy)
+            for ix in range(sx)
+        ]
+        for cell in raw_cells:
+            ix = min(sx - 1, max(0, math.floor(((cell[0] - min_x) / dx) * sx)))
+            iy = min(sy - 1, max(0, math.floor(((cell[1] - min_y) / dy) * sy)))
+            sec = sectors[iy * sx + ix]
+            sec["cells"].append(cell)
+            sec["weight_sum"] += cell[2]
+        active_secs = [s for s in sectors if s["cells"]]
+        total_w = sum(s["weight_sum"] for s in active_secs) or 1.0
+        counts = [1 if budget_k >= len(active_secs) else 0 for _ in active_secs]
+        rem_budget = max(0, budget_k - sum(counts))
+        quotas = [(s["weight_sum"] / total_w) * rem_budget for s in active_secs]
+        floors = [math.floor(q) for q in quotas]
+        for idx, fl in enumerate(floors):
+            counts[idx] += fl
+        left = rem_budget - sum(floors)
+        order = sorted(range(len(active_secs)), key=lambda i: quotas[i] - floors[i], reverse=True)
+        for t in range(left):
+            counts[order[t % len(order)]] += 1
 
-    def _bucket_key_spec(s: dict[str, Any]) -> dict[str, Any]:
-        if raw_unique <= 3:
-            return s
-        b = {k: v for k, v in s.items() if k not in ("tilt", "height", "model")}
-        if "fov" in b:
-            b["fov"] = round(b["fov"] / 30) * 30
-        if "range" in b:
-            b["range"] = round(b["range"] / 5) * 5
-        return b
-
-    bucket_specs = [_bucket_key_spec(s) for s in raw_specs]
-    unique = len({json.dumps(s, sort_keys=True) for s in bucket_specs}) or 1
-    min_per_pool = min(2000, max(240, budget_k * 5)) if budget_k >= 4 else 1
-    max_cells_budget = 2_400_000 if budget_k >= 4 else 1_500_000
-    cap = max(min_per_pool, min(math.floor(12_000 / unique), math.floor(max_cells_budget / unique / max(1, len(cells)))))
-    area = max(1.0, layout.widthM * layout.heightM)
-    min_anchors = math.ceil(budget_k * 1.35) if budget_k >= 4 else 0
-
-    candidate_groups = []
-    for idx, bspec in enumerate(bucket_specs):
-        key = json.dumps(bspec, sort_keys=True)
-        if key not in profile_cache:
-            spec = raw_specs[idx] if raw_unique <= 3 else {**raw_specs[idx], **bspec}
-            step = max(grid, 0.5)
-            anchor_max_step = max(step, math.sqrt(area / min_anchors)) if min_anchors > 0 else step
-            spatial_max = max(step, min(4.0, math.sqrt(area / 16.0)), anchor_max_step)
-            grid_max_step = max(spatial_max, math.sqrt(area / max(8.0, budget_k * 1.25))) if budget_k >= 4 else max(layout.widthM, layout.heightM) * 2
-            candidates = _camera_configurations(layout, spec, step) if cells else []
-            if len(candidates) > cap:
-                while len(candidates) > cap and step < spatial_max:
-                    step = min(spatial_max, step * 2)
-                    candidates = _camera_configurations(layout, spec, step)
-                cur_a_step, cur_t_cap = 30, 99
-                for a_step, t_cap in ((45, 2), (60, 2), (90, 1)):
-                    if len(candidates) <= cap:
-                        break
-                    cur_a_step, cur_t_cap = a_step, t_cap
-                    candidates = _camera_configurations(layout, spec, step, a_step, t_cap)
-                while len(candidates) > cap and step < grid_max_step:
-                    step = min(grid_max_step, step * 1.25)
-                    candidates = _camera_configurations(layout, spec, step, cur_a_step, cur_t_cap)
-            if len(candidates) > cap:
-                candidates = [candidates[math.floor(i * len(candidates) / cap)] for i in range(cap)]
-            anchor_step = max(anchor_step, step)
-            profile_cache[key] = candidates
-        candidate_groups.append(profile_cache[key])
-    selected, coverage = optimizer.run_greedy(
-        candidate_groups[0] if candidate_groups else [], cells, request.cameraBudgetK,
-        camera_candidate_groups=candidate_groups, algorithm=layout.optimization.algorithm,
-        dual_height=layout.optimization.dualHeight,
-        hand_target=layout.optimization.handTarget,
-    )
-    diagnostics = {**coverage["diagnostics"], "ms": (time.perf_counter() - started) * 1000}
+        selected = []
+        total_cand = 0
+        total_greedy = 0.0
+        total_final = 0.0
+        total_iters = 0
+        profile_offset = 0
+        halo = 0.0
+        for sec, ks in zip(active_secs, counts):
+            if ks <= 0:
+                continue
+            sec_cells = _coarsen_cells(sec["cells"])
+            sec_profiles = [profiles[(profile_offset + j) % len(profiles)] for j in range(ks)] if profiles else []
+            profile_offset += ks
+            bx0, bx1, by0, by1 = sec["bounds"]
+            sec_groups = _build_groups_for(sec_cells, sec_profiles, ks, (bx0 - halo, bx1 + halo, by0 - halo, by1 + halo))
+            sec_sel, sec_cov = optimizer.run_greedy(
+                sec_groups[0] if sec_groups else [],
+                sec_cells,
+                ks,
+                camera_candidate_groups=sec_groups,
+                algorithm=layout.optimization.algorithm,
+                dual_height=layout.optimization.dualHeight,
+                hand_target=layout.optimization.handTarget,
+            )
+            selected.extend(sec_sel)
+            sec_diag = sec_cov.get("diagnostics", {})
+            total_cand += int(sec_diag.get("candidateCount", 0))
+            total_greedy += float(sec_diag.get("greedyScore", 0.0))
+            total_final += float(sec_diag.get("finalScore", 0.0))
+            total_iters += int(sec_diag.get("iterations", 0))
+        diagnostics = {
+            "algorithm": layout.optimization.algorithm,
+            "greedyScore": total_greedy,
+            "finalScore": total_final,
+            "iterations": total_iters,
+            "candidateCount": total_cand,
+            "ms": (time.perf_counter() - started) * 1000,
+        }
+    else:
+        cells = _coarsen_cells(raw_cells)
+        candidate_groups = _build_groups_for(cells, profiles, budget_k)
+        selected, coverage = optimizer.run_greedy(
+            candidate_groups[0] if candidate_groups else [], cells, budget_k,
+            camera_candidate_groups=candidate_groups, algorithm=layout.optimization.algorithm,
+            dual_height=layout.optimization.dualHeight,
+            hand_target=layout.optimization.handTarget,
+        )
+        diagnostics = {**coverage["diagnostics"], "ms": (time.perf_counter() - started) * 1000}
     cameras = [
         {
             "id": f"CAM-{index + 1:02}",

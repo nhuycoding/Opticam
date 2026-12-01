@@ -463,7 +463,7 @@ function ImportedPreviewWizard({
                   onDoubleClick={() => onUpdateRooms((list) => list.map((it) => (it.id === rm.id ? { ...it, monitor: !it.monitor } : it)))}
                   title="Bấm để chỉnh chi tiết phòng; nhấp đúp để bật/tắt giám sát"
                 >
-                  {rm.name} · {rm.monitor ? `W${effectiveRoomRisk(rm).toFixed(1)}` : 'Không cam'}
+                  {rm.monitor ? rm.name : `${rm.name} · Không cam`}
                 </button>
               );
             })}
@@ -1076,7 +1076,7 @@ export function CustomLayoutModal({
                     stepName="Rộng mẫu mới"
                     value={widthM}
                     min={3}
-                    max={80}
+                    max={150}
                     step={0.5}
                     unit="m"
                     stepButtons
@@ -1087,7 +1087,7 @@ export function CustomLayoutModal({
                     stepName="Dài mẫu mới"
                     value={heightM}
                     min={3}
-                    max={80}
+                    max={150}
                     step={0.5}
                     unit="m"
                     stepButtons

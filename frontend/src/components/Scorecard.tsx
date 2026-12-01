@@ -83,7 +83,7 @@ export function Scorecard({ d, preview, view, riskMetrics, onFocusHighUncovered,
               {(shown.headOnlyCells ?? 0) > 0 && <> · Khuất hoàn toàn dưới 1.6 m: <strong>{shown.headOnlyPct ?? 0}%</strong> ({shown.headOnlyCells} ô)</>}.
             </p>
           )}
-          <details className="accordion-card score-details" open={Boolean(d.before)}>
+          <details className="accordion-card score-details">
             <summary className="accordion-summary">
               <span>So sánh phương án</span>
               <span className="accordion-pill">{cols.length} bản</span>
@@ -116,7 +116,7 @@ export function Scorecard({ d, preview, view, riskMetrics, onFocusHighUncovered,
           <ChevronRight size={14} className="accordion-chevron" aria-hidden="true" />
         </summary>
         <div className="accordion-body">
-          <p className="muted">Giải + vẽ lại heatmap: <b className={d.solveMs && d.solveMs + d.renderMs < 2000 ? 'pass' : ''}>{d.solveMs ? `${(d.solveMs + d.renderMs).toFixed(0)} ms` : '—'}</b> (KPI &lt; 2000 ms) · tính lưới: {d.live.ms} ms</p>
+          <p className="muted">Giải + vẽ lại heatmap: <b>{d.solveMs ? `${(d.solveMs + d.renderMs).toFixed(0)} ms` : '—'}</b> · tính lưới: {d.live.ms} ms</p>
           <p className="muted">Vẽ heatmap (lần cuối): <b className={d.heatMs && d.heatMs <= 200 ? 'pass' : ''}>{d.heatMs ? `${d.heatMs.toFixed(1)} ms` : '—'}</b> (KPI ≤ 200 ms)</p>
         </div>
       </details>

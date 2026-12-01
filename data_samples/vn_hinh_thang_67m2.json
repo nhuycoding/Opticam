@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "VN 04 · Mặt bằng hình thang 67,5 m²",
+  "name": "Hình thang 67,5 m²",
   "widthM": 9,
   "heightM": 9,
   "gridM": 0.25,
@@ -281,6 +281,45 @@
       "elev": 1.45,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "seat-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 0.79,
+      "y": 1.88,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-chr-2",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 2",
+      "x": 1.42,
+      "y": 1.88,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-chr-3",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 3",
+      "x": 2.05,
+      "y": 1.88,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
     }
   ],
   "cameras": [

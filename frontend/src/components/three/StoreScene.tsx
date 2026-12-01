@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject, type ReactNode } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
   ACESFilmicToneMapping, BoxGeometry, BufferGeometry, CanvasTexture, DirectionalLight, DoubleSide,
-  Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, MOUSE, NoToneMapping,
-  PerspectiveCamera, PMREMGenerator, RepeatWrapping, Scene, SRGBColorSpace, Vector3, type Texture
+  Float32BufferAttribute, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, MOUSE, NoToneMapping,
+  PerspectiveCamera, PMREMGenerator, RepeatWrapping, Scene, Sphere, SRGBColorSpace, Vector3, type Texture
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { EffectComposer, N8AO, Bloom, BrightnessContrast, HueSaturation, FXAA, ToneMapping } from '@react-three/postprocessing';
@@ -36,7 +36,7 @@ export interface StoreSceneProps {
   onSelect: (selection: Selection) => void;
   onCameraView: (id: string) => void;
   readOnly?: boolean; editMode?: 'orbit' | 'move' | 'ceiling'; navMode?: NavigationMode; showCeilingGrid?: boolean; observationView?: boolean; imageEffectSupported?: boolean;
-  hidden?: boolean; warmupStage?: number; lockCamera?: boolean; onObservationProgress?: (progress: ObservationProgress) => void;
+  hidden?: boolean; warmupStage?: number; lockCamera?: boolean; shelfDrawDist?: number; onObservationProgress?: (progress: ObservationProgress) => void;
   onMoveObstacle?: (id: string, centerX: number, centerY: number) => void;
   onMovePerson?: (person: Person) => void;
   onAddCamera?: (x: number, y: number, mount: 'wall' | 'ceiling') => void;
@@ -551,12 +551,77 @@ function CameraFrustum({ camera, layout }: { camera: Camera; layout: Layout }) {
   </group>;
 }
 
+const _cullFrustum = new Frustum();
+const _cullProjMatrix = new Matrix4();
+const _cullSphere = new Sphere();
+let _cullFrameStamp = -1;
+
+function Cullable3D({
+  x,
+  y = 1.2,
+  z,
+  radius = 1.5,
+  maxDist = Infinity,
+  detailMaxDist = Infinity,
+  forceVisible = false,
+  children,
+}: {
+  x: number;
+  y?: number;
+  z: number;
+  radius?: number;
+  maxDist?: number;
+  detailMaxDist?: number;
+  forceVisible?: boolean;
+  children: ReactNode;
+}) {
+  const groupRef = useRef<Group>(null);
+  const lastDetailRef = useRef<boolean | null>(null);
+  useFrame(({ camera }, _delta) => {
+    const g = groupRef.current;
+    if (!g) return;
+    if (forceVisible) {
+      g.visible = true;
+      if (lastDetailRef.current === false) {
+        lastDetailRef.current = true;
+        g.traverse((obj) => { if ((obj as { isInstancedMesh?: boolean }).isInstancedMesh) obj.visible = true; });
+      }
+      return;
+    }
+    const stamp = camera.matrixWorldInverse.elements[0] + camera.matrixWorldInverse.elements[12] * 13 + camera.projectionMatrix.elements[0] * 7;
+    if (stamp !== _cullFrameStamp) {
+      _cullFrameStamp = stamp;
+      _cullProjMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      _cullFrustum.setFromProjectionMatrix(_cullProjMatrix);
+    }
+    _cullSphere.center.set(x, y, z);
+    _cullSphere.radius = radius;
+    const distSq = camera.position.distanceToSquared(_cullSphere.center);
+    const inDist = !Number.isFinite(maxDist) || distSq <= maxDist * maxDist;
+    const vis = inDist && _cullFrustum.intersectsSphere(_cullSphere);
+    g.visible = vis;
+    if (vis && Number.isFinite(detailMaxDist)) {
+      const inDetail = distSq <= detailMaxDist * detailMaxDist;
+      if (inDetail !== lastDetailRef.current) {
+        lastDetailRef.current = inDetail;
+        g.traverse((obj) => { if ((obj as { isInstancedMesh?: boolean }).isInstancedMesh) obj.visible = inDetail; });
+      }
+    }
+  });
+  return <group ref={groupRef}>{children}</group>;
+}
+
 export function StoreScene(props: StoreSceneProps) {
   const { layout, selected, cameraView } = props;
+  const isLargeStore = layout.widthM * layout.heightM >= 400 || layout.obstacles.length > 40;
   const observationView = Boolean(props.observationView && !cameraView);
+  const effShelfDist = (cameraView || observationView) ? Infinity : (props.shelfDrawDist ?? (isLargeStore ? 110 : Infinity));
+  const effDetailDist = Number.isFinite(effShelfDist) ? Math.max(24, effShelfDist * 0.45) : Infinity;
+  const effCamDist = Number.isFinite(effShelfDist) ? Math.max(42, effShelfDist * 0.75) : Infinity;
   const controlsRef = useRef<OrbitControls | null>(null), dragActive = useRef(false);
   const keyLightRef = useRef<DirectionalLight | null>(null);
   const { gl, scene, invalidate } = useThree();
+  useEffect(() => { invalidate(); }, [effShelfDist, invalidate]);
   const cameraViewRef = useRef(cameraView);
   cameraViewRef.current = cameraView;
   const navMode: NavigationMode = cameraView ? 'orbit' : (props.navMode ?? 'orbit');
@@ -719,25 +784,25 @@ export function StoreScene(props: StoreSceneProps) {
     </group>
     {stage >= 3 && !cameraView && !observationView && (props.showCeilingGrid || placingCamera) && <CeilingGrid layout={layout} placing={placingCamera} onAdd={props.onAddCamera} />}
     {walls.map((wall, i) => <Wall key={i} segment={wall} height={wallHeight} cutaway={!cameraView && props.cutaway} fullBright={fullBright} hideShadowStrip={observationView} wallTex={wallTex} />)}
-    {visibleObstacles.map((o, idx) => <DraggableObject3D key={o.id} center={[o.x + o.w / 2, o.y + o.h / 2]}
+    {visibleObstacles.map((o, idx) => <Cullable3D key={o.id} x={o.x + o.w / 2} y={Math.max(0.8, o.elev / 2)} z={o.y + o.h / 2} radius={Math.hypot(o.w, o.h) * 0.55 + 1.0} maxDist={effShelfDist} detailMaxDist={effDetailDist} forceVisible={selected?.kind === 'obs' && selected.id === o.id}><DraggableObject3D center={[o.x + o.w / 2, o.y + o.h / 2]}
       selection={{ kind: 'obs', id: o.id }} enabled={canMove && Boolean(props.onMoveObstacle)}
       onSelect={props.onSelect} onMove={(x, y) => props.onMoveObstacle?.(o.id, x, y)} onInteraction={onInteraction}>
-      <Fixture3D obstacle={o} outline={outline} obstacles={layout.obstacles} productLimit={productLimit} showProducts={idx < productCount} woodTex={woodTex} shadowTex={shadowTex} selected={!observationView && selected?.kind === 'obs' && selected.id === o.id} onSelect={props.onSelect} />
-    </DraggableObject3D>)}
-    {stage >= 1 && !cameraView && !observationView && layout.cameras.map(c => <DraggableObject3D key={c.id} center={[c.x, c.y]} planeHeight={c.height}
+      <Fixture3D obstacle={o} outline={outline} obstacles={layout.obstacles} wallHeight={wallHeight} productLimit={productLimit} showProducts={idx < productCount} woodTex={woodTex} shadowTex={shadowTex} selected={!observationView && selected?.kind === 'obs' && selected.id === o.id} onSelect={props.onSelect} />
+    </DraggableObject3D></Cullable3D>)}
+    {stage >= 1 && !cameraView && !observationView && layout.cameras.map(c => <Cullable3D key={c.id} x={c.x} y={c.height} z={c.y} radius={1.0} maxDist={effCamDist} forceVisible={selected?.kind === 'cam' && selected.id === c.id}><DraggableObject3D center={[c.x, c.y]} planeHeight={c.height}
       selection={{ kind: 'cam', id: c.id }} enabled={canMove && cameraMount(c) === 'ceiling' && Boolean(props.onMoveCamera)}
       onSelect={props.onSelect} onMove={(x, y) => props.onMoveCamera?.(c.id, x, y)} onInteraction={onInteraction}>
       <CameraModel3D camera={c} layout={layout} selected={selected?.kind === 'cam' && selected.id === c.id} onSelect={props.onSelect} onCameraView={props.onCameraView} />
-    </DraggableObject3D>)}
+    </DraggableObject3D></Cullable3D>)}
     {!cameraView && !observationView && selectedCamera && <CameraFrustum camera={selectedCamera} layout={layout} />}
     {!cameraView && !observationView && anchors.map(([x, z], i) => <mesh key={i} position={[x, 0.03, z]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => {}}>
       <circleGeometry args={[0.035, 8]} /><meshBasicMaterial color="#6a9790" />
     </mesh>)}
-    {stage >= 1 && props.people.map(person => <DraggableObject3D key={person.id} center={[person.x, person.y]}
+    {stage >= 1 && props.people.map(person => <Cullable3D key={person.id} x={person.x} y={0.9} z={person.y} radius={1.2} maxDist={effCamDist} forceVisible={selected?.kind === 'person' && selected.id === person.id}><DraggableObject3D center={[person.x, person.y]}
       selection={{ kind: 'person', id: person.id }} enabled={canMove && Boolean(props.onMovePerson)}
       onSelect={props.onSelect} onMove={(x, y) => props.onMovePerson?.({ ...person, x, y })} onInteraction={onInteraction}>
       <PersonModel3D person={person} obstacles={layout.obstacles} shadowTex={shadowTex} hideShadow={observationView} selected={!observationView && selected?.kind === 'person' && selected.id === person.id} onSelect={props.onSelect} />
-    </DraggableObject3D>)}
+    </DraggableObject3D></Cullable3D>)}
     {(cameraView || observationView) && props.imageEffectSupported !== false && <CameraImageEffect layout={layout} people={props.people} cameraView={cameraView} hidden={props.hidden} warmupStage={stage} onProgress={props.onObservationProgress} />}
     {props.focusCell && !cameraView && !observationView && <mesh position={[(props.focusCell.c + 0.5) * layout.gridM, 0.025, (props.focusCell.r + 0.5) * layout.gridM]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => {}}>
       <ringGeometry args={[layout.gridM * 0.5, layout.gridM * 0.64, 32]} /><meshBasicMaterial color="#ac4f37" />

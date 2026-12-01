@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "VN 15 · Siêu thị chữ U có vách kho (108 m²)",
+  "name": "Chữ U có kho 108 m²",
   "widthM": 12,
   "heightM": 9,
   "gridM": 0.5,
@@ -323,6 +323,57 @@
       "elev": 1.45,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "ws_auto_1",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Nam",
+      "x": 8.4,
+      "y": 8.52,
+      "w": 1.8,
+      "h": 0.44,
+      "elev": 1.9,
+      "angle": 0
+    },
+    {
+      "id": "seat-1-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 10.06,
+      "y": 2.94,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 270,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-1-chr-2",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 2",
+      "x": 10.06,
+      "y": 3.67,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 270,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-1-chr-3",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 3",
+      "x": 10.06,
+      "y": 4.4,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 270,
+      "riskCategory": "bulky"
     }
   ],
   "optimization": {

@@ -73,7 +73,6 @@ export function BomModal({ layout, score, onClose }: { layout: Layout; score?: S
                 <th scope="col">FOV°</th>
                 <th scope="col">Độ phân giải</th>
                 <th scope="col">Tầm xa</th>
-                <th scope="col">Mục tiêu</th>
               </tr>
             </thead>
             <tbody>
@@ -88,7 +87,6 @@ export function BomModal({ layout, score, onClose }: { layout: Layout; score?: S
                   <td>{r.fov}°</td>
                   <td>{r.res} px</td>
                   <td>{r.range} m</td>
-                  <td>{r.target}</td>
                 </tr>
               ))}
             </tbody>

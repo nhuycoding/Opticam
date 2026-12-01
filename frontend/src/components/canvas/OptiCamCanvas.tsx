@@ -16,6 +16,7 @@ import { PersonInfo } from './PersonInfo';
 import { HANDLE, PAD, priorityColor, riskColor, type PriorityBand, type Segment, type Selection, type Tool, type ViewMode } from './shared';
 import { RiskLegend } from './RiskLegend';
 import { cameraNumber, ceilingHeightFor } from '../../core/camera';
+import { publishLoadingSlot } from '../SmoothLoadingOverlay';
 
 export interface CanvasProps {
   readOnly?: boolean;
@@ -46,9 +47,82 @@ export function OptiCamCanvas(p: CanvasProps) {
     source: string; distance: number | null;
   } | null>(null);
   const painting = useRef(false), measuring = useRef(false);
-  const panStart = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const panStart = useRef<{ x: number; y: number; panX: number; panY: number; dx: number; dy: number } | null>(null);
+  const zoomSyncTimer = useRef<number | null>(null);
+  const zoomLabelRef = useRef<HTMLSpanElement>(null);
+  const stageWrapRef = useRef<HTMLDivElement>(null);
+  const zoomPreviewRef = useRef<{ absZoom: number; absPanX: number; absPanY: number } | null>(null);
   const lastPaintPoint = useRef<[number, number] | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const [stage25d, setStage25d] = useState(4);
+  const prevHeavyLayoutRef = useRef<string>('');
+  const prevHeavyOverlayRef = useRef<string>('');
+  const isHeavyLayout = p.cells.length > 2000 || L.obstacles.length > 40 || L.cameras.length > 25;
+
+  useEffect(() => {
+    const layoutKey = `${L.name}:${L.widthM}:${L.heightM}:${L.obstacles.length}:${p.showGrid}`;
+    const overlayKey = `${p.view}:${L.cameras.length}:${p.cells.length}`;
+    const layoutChanged = prevHeavyLayoutRef.current !== '' && prevHeavyLayoutRef.current !== layoutKey;
+    const overlayChanged = prevHeavyOverlayRef.current !== '' && prevHeavyOverlayRef.current !== overlayKey;
+    prevHeavyLayoutRef.current = layoutKey;
+    prevHeavyOverlayRef.current = overlayKey;
+    if (!isHeavyLayout || (!layoutChanged && !overlayChanged) || import.meta.env.MODE === 'test') {
+      setStage25d(4);
+      publishLoadingSlot('canvas25d', null);
+      return;
+    }
+    let cancelled = false;
+    const timers: number[] = [];
+    const rafs: number[] = [];
+    const schedule = (fn: () => void, ms = 16) => {
+      const rafId = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        const id = window.setTimeout(() => { if (!cancelled) fn(); }, ms);
+        timers.push(id);
+      });
+      rafs.push(rafId);
+    };
+    if (layoutChanged) {
+      setStage25d(1);
+      publishLoadingSlot('canvas25d', { label: 'Đang dựng nền & phân khu 2.5D…', pct: 25 });
+      schedule(() => {
+        setStage25d(2);
+        publishLoadingSlot('canvas25d', { label: 'Đang bố trí kệ & nội thất 2.5D…', pct: 52 });
+        schedule(() => {
+          setStage25d(3);
+          publishLoadingSlot('canvas25d', { label: 'Đang nạp vùng phủ DORI & camera…', pct: 78 });
+          schedule(() => {
+            setStage25d(4);
+            publishLoadingSlot('canvas25d', { label: 'Hoàn tất sơ đồ 2.5D…', pct: 85 });
+            schedule(() => publishLoadingSlot('canvas25d', null), 90);
+          }, 18);
+        }, 18);
+      }, 18);
+    } else {
+      const overlayLabel = p.view === 'dori'
+        ? 'Đang phủ vùng DORI lên 2.5D…'
+        : p.view === 'risk'
+          ? 'Đang cập nhật bản đồ rủi ro 2.5D…'
+          : 'Đang hiển thị camera lên 2.5D…';
+      setStage25d(2);
+      publishLoadingSlot('canvas25d', { label: overlayLabel, pct: 45 });
+      schedule(() => {
+        setStage25d(3);
+        publishLoadingSlot('canvas25d', { label: overlayLabel, pct: 78 });
+        schedule(() => {
+          setStage25d(4);
+          publishLoadingSlot('canvas25d', { label: 'Hoàn tất hiển thị 2.5D…', pct: 85 });
+          schedule(() => publishLoadingSlot('canvas25d', null), 80);
+        }, 18);
+      }, 18);
+    }
+    return () => {
+      cancelled = true;
+      timers.forEach((id) => window.clearTimeout(id));
+      rafs.forEach((id) => window.cancelAnimationFrame(id));
+      publishLoadingSlot('canvas25d', null);
+    };
+  }, [isHeavyLayout, L.name, L.widthM, L.heightM, L.obstacles.length, L.cameras.length, p.cells.length, p.view, p.showGrid]);
   const [viewport, setViewport] = useState({ width: 640, height: 440 });
   const worldWidth = L.widthM * ppm + PAD * 2, worldHeight = L.heightM * ppm + PAD * 2;
   const [zoom, setZoom] = useState(1), [pan, setPan] = useState({ x: 0, y: 0 });
@@ -187,12 +261,28 @@ export function OptiCamCanvas(p: CanvasProps) {
   useEffect(() => {
     const element = viewportRef.current;
     if (!element) return;
+    let timer = 0;
+    let hasMeasured = false;
     const observer = new ResizeObserver(([entry]) => {
       if (entry.contentRect.width <= 0 || entry.contentRect.height <= 0) return;
-      setViewport({ width: Math.floor(entry.contentRect.width), height: Math.floor(entry.contentRect.height) });
+      const nextW = Math.floor(entry.contentRect.width);
+      const nextH = Math.floor(entry.contentRect.height);
+      if (!hasMeasured) {
+        hasMeasured = true;
+        setViewport({ width: nextW, height: nextH });
+        return;
+      }
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = 0;
+        setViewport({ width: nextW, height: nextH });
+      }, 60);
     });
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      observer.disconnect();
+    };
   }, []);
 
   const fitView = useCallback(() => {
@@ -208,17 +298,47 @@ export function OptiCamCanvas(p: CanvasProps) {
     const stage = p.stageRef.current, nextZoom = Math.max(zoom, 1.35);
     const targetX = PAD + (p.focusCell.c + 0.5) * cellPx, targetY = PAD + (p.focusCell.r + 0.5) * cellPx;
     setZoom(nextZoom);
-    setPan({ x: stage.width() / 2 - targetX * nextZoom, y: stage.height() / 2 - targetY * nextZoom });
-  }, [p.focusCell, cellPx]);
+    setPan({ x: viewport.width / 2 - targetX * nextZoom, y: viewport.height / 2 - targetY * nextZoom });
+  }, [p.focusCell, cellPx, viewport.width, viewport.height]);
+
+  useEffect(() => () => {
+    if (zoomSyncTimer.current !== null) window.clearTimeout(zoomSyncTimer.current);
+  }, []);
+
+  const bufX = viewport.width > 0 ? Math.round(viewport.width * 0.5) : 0;
+  const bufY = viewport.height > 0 ? Math.round(viewport.height * 0.5) : 0;
 
   const zoomAt = (factor: number, anchor?: { x: number; y: number }) => {
     const stage = p.stageRef.current;
     if (!stage) return;
-    const position = anchor ?? { x: stage.width() / 2, y: stage.height() / 2 };
-    const currentZoom = stage.scaleX(), nextZoom = Math.max(0.05, Math.min(2.5, currentZoom * factor));
-    const worldX = (position.x - stage.x()) / currentZoom, worldY = (position.y - stage.y()) / currentZoom;
-    setZoom(nextZoom);
-    setPan({ x: position.x - worldX * nextZoom, y: position.y - worldY * nextZoom });
+    const position = anchor ?? { x: viewport.width / 2, y: viewport.height / 2 };
+    const curAbsZoom = zoomPreviewRef.current?.absZoom ?? zoom;
+    const curAbsPanX = zoomPreviewRef.current?.absPanX ?? pan.x;
+    const curAbsPanY = zoomPreviewRef.current?.absPanY ?? pan.y;
+    const absZoom = Math.max(0.05, Math.min(2.5, curAbsZoom * factor));
+    const worldX = (position.x - curAbsPanX) / curAbsZoom;
+    const worldY = (position.y - curAbsPanY) / curAbsZoom;
+    const absPanX = position.x - worldX * absZoom;
+    const absPanY = position.y - worldY * absZoom;
+    zoomPreviewRef.current = { absZoom, absPanX, absPanY };
+
+    if (stageWrapRef.current) {
+      const s = absZoom / zoom;
+      const tx = absPanX - s * pan.x;
+      const ty = absPanY - s * pan.y;
+      stageWrapRef.current.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${s})`;
+    }
+    if (zoomLabelRef.current) zoomLabelRef.current.textContent = `${Math.round(absZoom * 100)}%`;
+    if (zoomSyncTimer.current !== null) window.clearTimeout(zoomSyncTimer.current);
+    zoomSyncTimer.current = window.setTimeout(() => {
+      zoomSyncTimer.current = null;
+      const pending = zoomPreviewRef.current;
+      zoomPreviewRef.current = null;
+      if (stageWrapRef.current) stageWrapRef.current.style.transform = '';
+      if (!pending) return;
+      setZoom(pending.absZoom);
+      setPan({ x: pending.absPanX, y: pending.absPanY });
+    }, 120);
   };
 
   const resetView = () => { setZoom(1); setPan({ x: (viewport.width - worldWidth) / 2, y: (viewport.height - worldHeight) / 2 }); };
@@ -265,11 +385,21 @@ export function OptiCamCanvas(p: CanvasProps) {
     if (e.target === e.target.getStage()) {
       p.onSelect(null);
       if (p.tool === 'select' && p.brush === null) {
-        const pointer = e.target.getStage()?.getPointerPosition();
-        if (pointer) {
-          panStart.current = { x: pointer.x, y: pointer.y, panX: pan.x, panY: pan.y };
-          setIsPanning(true);
+        if (zoomSyncTimer.current !== null) {
+          window.clearTimeout(zoomSyncTimer.current);
+          zoomSyncTimer.current = null;
         }
+        if (zoomPreviewRef.current) {
+          const pending = zoomPreviewRef.current;
+          zoomPreviewRef.current = null;
+          if (stageWrapRef.current) stageWrapRef.current.style.transform = '';
+          setZoom(pending.absZoom);
+          setPan({ x: pending.absPanX, y: pending.absPanY });
+          panStart.current = { x: e.evt.clientX, y: e.evt.clientY, panX: pending.absPanX, panY: pending.absPanY, dx: 0, dy: 0 };
+        } else {
+          panStart.current = { x: e.evt.clientX, y: e.evt.clientY, panX: pan.x, panY: pan.y, dx: 0, dy: 0 };
+        }
+        setIsPanning(true);
       }
     }
     if (p.tool === 'measure') { const m = meters(e); if (m) { measuring.current = true; p.onMeasure({ a: m, b: m }); } return; }
@@ -324,81 +454,172 @@ export function OptiCamCanvas(p: CanvasProps) {
     if (canPlacePerson(point[0], point[1], L.widthM, L.heightM, L.obstacles, L.floorPolygon)) p.onAddPerson(point[0], point[1]);
     else p.onInvalidPerson();
   };
+  const hoverRafRef = useRef<number | null>(null);
+  const hoverCacheRef = useRef<{ key: string; r: number; c: number; source: string; distance: number | null } | null>(null);
+  useEffect(() => () => { if (hoverRafRef.current !== null) window.cancelAnimationFrame(hoverRafRef.current); }, []);
   const onMove = (e: Konva.KonvaEventObject<PointerEvent>) => {
     if (p.placing && !p.readOnly) {
       const m = meters(e);
       if (m) setPlaceCursor(m);
-      setHover(null);
+      if (hover) setHover(null);
       return;
     }
     if (p.tool === 'wall' && !p.readOnly) {
       const raw = meters(e);
       if (raw) setWallCursor(snapWallPoint(raw, wallStart));
-      setHover(null);
+      if (hover) setHover(null);
       return;
     }
     if (p.tool === 'polygon' && !p.readOnly) {
       const raw = meters(e);
       if (raw) setPolyCursor(snapPolyPoint(raw));
-      setHover(null);
+      if (hover) setHover(null);
       return;
     }
     if (p.tool === 'person' && !p.readOnly) {
       const raw = meters(e);
       if (raw) setPersonCursor(raw);
-      setHover(null);
+      if (hover) setHover(null);
       return;
     }
     if (panStart.current) {
-      const pointer = e.target.getStage()?.getPointerPosition(), start = panStart.current;
-      if (pointer) setPan({ x: start.panX + pointer.x - start.x, y: start.panY + pointer.y - start.y });
-      setHover(null);
+      const start = panStart.current;
+      const dx = e.evt.clientX - start.x, dy = e.evt.clientY - start.y;
+      start.dx = dx;
+      start.dy = dy;
+      if (stageWrapRef.current) stageWrapRef.current.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      if (hover) setHover(null);
       return;
     }
     const h = cellAt(e);
-    if (h) {
-      const activeStroke = [...L.riskStrokes].reverse().find((stroke) =>
-        Math.hypot(h.cell.cx - stroke.x, h.cell.cy - stroke.y) <= stroke.radius
-      );
-      let source = activeStroke ? 'Cọ thủ công' : 'Trọng số nền';
-      let distance: number | null = null;
-      if (!activeStroke) {
-        let contribution = 1;
-        for (const obstacle of L.obstacles) {
-          const defaults = RISK_DEFAULTS[obstacle.type];
-          const obstacleDistance = distToObs(h.cell.cx, h.cell.cy, obstacle);
-          const weight = riskWeightAt(
-            obstacleDistance,
-            obstacleRiskWmax(obstacle),
-            obstacle.riskR0 ?? defaults.r0,
-            obstacle.riskR ?? defaults.radius
-          );
-          if (weight > contribution) {
-            contribution = weight;
-            source = obstacle.label;
-            distance = obstacleDistance;
-          }
-        }
-      }
-      setHover({ cell: h.cell, x: h.x, y: h.y, worldX: h.world.x, worldY: h.world.y, source, distance });
-    } else {
-      setHover(null);
-    }
     if (measuring.current && p.measure) { const m = meters(e); if (m) p.onMeasure({ a: p.measure.a, b: m }); }
     if (painting.current && p.brush) paintAt(e);
+    if (hoverRafRef.current !== null) window.cancelAnimationFrame(hoverRafRef.current);
+    hoverRafRef.current = window.requestAnimationFrame(() => {
+      hoverRafRef.current = null;
+      if (!h) {
+        setHover((cur) => (cur ? null : cur));
+        return;
+      }
+      const cacheKey = `${L.name}:${L.obstacles.length}:${L.riskStrokes.length}`;
+      const cached = hoverCacheRef.current;
+      let source: string;
+      let distance: number | null;
+      if (cached && cached.key === cacheKey && cached.r === h.r && cached.c === h.c) {
+        source = cached.source;
+        distance = cached.distance;
+      } else {
+        const activeStroke = [...L.riskStrokes].reverse().find((stroke) =>
+          Math.hypot(h.cell.cx - stroke.x, h.cell.cy - stroke.y) <= stroke.radius
+        );
+        source = activeStroke ? 'Cọ thủ công' : 'Trọng số nền';
+        distance = null;
+        if (!activeStroke) {
+          let contribution = 1;
+          for (const obstacle of L.obstacles) {
+            const defaults = RISK_DEFAULTS[obstacle.type];
+            const obstacleDistance = distToObs(h.cell.cx, h.cell.cy, obstacle);
+            const weight = riskWeightAt(
+              obstacleDistance,
+              obstacleRiskWmax(obstacle),
+              obstacle.riskR0 ?? defaults.r0,
+              obstacle.riskR ?? defaults.radius
+            );
+            if (weight > contribution) {
+              contribution = weight;
+              source = obstacle.label;
+              distance = obstacleDistance;
+            }
+          }
+        }
+        hoverCacheRef.current = { key: cacheKey, r: h.r, c: h.c, source, distance };
+      }
+      setHover({ cell: h.cell, x: h.x, y: h.y, worldX: h.world.x, worldY: h.world.y, source, distance });
+    });
   };
   const m = p.measure, mLen = m ? Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]) : 0;
+  const miniMaxW = 148, miniMaxH = 104;
+  const miniScale = Math.min(miniMaxW / Math.max(1, L.widthM), miniMaxH / Math.max(1, L.heightM));
+  const miniW = Math.max(48, Math.round(L.widthM * miniScale));
+  const miniH = Math.max(36, Math.round(L.heightM * miniScale));
+  const curZoom = zoomPreviewRef.current?.absZoom ?? zoom;
+  const curPanX = zoomPreviewRef.current?.absPanX ?? pan.x;
+  const curPanY = zoomPreviewRef.current?.absPanY ?? pan.y;
+  const viewRectX = ((-curPanX / curZoom - PAD) / ppm) * miniScale;
+  const viewRectY = ((-curPanY / curZoom - PAD) / ppm) * miniScale;
+  const viewRectW = (viewport.width / curZoom / ppm) * miniScale;
+  const viewRectH = (viewport.height / curZoom / ppm) * miniScale;
+  const jumpToMini = (clientX: number, clientY: number, el: SVGSVGElement) => {
+    const r = el.getBoundingClientRect();
+    const mx = clamp((clientX - r.left) / miniScale, 0, L.widthM);
+    const my = clamp((clientY - r.top) / miniScale, 0, L.heightM);
+    const targetX = PAD + mx * ppm;
+    const targetY = PAD + my * ppm;
+    setPan({ x: viewport.width / 2 - targetX * zoom, y: viewport.height / 2 - targetY * zoom });
+  };
 
   return (
     <div className="canvas-stack">
     <div className="canvas-view-controls" role="group" aria-label="Thu phóng sơ đồ">
       <button title="Thu nhỏ" aria-label="Thu nhỏ" onClick={() => zoomAt(0.85)}>−</button>
-      <span>{Math.round(zoom * 100)}%</span>
+      <span ref={zoomLabelRef}>{Math.round(zoom * 100)}%</span>
       <button title="Phóng to" aria-label="Phóng to" onClick={() => zoomAt(1.18)}>+</button>
       <button onClick={fitView}>Vừa khung</button>
       <button onClick={resetView}>100%</button>
     </div>
     <div ref={viewportRef} className="stage-wrap" aria-label="Sơ đồ bố trí camera và mặt bằng cửa hàng" style={{ cursor: isPanning ? 'grabbing' : p.placing || p.tool === 'wall' || p.tool === 'polygon' || p.tool === 'measure' || p.tool === 'person' && !p.readOnly || p.brush !== null ? 'crosshair' : 'grab' }}>
+      {viewport.width > 0 && viewport.height > 0 && (
+        <div
+          aria-label="Bản đồ thu nhỏ"
+          style={{
+            position: 'absolute', right: 12, bottom: 52, zIndex: 4,
+            background: 'rgba(255, 253, 245, 0.92)', border: '1px solid rgba(118, 93, 66, 0.28)',
+            borderRadius: 8, padding: 5, boxShadow: '0 4px 14px rgba(32, 38, 28, 0.14)',
+            backdropFilter: 'blur(4px)', lineHeight: 0, cursor: 'pointer',
+          }}
+        >
+          <svg
+            width={miniW}
+            height={miniH}
+            viewBox={`0 0 ${miniW} ${miniH}`}
+            onPointerDown={(e) => { e.stopPropagation(); jumpToMini(e.clientX, e.clientY, e.currentTarget); }}
+            onPointerMove={(e) => { if (e.buttons === 1) { e.stopPropagation(); jumpToMini(e.clientX, e.clientY, e.currentTarget); } }}
+          >
+            {L.floorPolygon?.length ? (
+              <polygon
+                points={L.floorPolygon.map(([x, y]) => `${x * miniScale},${y * miniScale}`).join(' ')}
+                fill="#f3efe0"
+                stroke="#5c694e"
+                strokeWidth={1}
+              />
+            ) : (
+              <rect x={0} y={0} width={miniW} height={miniH} fill="#f3efe0" stroke="#5c694e" strokeWidth={1} />
+            )}
+            {L.obstacles.map((o) => (
+              <rect
+                key={o.id}
+                x={o.x * miniScale}
+                y={o.y * miniScale}
+                width={Math.max(1.5, o.w * miniScale)}
+                height={Math.max(1.5, o.h * miniScale)}
+                fill={o.type === 'pos' ? '#b38b59' : 'rgba(92, 105, 78, 0.42)'}
+              />
+            ))}
+            {L.cameras.map((c) => (
+              <circle key={c.id} cx={c.x * miniScale} cy={c.y * miniScale} r={2} fill="#1f6f50" />
+            ))}
+            <rect
+              x={viewRectX}
+              y={viewRectY}
+              width={Math.max(6, viewRectW)}
+              height={Math.max(6, viewRectH)}
+              fill="rgba(185, 72, 40, 0.14)"
+              stroke="#b94828"
+              strokeWidth={1.5}
+            />
+          </svg>
+        </div>
+      )}
       {p.placing && !p.readOnly && (
         <div className="placement-banner" role="status">
           <span>Đang đặt: <strong>{p.placing.label}</strong> ({p.placing.w}×{p.placing.h} m) · Di chuột &amp; bấm mặt bằng</span>
@@ -469,16 +690,18 @@ export function OptiCamCanvas(p: CanvasProps) {
           </div>
         </div>
       )}
-      <Stage ref={p.stageRef} width={viewport.width} height={viewport.height}
-        x={pan.x} y={pan.y} scaleX={zoom} scaleY={zoom}
+      <div ref={stageWrapRef} style={{ position: 'absolute', left: -bufX, top: -bufY, width: viewport.width + 2 * bufX, height: viewport.height + 2 * bufY, transformOrigin: `${bufX}px ${bufY}px`, willChange: 'transform' }}>
+      <Stage ref={p.stageRef} width={viewport.width + 2 * bufX} height={viewport.height + 2 * bufY}
+        x={pan.x + bufX} y={pan.y + bufY} scaleX={zoom} scaleY={zoom}
         onPointerDown={onDown} onPointerMove={onMove} onPointerClick={onClick}
-        onPointerUp={() => { painting.current = false; measuring.current = false; panStart.current = null; setIsPanning(false); lastPaintPoint.current = null; }}
-        onPointerLeave={() => { painting.current = false; measuring.current = false; panStart.current = null; setIsPanning(false); lastPaintPoint.current = null; setHover(null); }}
+        onPointerUp={() => { if (panStart.current) { const s = panStart.current; if (stageWrapRef.current) stageWrapRef.current.style.transform = ''; setPan({ x: s.panX + s.dx, y: s.panY + s.dy }); } painting.current = false; measuring.current = false; panStart.current = null; setIsPanning(false); lastPaintPoint.current = null; }}
+        onPointerLeave={() => { if (panStart.current) { const s = panStart.current; if (stageWrapRef.current) stageWrapRef.current.style.transform = ''; setPan({ x: s.panX + s.dx, y: s.panY + s.dy }); } painting.current = false; measuring.current = false; panStart.current = null; setIsPanning(false); lastPaintPoint.current = null; setHover(null); }}
         onWheel={(e) => {
           e.evt.preventDefault();
           if (e.evt.altKey && !p.readOnly) p.onRotate(e.evt.deltaY < 0 ? 1 : -1);
           else {
-            const pointer = e.target.getStage()?.getPointerPosition();
+            const rect = stageWrapRef.current?.parentElement?.getBoundingClientRect();
+            const pointer = rect ? { x: e.evt.clientX - rect.left, y: e.evt.clientY - rect.top } : e.target.getStage()?.getPointerPosition();
             zoomAt(e.evt.deltaY < 0 ? 1.1 : 0.9, pointer ?? undefined);
           }
         }}>
@@ -494,8 +717,11 @@ export function OptiCamCanvas(p: CanvasProps) {
               const pts = rm.polygon.flatMap(([rx, ry]) => [PAD + rx * ppm, PAD + ry * ppm]);
               const cx = rm.polygon.reduce((s, pt) => s + pt[0], 0) / rm.polygon.length;
               const cy = rm.polygon.reduce((s, pt) => s + pt[1], 0) / rm.polygon.length;
+              const xs = rm.polygon.map((pt) => pt[0]);
+              const roomW = Math.max(...xs) - Math.min(...xs);
+              const rmScale = Math.min(1.2, labelScale);
+              const textW = Math.max(48, (roomW * ppm * 0.9) / rmScale);
               const highlighted = Boolean(p.highlightedRoomId && p.highlightedRoomId === rm.id);
-              const w = rm.monitor && rm.riskWeight != null ? rm.riskWeight : null;
               return (
                 <Group key={rm.id}>
                   <Line
@@ -509,17 +735,22 @@ export function OptiCamCanvas(p: CanvasProps) {
                           : 'rgba(120, 120, 120, 0.14)'
                     }
                     stroke={highlighted ? '#b94828' : rm.monitor ? 'rgba(100, 113, 86, 0.34)' : 'rgba(120, 90, 60, 0.45)'}
-                    strokeWidth={highlighted ? 2.4 : 1.2}
+                    strokeWidth={(highlighted ? 2.4 : 1.2) * labelScale}
                     dash={rm.monitor ? undefined : [6, 4]}
                   />
                   <Text
-                    x={PAD + cx * ppm - 64}
-                    y={PAD + cy * ppm - 8}
-                    width={128}
+                    x={PAD + cx * ppm}
+                    y={PAD + cy * ppm}
+                    offsetX={textW / 2}
+                    offsetY={6}
+                    width={textW}
+                    scaleX={rmScale}
+                    scaleY={rmScale}
                     align="center"
-                    text={rm.monitor ? (w && w > 1 ? `${rm.name} · W${w.toFixed(1)}` : rm.name) : `${rm.name} (Không cam)`}
-                    fontSize={Math.max(10, 11 / labelScale)}
+                    text={rm.monitor ? rm.name : `${rm.name} (Không cam)`}
+                    fontSize={9.5}
                     fontStyle="bold"
+                    opacity={highlighted ? 1 : 0.72}
                     fill={highlighted ? '#9c3416' : rm.monitor ? '#5b6650' : '#7b5e42'}
                   />
                 </Group>
@@ -527,22 +758,28 @@ export function OptiCamCanvas(p: CanvasProps) {
             })}
           </Layer>
         )}
-        <HeatmapLayer layout={L} cells={p.cells} cellPx={cellPx} view={p.view} drawMsRef={p.drawMsRef}
-          riskFilter={p.riskFilter}
-          hoveredCell={hover ? { r: hover.cell.r, c: hover.cell.c } : null} focusCell={p.focusCell} showBoundaries={p.showGrid} zoom={zoom} numberMasks={numberMasks} />
+        {stage25d >= 3 && (
+          <HeatmapLayer layout={L} cells={p.cells} cellPx={cellPx} view={p.view} drawMsRef={p.drawMsRef}
+            riskFilter={p.riskFilter}
+            focusCell={p.focusCell} showBoundaries={p.showGrid} zoom={p.view === 'risk' ? zoom : 1} numberMasks={numberMasks} />
+        )}
         <Layer x={PAD} y={PAD} listening={!lock && p.tool === 'select'}>
-          {L.obstacles.map((o) => (
+          {(stage25d >= 3 ? L.obstacles : stage25d === 2 ? L.obstacles.slice(0, Math.ceil(L.obstacles.length / 2)) : []).map((o) => (
             <ObstacleNode floorPolygon={L.floorPolygon} key={o.id} obs={o} all={L.obstacles} ppm={ppm} roomW={L.widthM} roomH={L.heightM} grid={L.gridM}
               labelScale={labelScale} onRotate={p.onRotate}
               selected={p.selected?.kind === 'obs' && p.selected.id === o.id} onSelect={p.onSelect} onObstacle={p.onObstacle} />
           ))}
         </Layer>
         <Layer x={PAD} y={PAD} listening={!lock && p.tool === 'select'}>
+          {p.view === 'risk' && hover && (
+            <Rect x={hover.cell.c * cellPx} y={hover.cell.r * cellPx} width={cellPx} height={cellPx}
+              stroke="#091217" strokeWidth={2.5} listening={false} />
+          )}
           {p.brush !== null && hover && (
             <Circle x={hover.worldX - PAD} y={hover.worldY - PAD} radius={Math.max(4, cellPx / Math.SQRT2)}
               stroke={priorityColor(p.brush)} strokeWidth={2} fill={riskColor(p.brush)} listening={false} />
           )}
-          {L.cameras.map((c, index) => (
+          {stage25d >= 3 && L.cameras.map((c, index) => (
             <CameraNode floorPolygon={L.floorPolygon} targetHeight={L.targetHeight} ceilingHeight={L.ceilingHeight} obstacles={L.obstacles} key={c.id} labelScale={labelScale} number={cameraNumber(index)} cam={c} ppm={ppm} roomW={L.widthM} roomH={L.heightM} grid={L.gridM}
               selected={p.selected?.kind === 'cam' && p.selected.id === c.id} onSelect={p.onSelect} onCamera={p.onCamera} />
           ))}
@@ -699,13 +936,14 @@ export function OptiCamCanvas(p: CanvasProps) {
           )}
         </Layer>
         <Layer x={PAD} y={PAD} listening={!lock}>
-          {p.people.map((person) => (
+          {stage25d >= 4 && p.people.map((person) => (
             <PersonNode key={person.id} person={person} ppm={ppm} roomW={L.widthM} roomH={L.heightM} obstacles={L.obstacles} floorPolygon={L.floorPolygon}
               selected={p.selected?.kind === 'person' && p.selected.id === person.id}
               onSelect={p.onSelect} onMove={p.onPerson} />
           ))}
         </Layer>
       </Stage>
+      </div>
       {hover && p.tool === 'select' && p.brush === null && (
         <div className="tip" role="tooltip" style={{ left: Math.max(8, Math.min(hover.x + 14, viewport.width - 236)), top: Math.max(8, Math.min(hover.y + 14, viewport.height - 134)) }}>
           <b>{hover.cell.cx.toFixed(2)} m, {hover.cell.cy.toFixed(2)} m</b><br />

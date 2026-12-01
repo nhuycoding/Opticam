@@ -895,7 +895,8 @@ class OptiCamGreedy:
             span_area = max(1.0, (max(xs) - min(xs) + 1.0) * (max(ys) - min(ys) + 1.0))
             avg_weight = total_w / count
             crowd_radius = max(1.1, min(3.6, 0.45 * math.sqrt(span_area / camera_budget)))
-            hard_sep = min(1.0, crowd_radius * 0.58)
+            hard_sep_cap = 2.2 if span_area >= 300.0 else 1.0
+            hard_sep = min(hard_sep_cap, crowd_radius * 0.58)
         else:
             avg_weight = 1.0
             crowd_radius = 0.0

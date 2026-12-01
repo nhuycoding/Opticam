@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "VN 06 · Siêu thị nhà ống 5×12m (60 m²)",
+  "name": "Nhà ống 60 m²",
   "widthM": 5,
   "heightM": 12,
   "gridM": 0.5,
@@ -193,6 +193,31 @@
       "elev": 1.45,
       "angle": 0,
       "riskCategory": "standard"
+    },
+    {
+      "id": "ws_auto_1",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Đông",
+      "x": 4.52,
+      "y": 8.6,
+      "w": 0.44,
+      "h": 1.8,
+      "elev": 1.9,
+      "angle": 0
+    },
+    {
+      "id": "sm-seat-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 3.81,
+      "y": 1.2,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 270,
+      "riskCategory": "bulky"
     }
   ],
   "optimization": {

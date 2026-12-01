@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "name": "EXP 24 · Đại Siêu Thị Thử Nghiệm 2000 m² (56×40 m)",
+  "name": "Đa giác vát 2.000 m²",
   "widthM": 56,
   "heightM": 40,
   "gridM": 1,
@@ -95,7 +95,8 @@
         ]
       ],
       "monitor": true,
-      "areaM2": 160
+      "areaM2": 160,
+      "riskWeight": 1
     },
     {
       "id": "ROOM-WALKIN",
@@ -120,7 +121,8 @@
         ]
       ],
       "monitor": false,
-      "areaM2": 126
+      "areaM2": 126,
+      "riskWeight": 1
     },
     {
       "id": "ROOM-PREP",
@@ -145,7 +147,8 @@
         ]
       ],
       "monitor": true,
-      "areaM2": 70
+      "areaM2": 70,
+      "riskWeight": 1
     },
     {
       "id": "ROOM-BAKERY",
@@ -174,7 +177,8 @@
         ]
       ],
       "monitor": true,
-      "areaM2": 198
+      "areaM2": 198,
+      "riskWeight": 1
     },
     {
       "id": "ROOM-OFFICE",
@@ -203,7 +207,8 @@
         ]
       ],
       "monitor": true,
-      "areaM2": 70
+      "areaM2": 70,
+      "riskWeight": 1
     },
     {
       "id": "ROOM-WC",
@@ -232,7 +237,8 @@
         ]
       ],
       "monitor": false,
-      "areaM2": 74
+      "areaM2": 74,
+      "riskWeight": 1
     },
     {
       "id": "ROOM-LOCKERS",
@@ -257,7 +263,8 @@
         ]
       ],
       "monitor": true,
-      "areaM2": 52
+      "areaM2": 52,
+      "riskWeight": 1
     },
     {
       "id": "ROOM-COLD",
@@ -282,7 +289,8 @@
         ]
       ],
       "monitor": true,
-      "areaM2": 224
+      "areaM2": 224,
+      "riskWeight": 1
     },
     {
       "id": "ROOM-DRY",
@@ -315,7 +323,8 @@
         ]
       ],
       "monitor": true,
-      "areaM2": 496
+      "areaM2": 496,
+      "riskWeight": 1
     },
     {
       "id": "ROOM-FRESH",
@@ -352,7 +361,8 @@
         ]
       ],
       "monitor": true,
-      "areaM2": 245.5
+      "areaM2": 245.5,
+      "riskWeight": 1
     },
     {
       "id": "ROOM-CHECKOUT",
@@ -401,7 +411,8 @@
         ]
       ],
       "monitor": true,
-      "areaM2": 284.5
+      "areaM2": 284.5,
+      "riskWeight": 1
     }
   ],
   "obstacles": [
@@ -1081,7 +1092,7 @@
       "angle": 0,
       "id": "wc-vanity",
       "type": "shelf",
-      "fixture": "seating",
+      "fixture": "food-counter",
       "label": "Bồn Rửa Tay WC",
       "x": 0.35,
       "y": 20.2,

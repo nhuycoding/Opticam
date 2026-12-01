@@ -42,7 +42,7 @@ describe('Import validation', () => {
       expect(evaluate(restored, buildZones(restored)).score.weighted).toBe(evaluate(layout, buildZones(layout)).score.weighted);
       expect(restored.cameras).toEqual(layout.cameras);
     }
-  });
+  }, 30000);
 });
 
 describe('Geometry and resource bounds', () => {

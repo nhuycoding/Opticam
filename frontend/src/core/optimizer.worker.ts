@@ -8,15 +8,22 @@ export interface SolverRequest {
   count: number;
   profiles: Camera[];
   mode: 'positions' | 'minimum' | 'unweighted';
+  startK?: number;
 }
 
 self.onmessage = ({ data }: MessageEvent<SolverRequest>) => {
   try {
-    const { layout, zones, count, profiles, mode } = data;
+    const { layout, zones, count, profiles, mode, startK } = data;
     if (mode === 'minimum') {
-      self.postMessage({ result: minimumCamerasForTargets(layout, zones, profiles) });
+      self.postMessage({
+        result: minimumCamerasForTargets(layout, zones, profiles, 95, 80, {
+          startK,
+          onProgress: (progress) => self.postMessage({ progress }),
+        })
+      });
       return;
     }
+    self.postMessage({ progress: { pct: 35, label: `Đang tối ưu ${count} camera…` } });
     const { cameras, diagnostics } = optimizeCameras(layout, zones, count, mode !== 'unweighted', { cameraProfiles: profiles, ...(mode === 'unweighted' ? { algorithm: 'greedy' as const } : {}) });
     const score = evaluate({ ...layout, cameras }, zones).score;
     const dualHeight = Boolean(layout.optimization?.dualHeight);

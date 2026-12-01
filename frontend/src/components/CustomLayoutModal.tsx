@@ -978,7 +978,7 @@ export function CustomLayoutModal({
               aria-label="Hướng dẫn tạo layout"
               onClick={() => goToTourStep(0)}
             >
-              <Sparkles size={13} /> Hướng dẫn 5 bước
+              <Sparkles size={13} /> Hướng dẫn 4 bước
             </button>
             <button ref={closeBtnRef} type="button" className="tutorial-close" aria-label="Đóng trình tạo layout" onClick={handleClosePreserveDraft}>
               <X size={16} />

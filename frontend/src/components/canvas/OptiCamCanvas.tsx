@@ -1,6 +1,6 @@
 import { floorOutline, pointInFloor, projectToSegment } from '../../core/footprint';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Circle, Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text } from 'react-konva';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Circle, Group, Image as KonvaImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
 import type Konva from 'konva';
 import type { Camera, Cell, Layout, Obstacle, Person, RiskStroke, Weight } from '../../types';
 import { buildObstacleFromDraft, buildWallObstacle, type PlacementDraft } from '../../core/editor';
@@ -9,17 +9,196 @@ import { assessPersonAt, obstacleRiskWmax, riskWeightAt, RISK_DEFAULTS } from '.
 import { canPlacePerson } from '../../core/person';
 import { BaseGridLayer } from './BaseGridLayer';
 import { CameraNode } from './CameraNode';
+import { FovCone } from './FovCone';
+import { FixtureArt } from './FixtureArt';
 import { HeatmapLayer } from './HeatmapLayer';
 import { ObstacleNode } from './ObstacleNode';
 import { PersonNode } from './PersonNode';
 import { PersonInfo } from './PersonInfo';
-import { HANDLE, PAD, priorityColor, riskColor, type PriorityBand, type Segment, type Selection, type Tool, type ViewMode } from './shared';
+import { DORI_COLOR, HANDLE, OBS_FILL, PAD, priorityColor, riskColor, type PriorityBand, type Segment, type Selection, type Tool, type ViewMode } from './shared';
+import { traceOutline } from './planDrawing';
 import { RiskLegend } from './RiskLegend';
 import { cameraNumber, ceilingHeightFor } from '../../core/camera';
+import { FIXTURE_SPECS } from '../../core/fixtures';
+import { stairDirectionForFloor } from '../../core/floors';
 import { publishLoadingSlot } from '../SmoothLoadingOverlay';
+
+const STEPS_25D_LAYOUT = ['Dựng tường & cửa', 'Bố trí kệ hàng', 'Quầy POS & dịch vụ', 'Lắp camera'] as const;
+const STEPS_25D_OVERLAY = ['Chuẩn bị lưới', 'Phủ lớp hiển thị', 'Hoàn tất 2.5D'] as const;
+
+interface HoverState {
+  cell: Cell;
+  x: number;
+  y: number;
+  worldX: number;
+  worldY: number;
+  source: string;
+  distance: number | null;
+}
+
+interface HoverBus {
+  get: () => HoverState | null;
+  set: (next: HoverState | null) => void;
+  subscribe: (listener: () => void) => () => void;
+}
+
+function createHoverBus(): HoverBus {
+  let current: HoverState | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => current,
+    set: (next) => {
+      if (current === next) return;
+      current = next;
+      listeners.forEach((fn) => fn());
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+const NOOP_HOVER_SUBSCRIBE = () => () => {};
+const GET_NULL_HOVER = (): HoverState | null => null;
+
+const HoverCanvasLayer = memo(function HoverCanvasLayer({
+  bus,
+  offsetX,
+  offsetY,
+  view,
+  brush,
+  cellPx,
+}: {
+  bus: HoverBus;
+  offsetX: number;
+  offsetY: number;
+  view: ViewMode;
+  brush: Weight | null;
+  cellPx: number;
+}) {
+  const active = view === 'risk' || brush !== null;
+  const hover = useSyncExternalStore(
+    active ? bus.subscribe : NOOP_HOVER_SUBSCRIBE,
+    active ? bus.get : GET_NULL_HOVER,
+    active ? bus.get : GET_NULL_HOVER
+  );
+  return (
+    <Layer x={PAD + offsetX} y={PAD + offsetY} listening={false}>
+      {view === 'risk' && hover && (
+        <Rect
+          x={hover.cell.c * cellPx}
+          y={hover.cell.r * cellPx}
+          width={cellPx}
+          height={cellPx}
+          stroke="#091217"
+          strokeWidth={2.5}
+          listening={false}
+        />
+      )}
+      {brush !== null && hover && (
+        <Circle
+          x={hover.worldX - PAD - offsetX}
+          y={hover.worldY - PAD - offsetY}
+          radius={Math.max(4, cellPx / Math.SQRT2)}
+          stroke={priorityColor(brush)}
+          strokeWidth={2}
+          fill={riskColor(brush)}
+          listening={false}
+        />
+      )}
+    </Layer>
+  );
+});
+
+const HoverTooltipOverlay = memo(function HoverTooltipOverlay({
+  bus,
+  tool,
+  brush,
+  optAnimActive,
+  viewportW,
+  viewportH,
+}: {
+  bus: HoverBus;
+  tool: Tool;
+  brush: Weight | null;
+  optAnimActive: boolean;
+  viewportW: number;
+  viewportH: number;
+}) {
+  const active = tool === 'select' && brush === null && !optAnimActive;
+  const hover = useSyncExternalStore(
+    active ? bus.subscribe : NOOP_HOVER_SUBSCRIBE,
+    active ? bus.get : GET_NULL_HOVER,
+    active ? bus.get : GET_NULL_HOVER
+  );
+  if (!active || !hover) return null;
+  return (
+    <div
+      className="tip"
+      role="tooltip"
+      style={{
+        left: Math.max(8, Math.min(hover.x + 14, viewportW - 236)),
+        top: Math.max(8, Math.min(hover.y + 14, viewportH - 134)),
+      }}
+    >
+      <b>{hover.cell.cx.toFixed(2)} m, {hover.cell.cy.toFixed(2)} m</b><br />
+      W {hover.cell.w.toFixed(1)} · {hover.cell.w >= 4 ? 'Cao' : hover.cell.w >= 2 ? 'Vừa' : 'Thấp'}{hover.cell.solid ? ' · ô bị vật cản' : ''}<br />
+      {hover.cell.solid ? 'Không tính vùng phủ' : hover.cell.ppm > 0 ? 'Được camera phủ' : 'Chưa được camera phủ'} · {Math.round(hover.cell.ppm)} PPM<br />
+      Ô ({hover.cell.r}, {hover.cell.c}) · {hover.source}
+      {hover.distance !== null && <> · cách {hover.distance.toFixed(2)} m</>}
+    </div>
+  );
+});
+
+function obstacleBuildStage(o: Obstacle): 1 | 2 | 3 {
+  const group = o.fixture ? FIXTURE_SPECS[o.fixture]?.group : undefined;
+  if (o.type === 'entrance' || o.fixture === 'partition' || o.fixture === 'column' || group === 'structure') return 1;
+  if (o.type === 'shelf' && (!group || group === 'display' || group === 'cold')) return 2;
+  return 3;
+}
+
+export interface OptAnimOverlay {
+  cameras: Camera[];
+  activeCamId: string | null;
+  activeCamIds?: string[];
+  ghostFrom?: Camera | null;
+  moveTo?: Camera | null;
+  actionTag?: string;
+  pulsePhase?: number;
+}
+
+export interface ExtraFloorView {
+  id: string;
+  name: string;
+  floorIndex: number;
+  layout: Layout;
+  cells: Cell[];
+  people: Person[];
+  offsetXM: number;
+  offsetYM: number;
+  doriHidden?: boolean;
+}
+
+export interface ActiveFloorMeta {
+  id: string;
+  name: string;
+  floorIndex: number;
+  offsetXM: number;
+  offsetYM: number;
+  totalFloors: number;
+}
 
 export interface CanvasProps {
   readOnly?: boolean;
+  optAnim?: OptAnimOverlay | null;
+  extraFloors?: ExtraFloorView[];
+  activeFloorMeta?: ActiveFloorMeta;
+  activeDoriHidden?: boolean;
+  focusAllFloors?: boolean;
+  onFocusFloor?: (floorIndex: number) => void;
   layout: Layout; cells: Cell[]; view: ViewMode; tool: Tool; brush: Weight | null; selected: Selection;
   riskFilter: PriorityBand | null; focusCell: { r: number; c: number } | null;
   onRiskFilter: (filter: PriorityBand | null) => void;
@@ -37,15 +216,13 @@ export interface CanvasProps {
   onExitTool?: () => void;
   underlayUrl?: string | null;
   highlightedRoomId?: string | null;
+  hidden?: boolean;
 }
 
 /** Ghép 4 Konva Layer + công cụ cọ rủi ro, đo khoảng cách, tooltip PPM. */
-export function OptiCamCanvas(p: CanvasProps) {
+function OptiCamCanvasInner(p: CanvasProps) {
   const { layout: L } = p, ppm = L.pixelsPerMeter, cellPx = L.gridM * ppm, cols = Math.round(L.widthM / L.gridM);
-  const [hover, setHover] = useState<{
-    cell: Cell; x: number; y: number; worldX: number; worldY: number;
-    source: string; distance: number | null;
-  } | null>(null);
+  const hoverBus = useMemo(() => createHoverBus(), []);
   const painting = useRef(false), measuring = useRef(false);
   const panStart = useRef<{ x: number; y: number; panX: number; panY: number; dx: number; dy: number } | null>(null);
   const zoomSyncTimer = useRef<number | null>(null);
@@ -55,18 +232,20 @@ export function OptiCamCanvas(p: CanvasProps) {
   const lastPaintPoint = useRef<[number, number] | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const [stage25d, setStage25d] = useState(4);
-  const prevHeavyLayoutRef = useRef<string>('');
+  const prevSceneKeyRef = useRef<string>('');
   const prevHeavyOverlayRef = useRef<string>('');
+  const optAnimActiveRef = useRef(false);
+  optAnimActiveRef.current = Boolean(p.optAnim);
   const isHeavyLayout = p.cells.length > 2000 || L.obstacles.length > 40 || L.cameras.length > 25;
 
   useEffect(() => {
-    const layoutKey = `${L.name}:${L.widthM}:${L.heightM}:${L.obstacles.length}:${p.showGrid}`;
+    const sceneKey = `${L.name}:${L.widthM}:${L.heightM}:${L.floorPolygon?.length ?? 0}`;
     const overlayKey = `${p.view}:${L.cameras.length}:${p.cells.length}`;
-    const layoutChanged = prevHeavyLayoutRef.current !== '' && prevHeavyLayoutRef.current !== layoutKey;
+    const sceneChanged = prevSceneKeyRef.current !== '' && prevSceneKeyRef.current !== sceneKey;
     const overlayChanged = prevHeavyOverlayRef.current !== '' && prevHeavyOverlayRef.current !== overlayKey;
-    prevHeavyLayoutRef.current = layoutKey;
+    prevSceneKeyRef.current = sceneKey;
     prevHeavyOverlayRef.current = overlayKey;
-    if (!isHeavyLayout || (!layoutChanged && !overlayChanged) || import.meta.env.MODE === 'test') {
+    if (import.meta.env.MODE === 'test' || optAnimActiveRef.current || (!sceneChanged && (!isHeavyLayout || !overlayChanged))) {
       setStage25d(4);
       publishLoadingSlot('canvas25d', null);
       return;
@@ -82,22 +261,51 @@ export function OptiCamCanvas(p: CanvasProps) {
       });
       rafs.push(rafId);
     };
-    if (layoutChanged) {
+    if (sceneChanged) {
+      let structCount = 0;
+      let shelfCount = 0;
+      let posCount = 0;
+      for (const obs of L.obstacles) {
+        const s = obstacleBuildStage(obs);
+        if (s === 1) structCount++;
+        else if (s === 2) shelfCount++;
+        else posCount++;
+      }
       setStage25d(1);
-      publishLoadingSlot('canvas25d', { label: 'Đang dựng nền & phân khu 2.5D…', pct: 25 });
+      publishLoadingSlot('canvas25d', {
+        steps: STEPS_25D_LAYOUT,
+        activeStep: 0,
+        label: structCount > 0 ? `Dựng khung tường & ${structCount} cửa / vách ngăn…` : 'Dựng khung tường & phân khu mặt bằng…',
+        pct: 22,
+      });
       schedule(() => {
         setStage25d(2);
-        publishLoadingSlot('canvas25d', { label: 'Đang bố trí kệ & nội thất 2.5D…', pct: 52 });
+        publishLoadingSlot('canvas25d', {
+          steps: STEPS_25D_LAYOUT,
+          activeStep: 1,
+          label: shelfCount > 0 ? `Bố trí ${shelfCount} kệ & tủ trưng bày…` : 'Chuẩn bị khu vực kệ trưng bày…',
+          pct: 48,
+        });
         schedule(() => {
           setStage25d(3);
-          publishLoadingSlot('canvas25d', { label: 'Đang nạp vùng phủ DORI & camera…', pct: 78 });
+          publishLoadingSlot('canvas25d', {
+            steps: STEPS_25D_LAYOUT,
+            activeStep: 2,
+            label: posCount > 0 ? `Đặt ${posCount} quầy POS & khu dịch vụ…` : 'Kiểm tra khu vực thu ngân & lối đi…',
+            pct: 74,
+          });
           schedule(() => {
             setStage25d(4);
-            publishLoadingSlot('canvas25d', { label: 'Hoàn tất sơ đồ 2.5D…', pct: 85 });
-            schedule(() => publishLoadingSlot('canvas25d', null), 90);
-          }, 18);
-        }, 18);
-      }, 18);
+            publishLoadingSlot('canvas25d', {
+              steps: STEPS_25D_LAYOUT,
+              activeStep: 3,
+              label: `Lắp ${L.cameras.length} camera & hoàn tất mặt bằng…`,
+              pct: 85,
+            });
+            schedule(() => publishLoadingSlot('canvas25d', null), 200);
+          }, 260);
+        }, 300);
+      }, 280);
     } else {
       const overlayLabel = p.view === 'dori'
         ? 'Đang phủ vùng DORI lên 2.5D…'
@@ -105,16 +313,16 @@ export function OptiCamCanvas(p: CanvasProps) {
           ? 'Đang cập nhật bản đồ rủi ro 2.5D…'
           : 'Đang hiển thị camera lên 2.5D…';
       setStage25d(2);
-      publishLoadingSlot('canvas25d', { label: overlayLabel, pct: 45 });
+      publishLoadingSlot('canvas25d', { steps: STEPS_25D_OVERLAY, activeStep: 0, label: 'Đang chuẩn bị lưới 2.5D…', pct: 38 });
       schedule(() => {
         setStage25d(3);
-        publishLoadingSlot('canvas25d', { label: overlayLabel, pct: 78 });
+        publishLoadingSlot('canvas25d', { steps: STEPS_25D_OVERLAY, activeStep: 1, label: overlayLabel, pct: 74 });
         schedule(() => {
           setStage25d(4);
-          publishLoadingSlot('canvas25d', { label: 'Hoàn tất hiển thị 2.5D…', pct: 85 });
-          schedule(() => publishLoadingSlot('canvas25d', null), 80);
-        }, 18);
-      }, 18);
+          publishLoadingSlot('canvas25d', { steps: STEPS_25D_OVERLAY, activeStep: 2, label: 'Hoàn tất hiển thị 2.5D…', pct: 85 });
+          schedule(() => publishLoadingSlot('canvas25d', null), 120);
+        }, 95);
+      }, 95);
     }
     return () => {
       cancelled = true;
@@ -122,9 +330,11 @@ export function OptiCamCanvas(p: CanvasProps) {
       rafs.forEach((id) => window.cancelAnimationFrame(id));
       publishLoadingSlot('canvas25d', null);
     };
-  }, [isHeavyLayout, L.name, L.widthM, L.heightM, L.obstacles.length, L.cameras.length, p.cells.length, p.view, p.showGrid]);
+  }, [isHeavyLayout, L.name, L.widthM, L.heightM, L.floorPolygon, L.obstacles, L.cameras.length, p.cells.length, p.view]);
   const [viewport, setViewport] = useState({ width: 640, height: 440 });
   const worldWidth = L.widthM * ppm + PAD * 2, worldHeight = L.heightM * ppm + PAD * 2;
+  const activeOffX = (p.activeFloorMeta?.offsetXM ?? 0) * ppm;
+  const activeOffY = (p.activeFloorMeta?.offsetYM ?? 0) * ppm;
   const [zoom, setZoom] = useState(1), [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const [placeCursor, setPlaceCursor] = useState<[number, number] | null>(null);
@@ -256,7 +466,8 @@ export function OptiCamCanvas(p: CanvasProps) {
     }
     return masks;
   }, [L.cameras, ppm, p.selected, labelScale]);
-  const lock = p.readOnly || p.tool === 'measure' || p.tool === 'wall' || p.tool === 'polygon' || p.brush !== null || Boolean(p.placing); // khoá kéo thả khi đang cọ/đo/đặt đồ/dựng tường
+  const lock = p.readOnly || Boolean(p.optAnim) || p.tool === 'measure' || p.tool === 'wall' || p.tool === 'polygon' || p.brush !== null || Boolean(p.placing); // khoá kéo thả khi đang cọ/đo/đặt đồ/dựng tường
+  const animCameras = p.optAnim ? p.optAnim.cameras : null;
 
   useEffect(() => {
     const element = viewportRef.current;
@@ -286,27 +497,55 @@ export function OptiCamCanvas(p: CanvasProps) {
   }, []);
 
   const fitView = useCallback(() => {
+    if (p.focusAllFloors && p.extraFloors?.length) {
+      let minX = activeOffX;
+      let minY = activeOffY;
+      let maxX = activeOffX + worldWidth;
+      let maxY = activeOffY + worldHeight;
+      for (const ef of p.extraFloors) {
+        const ex = ef.offsetXM * ppm;
+        const ey = ef.offsetYM * ppm;
+        const ew = ef.layout.widthM * ef.layout.pixelsPerMeter + PAD * 2;
+        const eh = ef.layout.heightM * ef.layout.pixelsPerMeter + PAD * 2;
+        if (ex < minX) minX = ex;
+        if (ey < minY) minY = ey;
+        if (ex + ew > maxX) maxX = ex + ew;
+        if (ey + eh > maxY) maxY = ey + eh;
+      }
+      const totalW = Math.max(1, maxX - minX);
+      const totalH = Math.max(1, maxY - minY);
+      const fitScale = Math.min(1.35, (viewport.width - 84) / totalW, (viewport.height - 64) / totalH);
+      setZoom(fitScale);
+      setPan({
+        x: 32 + (viewport.width - totalW * fitScale) / 2 - minX * fitScale,
+        y: (viewport.height - totalH * fitScale) / 2 - minY * fitScale,
+      });
+      return;
+    }
     const fitScale = Math.min(1.35, (viewport.width - 84) / worldWidth, (viewport.height - 64) / worldHeight);
     setZoom(fitScale);
-    setPan({ x: 32 + (viewport.width - worldWidth * fitScale) / 2, y: (viewport.height - worldHeight * fitScale) / 2 });
-  }, [viewport.width, viewport.height, worldWidth, worldHeight]);
+    setPan({
+      x: 32 + (viewport.width - worldWidth * fitScale) / 2 - activeOffX * fitScale,
+      y: (viewport.height - worldHeight * fitScale) / 2 - activeOffY * fitScale,
+    });
+  }, [viewport.width, viewport.height, worldWidth, worldHeight, activeOffX, activeOffY, p.focusAllFloors, p.extraFloors, ppm]);
 
-  useEffect(() => { fitView(); setHover(null); }, [fitView, L.name]);
+  useEffect(() => { fitView(); hoverBus.set(null); }, [fitView, hoverBus, L.name, p.activeFloorMeta?.floorIndex, p.focusAllFloors]);
 
   useEffect(() => {
     if (!p.focusCell || !p.stageRef.current) return;
     const stage = p.stageRef.current, nextZoom = Math.max(zoom, 1.35);
-    const targetX = PAD + (p.focusCell.c + 0.5) * cellPx, targetY = PAD + (p.focusCell.r + 0.5) * cellPx;
+    const targetX = PAD + activeOffX + (p.focusCell.c + 0.5) * cellPx, targetY = PAD + activeOffY + (p.focusCell.r + 0.5) * cellPx;
     setZoom(nextZoom);
     setPan({ x: viewport.width / 2 - targetX * nextZoom, y: viewport.height / 2 - targetY * nextZoom });
-  }, [p.focusCell, cellPx, viewport.width, viewport.height]);
+  }, [p.focusCell, cellPx, viewport.width, viewport.height, activeOffX, activeOffY]);
 
   useEffect(() => () => {
     if (zoomSyncTimer.current !== null) window.clearTimeout(zoomSyncTimer.current);
   }, []);
 
-  const bufX = viewport.width > 0 ? Math.round(viewport.width * 0.5) : 0;
-  const bufY = viewport.height > 0 ? Math.round(viewport.height * 0.5) : 0;
+  const bufX = viewport.width > 0 ? Math.min(220, Math.round(viewport.width * 0.25)) : 0;
+  const bufY = viewport.height > 0 ? Math.min(180, Math.round(viewport.height * 0.25)) : 0;
 
   const zoomAt = (factor: number, anchor?: { x: number; y: number }) => {
     const stage = p.stageRef.current;
@@ -341,7 +580,7 @@ export function OptiCamCanvas(p: CanvasProps) {
     }, 120);
   };
 
-  const resetView = () => { setZoom(1); setPan({ x: (viewport.width - worldWidth) / 2, y: (viewport.height - worldHeight) / 2 }); };
+  const resetView = () => { setZoom(1); setPan({ x: (viewport.width - worldWidth) / 2 - activeOffX, y: (viewport.height - worldHeight) / 2 - activeOffY }); };
 
   const stagePosition = (e: Konva.KonvaEventObject<PointerEvent>) => {
     const stage = e.target.getStage(), pointer = stage?.getPointerPosition();
@@ -351,7 +590,7 @@ export function OptiCamCanvas(p: CanvasProps) {
 
   const meters = (e: Konva.KonvaEventObject<PointerEvent>): [number, number] | null => {
     const pos = stagePosition(e);
-    return pos ? [round2((pos.x - PAD) / ppm), round2((pos.y - PAD) / ppm)] : null;
+    return pos ? [round2((pos.x - PAD - activeOffX) / ppm), round2((pos.y - PAD - activeOffY) / ppm)] : null;
   };
   const cellAt = (e: Konva.KonvaEventObject<PointerEvent>) => {
     const m = meters(e), world = stagePosition(e), rect = viewportRef.current?.getBoundingClientRect();
@@ -461,25 +700,25 @@ export function OptiCamCanvas(p: CanvasProps) {
     if (p.placing && !p.readOnly) {
       const m = meters(e);
       if (m) setPlaceCursor(m);
-      if (hover) setHover(null);
+      if (hoverBus.get()) hoverBus.set(null);
       return;
     }
     if (p.tool === 'wall' && !p.readOnly) {
       const raw = meters(e);
       if (raw) setWallCursor(snapWallPoint(raw, wallStart));
-      if (hover) setHover(null);
+      if (hoverBus.get()) hoverBus.set(null);
       return;
     }
     if (p.tool === 'polygon' && !p.readOnly) {
       const raw = meters(e);
       if (raw) setPolyCursor(snapPolyPoint(raw));
-      if (hover) setHover(null);
+      if (hoverBus.get()) hoverBus.set(null);
       return;
     }
     if (p.tool === 'person' && !p.readOnly) {
       const raw = meters(e);
       if (raw) setPersonCursor(raw);
-      if (hover) setHover(null);
+      if (hoverBus.get()) hoverBus.set(null);
       return;
     }
     if (panStart.current) {
@@ -488,7 +727,7 @@ export function OptiCamCanvas(p: CanvasProps) {
       start.dx = dx;
       start.dy = dy;
       if (stageWrapRef.current) stageWrapRef.current.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-      if (hover) setHover(null);
+      if (hoverBus.get()) hoverBus.set(null);
       return;
     }
     const h = cellAt(e);
@@ -498,7 +737,18 @@ export function OptiCamCanvas(p: CanvasProps) {
     hoverRafRef.current = window.requestAnimationFrame(() => {
       hoverRafRef.current = null;
       if (!h) {
-        setHover((cur) => (cur ? null : cur));
+        if (hoverBus.get()) hoverBus.set(null);
+        return;
+      }
+      const prevHover = hoverBus.get();
+      if (
+        p.brush === null &&
+        prevHover &&
+        prevHover.cell.r === h.r &&
+        prevHover.cell.c === h.c &&
+        Math.abs(prevHover.x - h.x) < 3 &&
+        Math.abs(prevHover.y - h.y) < 3
+      ) {
         return;
       }
       const cacheKey = `${L.name}:${L.obstacles.length}:${L.riskStrokes.length}`;
@@ -534,7 +784,7 @@ export function OptiCamCanvas(p: CanvasProps) {
         }
         hoverCacheRef.current = { key: cacheKey, r: h.r, c: h.c, source, distance };
       }
-      setHover({ cell: h.cell, x: h.x, y: h.y, worldX: h.world.x, worldY: h.world.y, source, distance });
+      hoverBus.set({ cell: h.cell, x: h.x, y: h.y, worldX: h.world.x, worldY: h.world.y, source, distance });
     });
   };
   const m = p.measure, mLen = m ? Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]) : 0;
@@ -545,16 +795,16 @@ export function OptiCamCanvas(p: CanvasProps) {
   const curZoom = zoomPreviewRef.current?.absZoom ?? zoom;
   const curPanX = zoomPreviewRef.current?.absPanX ?? pan.x;
   const curPanY = zoomPreviewRef.current?.absPanY ?? pan.y;
-  const viewRectX = ((-curPanX / curZoom - PAD) / ppm) * miniScale;
-  const viewRectY = ((-curPanY / curZoom - PAD) / ppm) * miniScale;
+  const viewRectX = ((-curPanX / curZoom - PAD - activeOffX) / ppm) * miniScale;
+  const viewRectY = ((-curPanY / curZoom - PAD - activeOffY) / ppm) * miniScale;
   const viewRectW = (viewport.width / curZoom / ppm) * miniScale;
   const viewRectH = (viewport.height / curZoom / ppm) * miniScale;
   const jumpToMini = (clientX: number, clientY: number, el: SVGSVGElement) => {
     const r = el.getBoundingClientRect();
     const mx = clamp((clientX - r.left) / miniScale, 0, L.widthM);
     const my = clamp((clientY - r.top) / miniScale, 0, L.heightM);
-    const targetX = PAD + mx * ppm;
-    const targetY = PAD + my * ppm;
+    const targetX = PAD + activeOffX + mx * ppm;
+    const targetY = PAD + activeOffY + my * ppm;
     setPan({ x: viewport.width / 2 - targetX * zoom, y: viewport.height / 2 - targetY * zoom });
   };
 
@@ -595,7 +845,7 @@ export function OptiCamCanvas(p: CanvasProps) {
             ) : (
               <rect x={0} y={0} width={miniW} height={miniH} fill="#f3efe0" stroke="#5c694e" strokeWidth={1} />
             )}
-            {L.obstacles.map((o) => (
+            {(stage25d < 4 ? L.obstacles.filter((o) => obstacleBuildStage(o) <= stage25d) : L.obstacles).map((o) => (
               <rect
                 key={o.id}
                 x={o.x * miniScale}
@@ -605,7 +855,7 @@ export function OptiCamCanvas(p: CanvasProps) {
                 fill={o.type === 'pos' ? '#b38b59' : 'rgba(92, 105, 78, 0.42)'}
               />
             ))}
-            {L.cameras.map((c) => (
+            {(animCameras ?? (stage25d >= 4 ? L.cameras : [])).map((c) => (
               <circle key={c.id} cx={c.x * miniScale} cy={c.y * miniScale} r={2} fill="#1f6f50" />
             ))}
             <rect
@@ -695,7 +945,7 @@ export function OptiCamCanvas(p: CanvasProps) {
         x={pan.x + bufX} y={pan.y + bufY} scaleX={zoom} scaleY={zoom}
         onPointerDown={onDown} onPointerMove={onMove} onPointerClick={onClick}
         onPointerUp={() => { if (panStart.current) { const s = panStart.current; if (stageWrapRef.current) stageWrapRef.current.style.transform = ''; setPan({ x: s.panX + s.dx, y: s.panY + s.dy }); } painting.current = false; measuring.current = false; panStart.current = null; setIsPanning(false); lastPaintPoint.current = null; }}
-        onPointerLeave={() => { if (panStart.current) { const s = panStart.current; if (stageWrapRef.current) stageWrapRef.current.style.transform = ''; setPan({ x: s.panX + s.dx, y: s.panY + s.dy }); } painting.current = false; measuring.current = false; panStart.current = null; setIsPanning(false); lastPaintPoint.current = null; setHover(null); }}
+        onPointerLeave={() => { if (panStart.current) { const s = panStart.current; if (stageWrapRef.current) stageWrapRef.current.style.transform = ''; setPan({ x: s.panX + s.dx, y: s.panY + s.dy }); } painting.current = false; measuring.current = false; panStart.current = null; setIsPanning(false); lastPaintPoint.current = null; hoverBus.set(null); }}
         onWheel={(e) => {
           e.evt.preventDefault();
           if (e.evt.altKey && !p.readOnly) p.onRotate(e.evt.deltaY < 0 ? 1 : -1);
@@ -705,14 +955,89 @@ export function OptiCamCanvas(p: CanvasProps) {
             zoomAt(e.evt.deltaY < 0 ? 1.1 : 0.9, pointer ?? undefined);
           }
         }}>
+        {p.extraFloors?.map((ef) => {
+          const ePpm = ef.layout.pixelsPerMeter;
+          const eW = ef.layout.widthM * ePpm;
+          const eH = ef.layout.heightM * ePpm;
+          const eCellPx = ef.layout.gridM * ePpm;
+          const eOutline = floorOutline(ef.layout);
+          const ePolyPx = ef.layout.floorPolygon?.map(([x, y]) => [x * ePpm, y * ePpm] as [number, number]);
+          const eObs = stage25d < 4 ? ef.layout.obstacles.filter((o) => obstacleBuildStage(o) <= stage25d) : ef.layout.obstacles;
+          const tagText = `${ef.name} · ${ef.layout.cameras.length} cam`;
+          const tagW = Math.max(120, tagText.length * 7.2 + 24) * labelScale;
+          return (
+            <Layer key={ef.id} x={PAD + ef.offsetXM * ppm} y={PAD + ef.offsetYM * ppm} listening={!lock}>
+              <Group x={0} y={-28 * labelScale} listening={false}>
+                <Rect width={tagW} height={22 * labelScale} cornerRadius={6 * labelScale} fill="#f2efe5" stroke="#b5b2a4" strokeWidth={1.1 * labelScale} />
+                <Text width={tagW} height={22 * labelScale} text={tagText} fontSize={10.5 * labelScale} fontStyle="bold" fill="#4f5848" align="center" verticalAlign="middle" />
+              </Group>
+              <Shape
+                sceneFunc={(ctx, shape) => { traceOutline(ctx, eOutline, ePpm); ctx.fillStrokeShape(shape); }}
+                fill="#f4f2e8"
+                stroke="#8e9783"
+                strokeWidth={2}
+                shadowColor="rgba(22, 32, 26, 0.14)"
+                shadowBlur={14}
+                shadowOffsetY={4}
+                listening={false}
+              />
+              {p.view !== 'off' && !(p.view === 'dori' && ef.doriHidden) && ef.cells.length > 0 && stage25d >= 4 && (
+                <Group clipFunc={(ctx) => traceOutline(ctx, eOutline, ePpm)} listening={false}>
+                  <Shape
+                    sceneFunc={(ctx) => {
+                      for (const c of ef.cells) {
+                        if (c.solid) continue;
+                        ctx.setAttr('fillStyle', p.view === 'dori' ? DORI_COLOR[c.dori] : riskColor(c.w));
+                        ctx.fillRect(c.c * eCellPx, c.r * eCellPx, eCellPx, eCellPx);
+                      }
+                    }}
+                  />
+                </Group>
+              )}
+              <Group listening={false}>
+                {eObs.map((o) => {
+                  const ow = o.w * ePpm;
+                  const oh = o.h * ePpm;
+                  const totalFloors = p.activeFloorMeta?.totalFloors ?? ((p.extraFloors?.length ?? 0) + 1);
+                  const eStairDir = stairDirectionForFloor(ef.floorIndex, totalFloors);
+                  return (
+                    <Group key={o.id} x={(o.x + o.w / 2) * ePpm} y={(o.y + o.h / 2) * ePpm} offsetX={ow / 2} offsetY={oh / 2} rotation={o.angle}>
+                      <Rect width={ow} height={oh} fill={OBS_FILL[o.type]} stroke="#8c9482" strokeWidth={1} cornerRadius={2} />
+                      <FixtureArt obstacle={o} width={ow} height={oh} ppm={ePpm} roomW={ef.layout.widthM} roomH={ef.layout.heightM} floorPolygon={ef.layout.floorPolygon} obstacles={ef.layout.obstacles} stairDirection={eStairDir} />
+                    </Group>
+                  );
+                })}
+                {stage25d >= 4 && ef.layout.cameras.map((cam, idx) => (
+                  <Group key={cam.id}>
+                    <FovCone camera={cam} ppm={ePpm} targetHeight={ef.layout.targetHeight} roomWidthPx={eW} roomHeightPx={eH} floorPolygon={ePolyPx} selected={false} />
+                    <Circle x={cam.x * ePpm} y={cam.y * ePpm} radius={11 * labelScale} fill="#fffef8" stroke="#627054" strokeWidth={1.6} />
+                    <Text x={cam.x * ePpm - 11 * labelScale} y={cam.y * ePpm - 11 * labelScale} width={22 * labelScale} height={22 * labelScale} text={cameraNumber(idx)} fontSize={9.5 * labelScale} fontStyle="bold" align="center" verticalAlign="middle" fill="#3f4d34" />
+                  </Group>
+                ))}
+                {stage25d >= 4 && ef.people.map((person) => (
+                  <Circle key={person.id} x={person.x * ePpm} y={person.y * ePpm} radius={Math.max(4, 0.2 * ePpm)} fill="#6c8574" stroke="#fffefb" strokeWidth={1.2} />
+                ))}
+              </Group>
+              <Rect
+                x={0}
+                y={-28 * labelScale}
+                width={eW}
+                height={eH + 28 * labelScale}
+                fill="rgba(255,255,255,0.01)"
+                onClick={() => p.onFocusFloor?.(ef.floorIndex)}
+                onTap={() => p.onFocusFloor?.(ef.floorIndex)}
+              />
+            </Layer>
+          );
+        })}
         {underlayImg && (
-          <Layer listening={false}>
+          <Layer x={activeOffX} y={activeOffY} listening={false}>
             <KonvaImage x={PAD} y={PAD} width={L.widthM * ppm} height={L.heightM * ppm} image={underlayImg} opacity={0.55} />
           </Layer>
         )}
-        <BaseGridLayer layout={L} showGrid={p.showGrid && p.view !== 'risk'} showAnchors={p.showAnchors} anchors={anchors} hasUnderlay={Boolean(underlayImg)} />
+        <BaseGridLayer layout={L} showGrid={p.showGrid && p.view !== 'risk'} showAnchors={p.showAnchors} anchors={anchors} hasUnderlay={Boolean(underlayImg)} offsetX={activeOffX} offsetY={activeOffY} />
         {L.rooms && L.rooms.length > 0 && (
-          <Layer listening={false}>
+          <Layer x={activeOffX} y={activeOffY} listening={false}>
             {L.rooms.map((rm) => {
               const pts = rm.polygon.flatMap(([rx, ry]) => [PAD + rx * ppm, PAD + ry * ppm]);
               const cx = rm.polygon.reduce((s, pt) => s + pt[0], 0) / rm.polygon.length;
@@ -758,37 +1083,48 @@ export function OptiCamCanvas(p: CanvasProps) {
             })}
           </Layer>
         )}
-        {stage25d >= 3 && (
-          <HeatmapLayer layout={L} cells={p.cells} cellPx={cellPx} view={p.view} drawMsRef={p.drawMsRef}
+        {stage25d >= 4 && (
+          <HeatmapLayer layout={L} cells={p.cells} cellPx={cellPx} view={p.view === 'dori' && p.activeDoriHidden ? 'off' : p.view} drawMsRef={p.drawMsRef}
             riskFilter={p.riskFilter}
-            focusCell={p.focusCell} showBoundaries={p.showGrid} zoom={p.view === 'risk' ? zoom : 1} numberMasks={numberMasks} />
+            focusCell={p.focusCell} showBoundaries={p.showGrid} zoom={p.view === 'risk' ? zoom : 1} numberMasks={numberMasks} offsetX={activeOffX} offsetY={activeOffY} />
         )}
-        <Layer x={PAD} y={PAD} listening={!lock && p.tool === 'select'}>
-          {(stage25d >= 3 ? L.obstacles : stage25d === 2 ? L.obstacles.slice(0, Math.ceil(L.obstacles.length / 2)) : []).map((o) => (
+        <Layer x={PAD + activeOffX} y={PAD + activeOffY} listening={!lock && p.tool === 'select'}>
+          {(stage25d < 4 ? L.obstacles.filter((o) => obstacleBuildStage(o) <= stage25d) : L.obstacles).map((o) => (
             <ObstacleNode floorPolygon={L.floorPolygon} key={o.id} obs={o} all={L.obstacles} ppm={ppm} roomW={L.widthM} roomH={L.heightM} grid={L.gridM}
               labelScale={labelScale} onRotate={p.onRotate}
+              stairDirection={stairDirectionForFloor(p.activeFloorMeta?.floorIndex ?? 0, p.activeFloorMeta?.totalFloors ?? 1)}
               selected={p.selected?.kind === 'obs' && p.selected.id === o.id} onSelect={p.onSelect} onObstacle={p.onObstacle} />
           ))}
         </Layer>
-        <Layer x={PAD} y={PAD} listening={!lock && p.tool === 'select'}>
-          {p.view === 'risk' && hover && (
-            <Rect x={hover.cell.c * cellPx} y={hover.cell.r * cellPx} width={cellPx} height={cellPx}
-              stroke="#091217" strokeWidth={2.5} listening={false} />
-          )}
-          {p.brush !== null && hover && (
-            <Circle x={hover.worldX - PAD} y={hover.worldY - PAD} radius={Math.max(4, cellPx / Math.SQRT2)}
-              stroke={priorityColor(p.brush)} strokeWidth={2} fill={riskColor(p.brush)} listening={false} />
-          )}
-          {stage25d >= 3 && L.cameras.map((c, index) => (
+        <Layer x={PAD + activeOffX} y={PAD + activeOffY} listening={!lock && p.tool === 'select'}>
+          {(animCameras ?? (stage25d >= 4 ? L.cameras : [])).map((c, index) => (
             <CameraNode floorPolygon={L.floorPolygon} targetHeight={L.targetHeight} ceilingHeight={L.ceilingHeight} obstacles={L.obstacles} key={c.id} labelScale={labelScale} number={cameraNumber(index)} cam={c} ppm={ppm} roomW={L.widthM} roomH={L.heightM} grid={L.gridM}
-              selected={p.selected?.kind === 'cam' && p.selected.id === c.id} onSelect={p.onSelect} onCamera={p.onCamera} />
+              selected={p.optAnim ? (p.optAnim.activeCamIds ? p.optAnim.activeCamIds.includes(c.id) : p.optAnim.activeCamId === c.id) : (p.selected?.kind === 'cam' && p.selected.id === c.id)} onSelect={p.onSelect} onCamera={p.onCamera} />
           ))}
           {m && <>
             <Line points={[m.a[0] * ppm, m.a[1] * ppm, m.b[0] * ppm, m.b[1] * ppm]} stroke="#9333ea" strokeWidth={2} dash={[6, 4]} listening={false} />
             <Text x={((m.a[0] + m.b[0]) / 2) * ppm + 6} y={((m.a[1] + m.b[1]) / 2) * ppm - 16} text={`${mLen.toFixed(2)} m`} fontSize={15} fontStyle="bold" fill="#9333ea" listening={false} />
           </>}
         </Layer>
-        <Layer x={PAD} y={PAD} listening={false}>
+        <HoverCanvasLayer
+          bus={hoverBus}
+          offsetX={activeOffX}
+          offsetY={activeOffY}
+          view={p.view}
+          brush={p.brush}
+          cellPx={cellPx}
+        />
+        <Layer x={PAD + activeOffX} y={PAD + activeOffY} listening={false}>
+          {p.activeFloorMeta && p.activeFloorMeta.totalFloors > 1 && (() => {
+            const label = `${p.activeFloorMeta.name} · Đang chọn (${L.cameras.length} cam)`;
+            const w = Math.max(150, label.length * 7.2 + 24) * labelScale;
+            return (
+              <Group x={0} y={-28 * labelScale}>
+                <Rect width={w} height={22 * labelScale} cornerRadius={6 * labelScale} fill="#eef5ef" stroke="#2e6448" strokeWidth={1.3 * labelScale} />
+                <Text width={w} height={22 * labelScale} text={label} fontSize={10.5 * labelScale} fontStyle="bold" fill="#1f4d35" align="center" verticalAlign="middle" />
+              </Group>
+            );
+          })()}
           {ghost && p.placing && (
             <Group
               x={(ghost.obstacle.x + ghost.obstacle.w / 2) * ppm}
@@ -934,8 +1270,137 @@ export function OptiCamCanvas(p: CanvasProps) {
               {polyCursor && <Circle x={polyCursor[0] * ppm} y={polyCursor[1] * ppm} radius={4} fill="#765d42" opacity={0.7} />}
             </>
           )}
+          {p.optAnim && (() => {
+            const { ghostFrom, moveTo, activeCamId, activeCamIds, actionTag, pulsePhase = 0.5, cameras } = p.optAnim;
+            const activeCam = activeCamId ? cameras.find((c) => c.id === activeCamId) : undefined;
+            const activeList = activeCamIds?.length
+              ? cameras.filter((c) => activeCamIds.includes(c.id))
+              : activeCam
+                ? [activeCam]
+                : [];
+            const fx = ghostFrom ? ghostFrom.x * ppm : 0;
+            const fy = ghostFrom ? ghostFrom.y * ppm : 0;
+            const tx = moveTo ? moveTo.x * ppm : 0;
+            const ty = moveTo ? moveTo.y * ppm : 0;
+            const distPx = ghostFrom && moveTo ? Math.hypot(tx - fx, ty - fy) : 0;
+            const ux = distPx > 1e-3 ? (tx - fx) / distPx : 0;
+            const uy = distPx > 1e-3 ? (ty - fy) / distPx : 0;
+            const startOff = 14 * labelScale;
+            const endOff = 16 * labelScale;
+            const tipX = tx - ux * endOff;
+            const tipY = ty - uy * endOff;
+            const headLen = 9 * labelScale;
+            const headW = 5 * labelScale;
+            const ghostRad = (ghostFrom?.pan ?? 0) * Math.PI / 180;
+            const pillW = Math.max(94, (actionTag?.length ?? 0) * 6.4 + 18) * labelScale;
+            const pillH = 20 * labelScale;
+            const tagCam = activeCam ?? activeList[activeList.length - 1];
+            const ax = tagCam ? tagCam.x * ppm : 0;
+            const ay = tagCam ? tagCam.y * ppm : 0;
+            const pillY = ay < 42 * labelScale ? ay + 22 * labelScale : ay - 38 * labelScale;
+            return (
+              <Group listening={false}>
+                {ghostFrom && (
+                  <>
+                    <Circle
+                      x={fx}
+                      y={fy}
+                      radius={13 * labelScale}
+                      fill="rgba(172, 81, 71, 0.14)"
+                      stroke="#ac5147"
+                      strokeWidth={1.6 * labelScale}
+                      dash={[4, 3]}
+                    />
+                    <Line
+                      points={[fx, fy, fx + Math.cos(ghostRad) * 18 * labelScale, fy + Math.sin(ghostRad) * 18 * labelScale]}
+                      stroke="#ac5147"
+                      strokeWidth={1.6 * labelScale}
+                      dash={[3, 3]}
+                      opacity={0.75}
+                    />
+                  </>
+                )}
+                {ghostFrom && moveTo && distPx > 6 && (
+                  <>
+                    {distPx > startOff + endOff + 4 && (
+                      <Line
+                        points={[fx + ux * startOff, fy + uy * startOff, tipX - ux * (headLen * 0.65), tipY - uy * (headLen * 0.65)]}
+                        stroke="#b86b2b"
+                        strokeWidth={2.4 * labelScale}
+                        dash={[7, 5]}
+                        lineCap="round"
+                      />
+                    )}
+                    <Line
+                      points={[
+                        tipX,
+                        tipY,
+                        tipX - ux * headLen - uy * headW,
+                        tipY - uy * headLen + ux * headW,
+                        tipX - ux * headLen + uy * headW,
+                        tipY - uy * headLen - ux * headW,
+                      ]}
+                      closed
+                      fill="#b86b2b"
+                    />
+                  </>
+                )}
+                {ghostFrom && moveTo && distPx <= 6 && (
+                  <Circle
+                    x={tx}
+                    y={ty}
+                    radius={20 * labelScale}
+                    stroke="#b86b2b"
+                    strokeWidth={1.8 * labelScale}
+                    dash={[4, 4]}
+                  />
+                )}
+                {activeList.map((cam) => (
+                  <Group key={cam.id}>
+                    <Circle
+                      x={cam.x * ppm}
+                      y={cam.y * ppm}
+                      radius={(16 + pulsePhase * 16) * labelScale}
+                      stroke="#2e6448"
+                      strokeWidth={2.2 * labelScale}
+                      opacity={Math.max(0.08, 1 - pulsePhase)}
+                    />
+                    <Circle
+                      x={cam.x * ppm}
+                      y={cam.y * ppm}
+                      radius={16 * labelScale}
+                      stroke="#2e6448"
+                      strokeWidth={2 * labelScale}
+                    />
+                  </Group>
+                ))}
+                {tagCam && actionTag && (
+                  <Group x={ax - pillW / 2} y={pillY}>
+                    <Rect
+                      width={pillW}
+                      height={pillH}
+                      cornerRadius={6 * labelScale}
+                      fill="rgba(255, 253, 246, 0.96)"
+                      stroke="#2e6448"
+                      strokeWidth={1.2 * labelScale}
+                    />
+                    <Text
+                      width={pillW}
+                      height={pillH}
+                      text={actionTag}
+                      fontSize={10 * labelScale}
+                      fontStyle="bold"
+                      fill="#1f4d35"
+                      align="center"
+                      verticalAlign="middle"
+                    />
+                  </Group>
+                )}
+              </Group>
+            );
+          })()}
         </Layer>
-        <Layer x={PAD} y={PAD} listening={!lock}>
+        <Layer x={PAD + activeOffX} y={PAD + activeOffY} listening={!lock}>
           {stage25d >= 4 && p.people.map((person) => (
             <PersonNode key={person.id} person={person} ppm={ppm} roomW={L.widthM} roomH={L.heightM} obstacles={L.obstacles} floorPolygon={L.floorPolygon}
               selected={p.selected?.kind === 'person' && p.selected.id === person.id}
@@ -944,21 +1409,20 @@ export function OptiCamCanvas(p: CanvasProps) {
         </Layer>
       </Stage>
       </div>
-      {hover && p.tool === 'select' && p.brush === null && (
-        <div className="tip" role="tooltip" style={{ left: Math.max(8, Math.min(hover.x + 14, viewport.width - 236)), top: Math.max(8, Math.min(hover.y + 14, viewport.height - 134)) }}>
-          <b>{hover.cell.cx.toFixed(2)} m, {hover.cell.cy.toFixed(2)} m</b><br />
-          W {hover.cell.w.toFixed(1)} · {hover.cell.w >= 4 ? 'Cao' : hover.cell.w >= 2 ? 'Vừa' : 'Thấp'}{hover.cell.solid ? ' · ô bị vật cản' : ''}<br />
-          {hover.cell.solid ? 'Không tính vùng phủ' : hover.cell.ppm > 0 ? 'Được camera phủ' : 'Chưa được camera phủ'} · {Math.round(hover.cell.ppm)} PPM<br />
-          Ô ({hover.cell.r}, {hover.cell.c}) · {hover.source}
-          {hover.distance !== null && <> · cách {hover.distance.toFixed(2)} m</>}
-        </div>
-      )}
+      <HoverTooltipOverlay
+        bus={hoverBus}
+        tool={p.tool}
+        brush={p.brush}
+        optAnimActive={Boolean(p.optAnim)}
+        viewportW={viewport.width}
+        viewportH={viewport.height}
+      />
       {p.selected?.kind === 'person' && (() => {
         const person = p.people.find((item) => item.id === p.selected?.id);
         if (!person) return null;
         const popupWidth = Math.min(258, viewport.width - 16);
-        const personX = pan.x + (person.x * ppm + PAD) * zoom;
-        const personY = pan.y + (person.y * ppm + PAD) * zoom;
+        const personX = pan.x + (person.x * ppm + PAD + activeOffX) * zoom;
+        const personY = pan.y + (person.y * ppm + PAD + activeOffY) * zoom;
         const preferredLeft = personX + 24 + popupWidth <= viewport.width ? personX + 24 : personX - popupWidth - 24;
         const popupLeft = Math.max(8, Math.min(preferredLeft, viewport.width - popupWidth - 8));
         const top = Math.max(8, Math.min(personY - 145, viewport.height - 290));
@@ -968,4 +1432,10 @@ export function OptiCamCanvas(p: CanvasProps) {
     {p.view === 'risk' && <RiskLegend cells={p.cells} filter={p.riskFilter} onFilter={p.onRiskFilter} />}
     </div>
   );
+}
+
+/** Skip Konva rendering work whenever the 2.5D viewport is hidden (e.g. during 3D Walk/Orbit). */
+export function OptiCamCanvas(p: CanvasProps) {
+  if (p.hidden) return null;
+  return <OptiCamCanvasInner {...p} />;
 }

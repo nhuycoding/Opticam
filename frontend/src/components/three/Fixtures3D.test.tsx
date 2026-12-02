@@ -1,7 +1,8 @@
 import { act, create } from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
 import { Block, Cyl, Fixture3D } from './Fixtures3D';
-import { PersonModel3D } from './PersonModel3D';
+import { findNearbySeat, PersonModel3D } from './PersonModel3D';
+import { canPlacePerson, findCashierSpot } from '../../core/person';
 import type { Obstacle, ShelfTier } from '../../types';
 import { GOODS_CATALOG } from '../../core/craved';
 import { buildShelfStock } from './ShelfProducts3D';
@@ -187,6 +188,56 @@ describe('convenience-store 3D furniture geometry', () => {
       expect(onBottleDispose).not.toHaveBeenCalled();
     } finally {
       act(() => renderer.unmount());
+    }
+  });
+
+  it('allows placing a shopper on a chair or waiting bench and bends legs into a seated pose', () => {
+    const chair: Obstacle = { id: 'ch-1', type: 'shelf', fixture: 'chair', label: 'Ghế', x: 2, y: 2, w: 0.5, h: 0.5, elev: 0.78, angle: 0 };
+    const shelf: Obstacle = { id: 'sh-1', type: 'shelf', fixture: 'gondola', label: 'Kệ', x: 5, y: 2, w: 1.4, h: 0.6, elev: 1.6, angle: 0 };
+    expect(canPlacePerson(2.25, 2.25, 10, 6, [chair, shelf])).toBe(true);
+    expect(canPlacePerson(5.7, 2.3, 10, 6, [chair, shelf])).toBe(false);
+
+    const seat = findNearbySeat({ id: 'P-sit', x: 2.3, y: 2.2 }, [chair, shelf]);
+    expect(seat).not.toBeNull();
+    expect(seat!.x).toBeCloseTo(2.25);
+    expect(seat!.y).toBeCloseTo(2.25);
+    expect(seat!.seatY).toBeGreaterThan(0.4);
+    expect(findNearbySeat({ id: 'P-stand', x: 2.3, y: 2.2, posture: 'standing' }, [chair])).toBeNull();
+
+    let seatedRenderer!: ReturnType<typeof create>;
+    act(() => {
+      seatedRenderer = create(<PersonModel3D person={{ id: 'P-sit', x: 2.3, y: 2.2 }} obstacles={[chair]} selected={false} onSelect={vi.fn()} />);
+    });
+    try {
+      const bentThighs = seatedRenderer.root.findAllByType('group' as any).filter(
+        (g) => Array.isArray(g.props.rotation) && typeof g.props.rotation[0] === 'number' && g.props.rotation[0] < -1.2
+      );
+      expect(bentThighs.length).toBeGreaterThanOrEqual(2);
+    } finally {
+      act(() => seatedRenderer.unmount());
+    }
+  });
+
+  it('supports explicit cashier placement near POS and wears staff apron regardless of distance', () => {
+    const pos: Obstacle = { id: 'pos-1', type: 'pos', label: 'POS', x: 1, y: 1.5, w: 1.8, h: 0.7, elev: 1.0, angle: 0 };
+    const spot = findCashierSpot(10, 6, [pos], []);
+    expect(spot).not.toBeNull();
+    expect(canPlacePerson(spot![0], spot![1], 10, 6, [pos])).toBe(true);
+    expect(Math.hypot(spot![0] - 1.9, spot![1] - 1.85)).toBeLessThan(1.5);
+
+    let cashierRenderer!: ReturnType<typeof create>;
+    let explicitShopperRenderer!: ReturnType<typeof create>;
+    act(() => {
+      cashierRenderer = create(<PersonModel3D person={{ id: 'P-cash', x: 7.5, y: 4.5, role: 'cashier' }} obstacles={[pos]} selected={false} onSelect={vi.fn()} />);
+      explicitShopperRenderer = create(<PersonModel3D person={{ id: 'P-shop', x: 1.8, y: 2.5, role: 'shopper' }} obstacles={[pos]} selected={false} onSelect={vi.fn()} />);
+    });
+    try {
+      const hasApron = (node: ReturnType<typeof create>) =>
+        node.root.findAllByType('meshStandardMaterial' as any).some((m) => m.props.color === '#2b453d');
+      expect(hasApron(cashierRenderer)).toBe(true);
+      expect(hasApron(explicitShopperRenderer)).toBe(false);
+    } finally {
+      act(() => { cashierRenderer.unmount(); explicitShopperRenderer.unmount(); });
     }
   });
 });

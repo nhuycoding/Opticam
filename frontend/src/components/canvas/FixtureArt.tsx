@@ -65,9 +65,9 @@ export function ShelfItemGlyph({
 }
 
 /** Top-view furniture details remain inside the obstacle's collision footprint. */
-export function FixtureArt({ obstacle: o, width: w, height: h, ppm, roomW, roomH, floorPolygon, obstacles }: {
+export function FixtureArt({ obstacle: o, width: w, height: h, ppm, roomW, roomH, floorPolygon, obstacles, stairDirection = 'up' }: {
   obstacle: Obstacle; width: number; height: number; ppm: number; roomW: number; roomH: number;
-  floorPolygon?: Pt[]; obstacles?: Obstacle[];
+  floorPolygon?: Pt[]; obstacles?: Obstacle[]; stairDirection?: 'up' | 'down' | 'both';
 }) {
   const vertical = h > w;
   const length = Math.max(w, h);
@@ -430,6 +430,60 @@ export function FixtureArt({ obstacle: o, width: w, height: h, ppm, roomW, roomH
         />;
       })}
     </Group>;
+  }
+  if (kind === 'stairs') {
+    const steps = Math.max(5, Math.min(12, Math.round(length / (ppm * 0.25))));
+    const pad = 2;
+    const innerW = Math.max(2, w - pad * 2);
+    const innerH = Math.max(2, h - pad * 2);
+    const makeArrow = (cx: number, cy: number, span: number, flip: boolean) => {
+      if (vertical) {
+        const half = Math.max(4, span * 0.42);
+        const y0 = flip ? cy - half : cy + half;
+        const y1 = flip ? cy + half : cy - half;
+        const dy = flip ? -6 : 6;
+        return {
+          pts: [cx, y0, cx, y1],
+          head: [cx - 4, y1 + dy, cx, y1, cx + 4, y1 + dy],
+        };
+      }
+      const half = Math.max(4, span * 0.42);
+      const x0 = flip ? cx + half : cx - half;
+      const x1 = flip ? cx - half : cx + half;
+      const dx = flip ? 6 : -6;
+      return {
+        pts: [x0, cy, x1, cy],
+        head: [x1 + dx, cy - 4, x1, cy, x1 + dx, cy + 4],
+      };
+    };
+    const isDown = stairDirection === 'down';
+    const isBoth = stairDirection === 'both';
+    const arrows = isBoth
+      ? vertical
+        ? [makeArrow(w * 0.3, h / 2, innerH, true), makeArrow(w * 0.7, h / 2, innerH, false)]
+        : [makeArrow(w / 2, h * 0.3, innerW, true), makeArrow(w / 2, h * 0.7, innerW, false)]
+      : [makeArrow(w / 2, h / 2, vertical ? innerH : innerW, isDown)];
+    return (
+      <Group listening={false}>
+        <Rect x={pad} y={pad} width={innerW} height={innerH} fill={isDown ? '#dad4c3' : '#e6e1d3'} stroke="#6d7263" strokeWidth={1.2} cornerRadius={2} />
+        {Array.from({ length: steps - 1 }, (_, i) => {
+          const t = (i + 1) / steps;
+          return vertical
+            ? <Line key={i} points={[pad + 1, pad + t * innerH, w - pad - 1, pad + t * innerH]} stroke="#8c9082" strokeWidth={0.9} />
+            : <Line key={i} points={[pad + t * innerW, pad + 1, pad + t * innerW, h - pad - 1]} stroke="#8c9082" strokeWidth={0.9} />;
+        })}
+        {isBoth && (vertical
+          ? <Line points={[w / 2, pad + 1, w / 2, h - pad - 1]} stroke="#6b6859" strokeWidth={1.4} />
+          : <Line points={[pad + 1, h / 2, w - pad - 1, h / 2]} stroke="#6b6859" strokeWidth={1.4} />
+        )}
+        {arrows.map((a, idx) => (
+          <Group key={idx}>
+            <Line points={a.pts} stroke="#5e4b35" strokeWidth={1.3} opacity={0.82} />
+            <Line points={a.head} stroke="#5e4b35" strokeWidth={1.3} lineCap="round" lineJoin="round" opacity={0.88} />
+          </Group>
+        ))}
+      </Group>
+    );
   }
   if (kind === 'partition' || kind === 'column') {
     const isWall = kind === 'partition' && length > Math.min(w, h) * 2;

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Layout } from '../types';
 import { floorArea } from '../core/footprint';
+import { layoutFloorCount } from '../core/io';
 
 type SizeFilter = 'all' | 'small' | 'medium' | 'large';
 
@@ -9,12 +10,14 @@ export function PresetPickerModal({
   open,
   presets,
   selectedIndex,
+  activeFloorCount,
   onSelect,
   onClose,
 }: {
   open: boolean;
   presets: Layout[];
   selectedIndex: number;
+  activeFloorCount?: number;
   onSelect: (index: number) => void;
   onClose: () => void;
 }) {
@@ -99,6 +102,7 @@ export function PresetPickerModal({
         >
           {items.map(({ preset, index, area }) => {
             const active = index === selectedIndex;
+            const floorCount = active && activeFloorCount ? activeFloorCount : layoutFloorCount(preset);
             const scale = Math.min(186 / Math.max(1, preset.widthM), 98 / Math.max(1, preset.heightM));
             const svgW = Math.max(28, preset.widthM * scale);
             const svgH = Math.max(28, preset.heightM * scale);
@@ -128,6 +132,7 @@ export function PresetPickerModal({
               >
                 <div
                   style={{
+                    position: 'relative',
                     height: 118,
                     width: '100%',
                     flexShrink: 0,
@@ -142,6 +147,9 @@ export function PresetPickerModal({
                     overflow: 'hidden',
                   }}
                 >
+                  <span className="preset-floor-badge" aria-label={`${floorCount} tầng`}>
+                    {floorCount} tầng
+                  </span>
                   <svg width={svgW} height={svgH} viewBox={`-2 -2 ${svgW + 4} ${svgH + 4}`} aria-hidden="true">
                     {preset.floorPolygon?.length ? (
                       <polygon
@@ -186,7 +194,9 @@ export function PresetPickerModal({
                                       ? '#a88462'
                                       : f === 'partition' || f === 'column'
                                         ? '#4a5244'
-                                        : f === 'wall-shelf'
+                                        : f === 'stairs'
+                                          ? '#8f7a5b'
+                                          : f === 'wall-shelf'
                                           ? '#5d7d57'
                                           : '#748a62';
                       return (

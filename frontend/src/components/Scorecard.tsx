@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import type { Score } from '../types';
+import { redKpiColor, redKpiLabel } from '../core/kpiColor';
 import type { ViewMode } from './canvas/shared';
 
 export interface Compare { before?: Score; manual: Score; live: Score; unweighted: Score | null; solveMs: number; renderMs: number; heatMs: number }
@@ -63,19 +64,23 @@ export function Scorecard({ d, preview, view, riskMetrics, onFocusHighUncovered,
       ) : view === 'dori' ? (
         <>
           <div className="kpi-overview">
-            {kpiTiles.map(({ label, value, target, count, wide }) => (
-              <div className={`kpi-tile${wide ? ' kpi-tile-wide' : ''}`} key={label}>
-                <div className="kpi-label">{label}<span>Mục tiêu {target}%</span></div>
-                <div className="kpi-value-row">
-                  <strong className={count === 0 ? 'muted' : ok(value, target)}>{count === 0 ? '—' : <>{value}<small>%</small></>}</strong>
-                  <span className={`kpi-state ${count === 0 ? 'muted' : ok(value, target)}`}>{count === 0 ? 'CHƯA CÓ VÙNG' : value >= target ? 'ĐẠT' : 'CẦN CẢI THIỆN'}</span>
+            {kpiTiles.map(({ label, value, target, count, wide }) => {
+              const smoothColor = target === 95 && count !== 0 ? redKpiColor(value) : null;
+              const stateLabel = count === 0 ? 'CHƯA CÓ VÙNG' : target === 95 ? redKpiLabel(value) : (value >= target ? 'ĐẠT' : 'CẦN CẢI THIỆN');
+              return (
+                <div className={`kpi-tile${wide ? ' kpi-tile-wide' : ''}`} key={label}>
+                  <div className="kpi-label">{label}<span>Mục tiêu {target}%</span></div>
+                  <div className="kpi-value-row">
+                    <strong className={count === 0 ? 'muted' : ok(value, target)} style={smoothColor ? { color: smoothColor } : undefined}>{count === 0 ? '—' : <>{value}<small>%</small></>}</strong>
+                    <span className={`kpi-state ${count === 0 ? 'muted' : ok(value, target)}`} style={smoothColor ? { color: smoothColor } : undefined}>{stateLabel}</span>
+                  </div>
+                  {count !== 0 && <div className="kpi-track" role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-valuetext={`${value}% · mục tiêu ${target}%`}>
+                    <span className={ok(value, target)} style={{ width: `${Math.min(100, Math.max(0, value))}%`, ...(smoothColor ? { backgroundColor: smoothColor } : {}) }} />
+                    <i style={{ left: `${target}%` }} />
+                  </div>}
                 </div>
-                {count !== 0 && <div className="kpi-track" role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-valuetext={`${value}% · mục tiêu ${target}%`}>
-                  <span className={ok(value, target)} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
-                  <i style={{ left: `${target}%` }} />
-                </div>}
-              </div>
-            ))}
+              );
+            })}
           </div>
           {((shown.headOnlyCells ?? 0) > 0 || (!dualHeight && shown.handCoverage !== undefined)) && (
             <p className="head-only-note">

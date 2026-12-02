@@ -1,8 +1,8 @@
 # OptiCam-Retail: Comprehensive Project Overview (`v2`)
 
-**OptiCam-Retail** is a full-stack web application and 3D optimization engine that helps retail owners, security engineers, and researchers design **minimum-cost, blind-spot-aware CCTV layouts** for retail environments ranging from **`50 m²` kiosks and Vietnamese *nhà ống* mini-marts up to `2,000 m²` supermarkets**.
+**OptiCam-Retail** is a full-stack web application and 3D optimization engine that helps retail owners, security engineers, and researchers design **minimum-cost, blind-spot-aware CCTV layouts** for retail environments ranging from **`28 m²` mini-marts and Vietnamese *nhà ống* stores up to `10,000 m²` single- and multi-floor hypermarkets**.
 
-It pairs an interactive **2.5D CAD floor planner + real-time 3D/POV/Walk/Freecam simulator** with a deterministic **Two-Stage KPI-Aware Greedy + Hinge Local Search (`kpi_hybrid`)** optimizer running with `0.00e+00` cross-stack parity in both the browser (TypeScript `Float32Array` Web Worker) and the backend API (FastAPI + pure Python), backed by an auditable applied-engineering validation suite across **24 store files (23 unique geometries)**, **250 multi-scale unseen stores (`50–2,240 m²`)**, and **51 exact HiGHS MILP bounds**.
+It pairs an interactive **2.5D CAD floor planner + real-time 3D/POV/Walk/Freecam multi-floor simulator (with rigged `.glb` shoppers/cashiers and instanced shelf merchandise)** with a deterministic **Two-Stage KPI-Aware Greedy + Hinge Local Search (`kpi_hybrid`)** optimizer running with `0.00e+00` cross-stack parity in both the browser (TypeScript `Float32Array` Web Worker) and the backend API (FastAPI + pure Python), backed by an auditable applied-engineering validation suite across the benchmark dataset (**24 store files / 23 unique geometries**), **250 multi-scale unseen stores (`50–2,240 m²`)**, and **51 exact HiGHS MILP bounds**.
 
 > **New to any term (`PPM`, `DORI`, `CRAVED`, `Ray-AABB`, `kpi_hybrid`, `MILP`, `TOST`, `Kneedle`)?** See the plain-English [**Glossary of Technical Terms**](GLOSSARY.md) or the [**Comprehensive Evaluation Overview**](paper_evaluation_2026-11-26/COMPREHENSIVE_EVALUATION_OVERVIEW.md).
 
@@ -22,10 +22,10 @@ flowchart LR
 
 | Layer | Technologies | Key Modules & Responsibilities |
 |---|---|---|
-| **Frontend UI** | React 18, TypeScript, Konva (`react-konva`), Three.js / React Three Fiber, Vite 8 | Two-step flow (`Mặt bằng` → `Kết quả`), 2.5D/3D synchronized editing, 6-step `SpotlightOverlay` + `TutorialModal` (`?`), `CustomLayoutModal` (+ 3-step guide), polygon perimeter & `wall` builder (`W`), `rotateLayout90()`, custom `StudioSelect` popovers + segmented pills, `PlanningSettings` (`3–80 m`), `CameraCountOptimizer` (unbounded `K >= 1` + locked `Tầm tay ≥ 80%` gate), collapsible `CameraSchedule`, `ShelfTierFolders` CRAVED tier UI, `Inspector.tsx`, `Scorecard.tsx` (3-tile KPI + head-only diagnostics), `BomModal.tsx` |
-| **3D & Fixtures** | Three.js, `@react-three/fiber`, `10 × N` RGBAFloat `DataTexture` depth-atlas shaders (`<= 256` cams) | [`Store3D.tsx`](frontend/src/components/three/Store3D.tsx), [`firstPersonNav.ts`](frontend/src/components/three/firstPersonNav.ts) (`orbit` / `walk` `1.65 m` collision / `freecam`), [`Fixtures3D.tsx`](frontend/src/components/three/Fixtures3D.tsx), [`PersonModel3D.tsx`](frontend/src/components/three/PersonModel3D.tsx), [`CameraImageEffect.tsx`](frontend/src/components/three/CameraImageEffect.tsx), [`ObservationMaterials.ts`](frontend/src/components/three/ObservationMaterials.ts) |
-| **Core Optics & Catalogs** | Pure TypeScript (`Float32Array`) | [`optics.ts`](frontend/src/core/optics.ts) (`DUAL_HEIGHT_SCORING`), [`optimizer.ts`](frontend/src/core/optimizer.ts) (`K >= 4` bucketing + spatial spread + `aisleAnchors`), [`fixtures.ts`](frontend/src/core/fixtures.ts) (`13` interior subtypes + S/M/L), [`craved.ts`](frontend/src/core/craved.ts) (`16` goods categories + tier aggregation), [`geometry.ts`](frontend/src/core/geometry.ts), [`footprint.ts`](frontend/src/core/footprint.ts), [`camera.ts`](frontend/src/core/camera.ts), [`bom.ts`](frontend/src/core/bom.ts) |
-| **Backend Microservice** | Python 3.11+, FastAPI, Pydantic v1, Uvicorn, OpenPyXL | [`main.py`](backend/main.py), [`greedy_optimizer.py`](backend/greedy_optimizer.py), [`footprint.py`](backend/footprint.py) |
+| **Frontend UI** | React 18, TypeScript, Konva (`react-konva`), Three.js / React Three Fiber, Vite 8 | Two-step flow (`Mặt bằng` → `Kết quả`), 2.5D/3D synchronized multi-floor editing (`1–10` floors), `PresetPickerModal` (`34` stores `28–10,000 m²`), `OptiCamCanvas` (`createHoverBus` decoupled tooltip/hover layers, capped overscan buffer, memoized `HeatmapLayer` & `CameraNode`), 6-step `SpotlightOverlay` + `TutorialModal` (`?`), `SmoothLoadingOverlay` (`rAF` progress), `OptVisualizerHud`, `CustomLayoutModal` (+ 3-step guide), polygon perimeter & `wall` builder (`W`), `rotateLayout90()`, custom `StudioSelect` popovers + segmented pills, `PlanningSettings` (`3–150 m`), `CameraCountOptimizer` (`K = 1..999` + locked `Tầm tay ≥ 80%` gate), collapsible `CameraSchedule`, `ShelfTierFolders` CRAVED tier UI, `Inspector.tsx`, `Scorecard.tsx`, `BomModal.tsx` |
+| **3D & Fixtures** | Three.js, `@react-three/fiber`, `@react-three/postprocessing` (`N8AO halfRes` + `Bloom`), `10 × N` RGBAFloat `DataTexture` depth-atlas shaders (`<= 256` cams) | [`Store3D.tsx`](frontend/src/components/three/Store3D.tsx), [`StoreScene.tsx`](frontend/src/components/three/StoreScene.tsx), [`firstPersonNav.ts`](frontend/src/components/three/firstPersonNav.ts) (`orbit` / `walk` `1.65 m` collision / `freecam`), [`Fixtures3D.tsx`](frontend/src/components/three/Fixtures3D.tsx) (`FloorShelfPriceTags3D`), [`ShelfProducts3D.tsx`](frontend/src/components/three/ShelfProducts3D.tsx) (`FloorShelfProducts3D`), [`PersonGlbModel3D.tsx`](frontend/src/components/three/PersonGlbModel3D.tsx), [`PersonProps3D.tsx`](frontend/src/components/three/PersonProps3D.tsx), [`PersonModel3D.tsx`](frontend/src/components/three/PersonModel3D.tsx), [`StaticGlbModel3D.tsx`](frontend/src/components/three/StaticGlbModel3D.tsx), [`renderPool.ts`](frontend/src/components/three/renderPool.ts), [`visibilityEngine.ts`](frontend/src/components/three/visibilityEngine.ts), [`CameraImageEffect.tsx`](frontend/src/components/three/CameraImageEffect.tsx), [`ObservationMaterials.ts`](frontend/src/components/three/ObservationMaterials.ts) |
+| **Core Optics & Catalogs** | Pure TypeScript (`Float32Array`) | [`optics.ts`](frontend/src/core/optics.ts) (`DUAL_HEIGHT_SCORING`), [`optimizer.ts`](frontend/src/core/optimizer.ts) (`K >= 4` bucketing + spatial spread + `aisleAnchors`), [`fixtures.ts`](frontend/src/core/fixtures.ts) (`19` interior subtypes / `21` catalog items + S/M/L), [`craved.ts`](frontend/src/core/craved.ts) (`16` goods categories + tier aggregation), [`person.ts`](frontend/src/core/person.ts) (`MAX_PEOPLE = 250`), [`floors.ts`](frontend/src/core/floors.ts), [`geometry.ts`](frontend/src/core/geometry.ts), [`footprint.ts`](frontend/src/core/footprint.ts), [`camera.ts`](frontend/src/core/camera.ts), [`bom.ts`](frontend/src/core/bom.ts), [`asyncEval.ts`](frontend/src/core/asyncEval.ts) + [`eval.worker.ts`](frontend/src/core/eval.worker.ts) |
+| **Backend Microservice** | Python 3.11+, FastAPI, Pydantic v1, Uvicorn, OpenPyXL | [`main.py`](backend/main.py) (`0 < widthM, heightM <= 150`, unbounded `cameraBudgetK >= 1`), [`greedy_optimizer.py`](backend/greedy_optimizer.py), [`footprint.py`](backend/footprint.py) |
 | **Validation & Paper Suite** | Pytest, Vitest, SciPy/HiGHS, NumPy, Clarabel | [`COMPREHENSIVE_EVALUATION_OVERVIEW.md`](paper_evaluation_2026-11-26/COMPREHENSIVE_EVALUATION_OVERVIEW.md), [`frontend/experiments/`](frontend/experiments/run.ts) |
 
 ---
@@ -34,11 +34,11 @@ flowchart LR
 
 1. **Step 1 — `Mặt bằng` (Floor Plan & Constraints Setup):**
    - Onboard via the **6-step interactive Spotlight Tutorial (`SpotlightOverlay` + `TutorialModal`)** (`?`, `ArrowLeft`/`ArrowRight`/`Escape`, clickable `01`–`06` pills) and dedicated **3-step guide** inside `CustomLayoutModal`; destructive actions use in-app confirmation modals (`pendingLayout`, `pendingConfirm`).
-   - Switch between **24 built-in store templates (23 unique geometries, `50–2,000 m²`)**, import/export JSON bundles, or create a custom plan in **`CustomLayoutModal`** (`Chữ nhật`, `Chữ L`, `Vát góc`, `Hình thang`, or point-to-point **polygon drawing**), rotate cleanly via `rotateLayout90()`, and sketch partition walls via **`Dựng vách` (`W`)** (`buildWallObstacle()`).
-   - Configure room dimensions **`3–80 m`** (`widthM`, `heightM`, `5×12 / 8×8 / 10×6 / 12×8` quick chips, `MAX_CELLS = 12,000` warning guard), grid `gridM = 0.1–2.0 m` (`0.25 / 0.5 / 1.0 m` presets), `ceilingHeight = 2.4–6.0 m`, and collapsible **Camera Schedule** (`190 px` ↔ `46 px`).
-   - Place entrances, checkouts (`pos`), and **13 interior fixture subtypes** (`wall-shelf`, `gondola`, `endcap`, `promo-island`, `checkout-rack`, `locked-cabinet`, `fridge`, `freezer`, `food-counter`, `seating`, `locker`, `partition`, `column`) via **ghost preview** (`R` rotates, `Esc` cancels, **Đặt tự động**), resize with **S / M / L presets**, sliders, or 2.5D corner handles.
-   - Configure **stacked folder shelf tiers (`ShelfTierFolders`)** across **16 CRAVED goods categories** (`craved.ts`, `R² = 0.9941` OLS fit against 6 CRAVED axes), view low-tier `<= 1.0 m` occlusion cautions, paint manual `W = 5 / 3 / 1` priority strokes, place people (`PERSON-01..N`), and switch between **Orbit / Walk (`1.65 m` collision-resolved first-person) / Freecam / Camera POV** in 3D (`DataTexture` observation shading supporting up to `256` cameras).
-   - Configure mount constraints (`Tường + trần`, `Chỉ tường`, `Chỉ trần`), toggle **"Chống khuất tầm tay (1.0 m)"** (`dualHeight`, default ON, enforcing a **compulsory Kneedle-validated `Tầm tay ≥ 80%`** gate alongside `Đỏ ≥ 95%` and `Vàng ≥ 80%`), and enter **any integer camera count `K >= 1`** (`1–100+`, no artificial `20`-camera ceiling).
+   - Browse **34 built-in store templates (`28–10,000 m²`, including 2-floor and 5-floor stores)** in **`PresetPickerModal`** (`Nhỏ ≤80 m²`, `Vừa 81–999 m²`, `Đại siêu thị ≥1.000 m²`), import/export JSON bundles, or create a custom plan in **`CustomLayoutModal`** (`Chữ nhật`, `Chữ L`, `Vát góc`, `Hình thang`, or point-to-point **polygon drawing**), rotate cleanly via `rotateLayout90()`, and sketch partition walls via **`Dựng vách` (`W`)** (`buildWallObstacle()`).
+   - Configure room dimensions **`3–150 m`** (`widthM`, `heightM`, `5×12 / 8×8 / 10×6 / 12×8` quick chips, `MAX_CELLS = 12,000` warning guard), `floorCount = 1–10`, grid `gridM = 0.1–2.0 m` (`0.25 / 0.5 / 1.0 m` presets), `ceilingHeight = 2.4–6.0 m`, and collapsible **Camera Schedule** (`190 px` ↔ `46 px`).
+   - Place entrances, checkouts (`pos`), and **19 interior fixture subtypes** (`wall-shelf`, `gondola`, `endcap`, `promo-island`, `checkout-rack`, `locked-cabinet`, `fridge`, `freezer`, `food-counter`, `snack-bar`, `bakery-case`, `seating`, `chair`, `atm`, `basket-stand`, `locker`, `partition`, `column`, `stairs`) via **ghost preview** (`R` rotates, `Esc` cancels, **Đặt tự động**), resize with **S / M / L presets**, sliders, or 2.5D corner handles.
+   - Configure **stacked folder shelf tiers (`ShelfTierFolders`)** across **16 CRAVED goods categories** (`craved.ts`, `R² = 0.9941` OLS fit against 6 CRAVED axes), view low-tier `<= 1.0 m` occlusion cautions, paint manual `W = 5 / 3 / 1` priority strokes, place up to **`250` people per floor** (`PERSON-001..N` with optional `role: 'cashier' | 'shopper'`, rendered with CC0 Quaternius rigged `.glb` shoppers/cashiers and seat-aware poses), and switch between **Orbit / Walk (`1.65 m` collision-resolved first-person) / Freecam / Camera POV** in 3D (`DataTexture` observation shading supporting up to `256` cameras, `FloorShelfProducts3D`, `FloorShelfPriceTags3D`, and LOD/occlusion culling).
+   - Configure mount constraints (`Tường + trần`, `Chỉ tường`, `Chỉ trần`), toggle **"Chống khuất tầm tay (1.0 m)"** (`dualHeight`, default ON, enforcing a **compulsory Kneedle-validated `Tầm tay ≥ 80%`** gate alongside `Đỏ ≥ 95%` and `Vàng ≥ 80%`), and enter **any integer camera count `K >= 1`** (`1–100+`, up to `999` in UI, no artificial `20`-camera ceiling).
 2. **Step 2 — `Kết quả` (Live Coverage, Comparison & Technical Camera Schedule):**
    - Inspect **IEC 62676-4 DORI** heatmaps (`>= 250 / >= 125 / >= 62.5 / >= 25 PPM`) and Risk heatmaps.
    - Spot **"Head-Only" blind spots (`1.6 m` visible `>= 25 PPM`, `1.0 m < 25 PPM`)** via amber diagonal hatches plus the **3-tile KPI Scorecard** (`Đỏ ≥ 95%`, `Vàng ≥ 80%`, wide `Tầm tay 1.0 m ≥ 80%` tile when `dualHeight` is enabled) and `headOnlyPct`.
@@ -77,36 +77,46 @@ flowchart LR
 
 ---
 
-## 4. Complete Inventory of All 24 Built-In Store Files (`23` Unique Geometries, `data_samples/`)
+## 4. Complete Inventory of All 34 Built-In Store Presets (`frontend/src/data/presets.ts`, `data_samples/`)
 
-| Group | File | Display Name | Size / Geometry | Obstacles | People | Preset Cams |
-|---|---|---|---|---:|---:|---:|
-| Baseline 1 | [`store_60m2.json`](data_samples/store_60m2.json) | Layout 1: Chuẩn 60 m² | `10 × 6 m` Rect (`60.0 m²`) | 5 | 0 | 0 |
-| Baseline 2 | [`circle_k_75m2.json`](data_samples/circle_k_75m2.json) | Layout 2: Circle K 75 m² | `12.5 × 6 m` Rect (`75.0 m²`) | 6 | 7 | 0 |
-| Baseline 3 | [`ministop_50m2.json`](data_samples/ministop_50m2.json) | Layout 3: MiniStop 50 m² | `8.5 × 6 m` Rect (`51.0 m²`) | 4 | 5 | 0 |
-| VN 01 | [`vn_nha_ong_72m2.json`](data_samples/vn_nha_ong_72m2.json) | VN 01 · Nhà ống 72 m² | `4.8 × 15 m` Tube (`72.0 m²`) | 20 | 7 | 4 |
-| VN 02 | [`vn_goc_pho_78m2.json`](data_samples/vn_goc_pho_78m2.json) | VN 02 · Góc phố vát góc 78 m² | `10 × 8 m` Chamfer (`78.0 m²`) | 20 | 7 | 5 |
-| VN 03 | [`vn_chu_l_70m2.json`](data_samples/vn_chu_l_70m2.json) | VN 03 · Mặt bằng chữ L 70 m² | `10 × 9 m` L-Shape (`70.0 m²`) | 21 | 7 | 5 |
-| VN 04 | [`vn_hinh_thang_67m2.json`](data_samples/vn_hinh_thang_67m2.json) | VN 04 · Mặt bằng hình thang 67,5 m² | `9 × 9 m` Trapezoid (`67.5 m²`) | 18 | 6 | 4 |
-| VN 05 *(dup geom of VN 02)* | [`vn_co_nguoi_78m2.json`](data_samples/vn_co_nguoi_78m2.json) | VN 05 · Cửa hàng giờ cao điểm 78 m² | `10 × 8 m` Chamfer (`78.0 m²`) | 20 | 7 | 5 |
-| VN 06 | [`vn_sieuthi_mini_96m2.json`](data_samples/vn_sieuthi_mini_96m2.json) | VN 06 · Siêu thị nhà ống 5×12m (`60 m²`) | `5 × 12 m` Tube (`60.0 m²`) | 14 | 7 | 4 |
-| VN 07 | [`vn_24h_cafe_84m2.json`](data_samples/vn_24h_cafe_84m2.json) | VN 07 · Cửa hàng 24h & F&B (`80 m²`) | `10 × 8 m` Rect (`80.0 m²`) | 21 | 9 | 4 |
-| VN 08 | [`vn_nha_thuoc_66m2.json`](data_samples/vn_nha_thuoc_66m2.json) | VN 08 · Nhà thuốc & Dược mỹ phẩm (`64 m²`) | `8 × 8 m` Rect (`64.0 m²`) | 17 | 8 | 4 |
-| VN 09 | [`vn_chu_l_ngatu_88m2.json`](data_samples/vn_chu_l_ngatu_88m2.json) | VN 09 · WinMart+ Nhà ống 5×15m (`75 m²`) | `5 × 15 m` Tube (`75.0 m²`) | 18 | 9 | 4 |
-| VN 10 | [`vn_tram_xang_90m2.json`](data_samples/vn_tram_xang_90m2.json) | VN 10 · Mini-Mart 3 dãy & Kho góc (`96 m²`) | `12 × 8 m` Rect (`96.0 m²`) | 23 | 10 | 4 |
-| VN 11 | [`vn_goc_vat_2cot_102m2.json`](data_samples/vn_goc_vat_2cot_102m2.json) | VN 11 · Góc ngã tư chữ L 2 cửa (`88 m²`) | `11 × 9 m` L-Shape (`83.3 m²`) | 23 | 9 | 4 |
-| VN 12 | [`vn_thuc_pham_sach_77m2.json`](data_samples/vn_thuc_pham_sach_77m2.json) | VN 12 · Cửa hàng trạm dừng 15×6m (`90 m²`) | `15 × 6 m` Wide (`90.0 m²`) | 22 | 10 | 4 |
-| VN 13 | [`vn_van_phong_pham_80m2.json`](data_samples/vn_van_phong_pham_80m2.json) | VN 13 · Góc vát 2 cột chịu lực (`105 m²`) | `12 × 9 m` Chamfer (`105.0 m²`) | 26 | 11 | 4 |
-| VN 14 | [`vn_mat_tien_xeo_85m2.json`](data_samples/vn_mat_tien_xeo_85m2.json) | VN 14 · Mặt tiền xéo hình thang (`85 m²`) | `11 × 8.5 m` Trapezoid (`85.3 m²`) | 22 | 8 | 4 |
-| VN 15 | [`vn_sieu_thi_chu_u_108m2.json`](data_samples/vn_sieu_thi_chu_u_108m2.json) | VN 15 · Siêu thị chữ U có vách kho (`108 m²`) | `12 × 9 m` Rect (`108.0 m²`) | 24 | 12 | 4 |
-| VN 19 | [`vn_vinatech_mart_91m2.json`](data_samples/vn_vinatech_mart_91m2.json) | VN 19 · Siêu thị mini Vinatech (`95 m²`) | `11.9 × 8.5 m` Poly (`96.4 m²`) | 27 | 7 | 5 |
-| CS 20 | [`cstore_60x40_223m2.json`](data_samples/cstore_60x40_223m2.json) | CS 20 · C-Store 60×40 ft & Kho lạnh (`223 m²`) | `18.3 × 12.2 m` Rect (`223.3 m²`) | 34 | 9 | 6 |
-| CS 21 | [`cstore_lshape_40x33_108m2.json`](data_samples/cstore_lshape_40x33_108m2.json) | CS 21 · Cửa hàng chữ L 40×33 ft (`106 m²`) | `12.2 × 10.1 m` L-Shape (`105.7 m²`) | 34 | 8 | 5 |
-| TT 22 | [`tea_cafe_50m2.json`](data_samples/tea_cafe_50m2.json) | TT 22 · Quán trà sữa & Retail 50 m² | `7.1 × 7.05 m` Rect (`50.1 m²`) | 25 | 8 | 4 |
-| CS 23 | [`mini_mart_58m2_sea.json`](data_samples/mini_mart_58m2_sea.json) | CS 23 · Cửa hàng tiện lợi 58 m² (Aice / Walls / Showcase) | `9 × 6.5 m` Rect (`58.5 m²`) | 21 | 6 | 4 |
-| EXP 24 | [`supermarket_2000m2_exp.json`](data_samples/supermarket_2000m2_exp.json) | EXP 24 · Đại Siêu Thị Thử Nghiệm 2000 m² (`56×40 m`) | `56 × 40 m` Chamfer (`2,000.0 m²`) | 133 | 22 | 20 |
+| # | File | Display Name | Size / Bounds | Floors | Obstacles | People | Preset Cams |
+|---:|---|---|---|---:|---:|---:|---:|
+| 1 | [`store_60m2.json`](data_samples/store_60m2.json) | Chữ nhật 60 m² | `10 × 6 m` Rect | 1 | 19 | 0 | 0 |
+| 2 | [`circle_k_75m2.json`](data_samples/circle_k_75m2.json) | Chữ nhật 75 m² | `12.5 × 6 m` Rect | 1 | 25 | 7 | 0 |
+| 3 | [`ministop_50m2.json`](data_samples/ministop_50m2.json) | Chữ nhật 50 m² | `8.5 × 6 m` Rect | 1 | 17 | 5 | 0 |
+| 4 | [`vn_nha_ong_72m2.json`](data_samples/vn_nha_ong_72m2.json) | Nhà ống 72 m² | `4.8 × 15 m` Tube | 1 | 22 | 7 | 4 |
+| 5 | [`vn_goc_pho_78m2.json`](data_samples/vn_goc_pho_78m2.json) | Góc phố vát góc 78 m² | `10 × 8 m` Chamfer | 1 | 22 | 7 | 5 |
+| 6 | [`vn_chu_l_70m2.json`](data_samples/vn_chu_l_70m2.json) | Chữ L 70 m² | `10 × 9 m` L-Shape | 1 | 23 | 7 | 5 |
+| 7 | [`vn_hinh_thang_67m2.json`](data_samples/vn_hinh_thang_67m2.json) | Hình thang 67,5 m² | `9 × 9 m` Trapezoid | 1 | 21 | 6 | 4 |
+| 8 | [`vn_co_nguoi_78m2.json`](data_samples/vn_co_nguoi_78m2.json) | Chữ nhật 78 m² | `10 × 8 m` Rect | 1 | 25 | 7 | 5 |
+| 9 | [`vn_sieuthi_mini_96m2.json`](data_samples/vn_sieuthi_mini_96m2.json) | Nhà ống 60 m² | `5 × 12 m` Tube | 1 | 16 | 7 | 4 |
+| 10 | [`vn_24h_cafe_84m2.json`](data_samples/vn_24h_cafe_84m2.json) | Chữ nhật 2 tầng 80 m² | `10 × 8 m` Rect | 1 | 30 | 9 | 4 |
+| 11 | [`vn_nha_thuoc_66m2.json`](data_samples/vn_nha_thuoc_66m2.json) | Chữ nhật hẹp 64 m² | `8 × 8 m` Rect | 1 | 18 | 8 | 4 |
+| 12 | [`vn_chu_l_ngatu_88m2.json`](data_samples/vn_chu_l_ngatu_88m2.json) | Nhà ống dài 75 m² | `5 × 15 m` Tube | 1 | 21 | 8 | 5 |
+| 13 | [`vn_tram_xang_90m2.json`](data_samples/vn_tram_xang_90m2.json) | Chữ nhật 3 dãy 96 m² | `12 × 8 m` Rect | 1 | 24 | 10 | 4 |
+| 14 | [`vn_goc_vat_2cot_102m2.json`](data_samples/vn_goc_vat_2cot_102m2.json) | Chữ L 2 cửa 88 m² | `11 × 9 m` L-Shape | 1 | 25 | 9 | 4 |
+| 15 | [`vn_thuc_pham_sach_77m2.json`](data_samples/vn_thuc_pham_sach_77m2.json) | Chữ nhật 15×6 m 90 m² | `15 × 6 m` Wide | 1 | 24 | 10 | 4 |
+| 16 | [`vn_van_phong_pham_80m2.json`](data_samples/vn_van_phong_pham_80m2.json) | Góc vát 2 cột 105 m² | `12 × 9 m` Chamfer | 1 | 29 | 11 | 4 |
+| 17 | [`vn_mat_tien_xeo_85m2.json`](data_samples/vn_mat_tien_xeo_85m2.json) | Mặt tiền xéo 85 m² | `11 × 8.5 m` Trapezoid | 1 | 25 | 8 | 4 |
+| 18 | [`vn_sieu_thi_chu_u_108m2.json`](data_samples/vn_sieu_thi_chu_u_108m2.json) | Chữ U có kho 108 m² | `12 × 9 m` Rect | 1 | 28 | 12 | 4 |
+| 19 | [`vn_vinatech_mart_91m2.json`](data_samples/vn_vinatech_mart_91m2.json) | Chữ nhật 95 m² | `11.9 × 8.5 m` Poly | 1 | 28 | 7 | 5 |
+| 20 | [`cstore_60x40_223m2.json`](data_samples/cstore_60x40_223m2.json) | Chữ nhật có kho lạnh 223 m² | `18.3 × 12.2 m` Rect | 1 | 43 | 9 | 6 |
+| 21 | [`cstore_lshape_40x33_108m2.json`](data_samples/cstore_lshape_40x33_108m2.json) | Chữ L 106 m² | `12.2 × 10.1 m` L-Shape | 1 | 35 | 8 | 5 |
+| 22 | [`mini_mart_58m2_sea.json`](data_samples/mini_mart_58m2_sea.json) | Chữ nhật 58 m² | `9 × 6.5 m` Rect | 1 | 29 | 6 | 4 |
+| 23 | [`cstore_tube_28m2.json`](data_samples/cstore_tube_28m2.json) | Nhà ống 28 m² | `4 × 7 m` Tube | 1 | 19 | 4 | 4 |
+| 24 | [`cstore_lshape_36m2.json`](data_samples/cstore_lshape_36m2.json) | Chữ L nhỏ 36 m² | `7 × 6 m` L-Shape | 1 | 26 | 5 | 5 |
+| 25 | [`cstore_corner_40m2.json`](data_samples/cstore_corner_40m2.json) | Góc phố vát góc 40 m² | `8 × 5.5 m` Chamfer | 1 | 31 | 6 | 5 |
+| 26 | [`konbini_lshape_chamfer_150m2.json`](data_samples/konbini_lshape_chamfer_150m2.json) | Chữ L vát góc 150 m² | `16 × 11 m` L-Chamfer | 1 | 57 | 6 | 7 |
+| 27 | [`cstore_lshape_chamfer_350m2.json`](data_samples/cstore_lshape_chamfer_350m2.json) | Chữ L vát góc 350 m² | `24 × 18 m` L-Chamfer | 1 | 88 | 10 | 14 |
+| 28 | [`cstore_25x20_500m2.json`](data_samples/cstore_25x20_500m2.json) | Chữ nhật 500 m² | `25 × 20 m` Rect | 1 | 117 | 12 | 16 |
+| 29 | [`cstore_polygon_600m2.json`](data_samples/cstore_polygon_600m2.json) | Đa giác dị hình vát góc 600 m² | `34 × 24 m` Poly | 1 | 149 | 12 | 16 |
+| 30 | [`cstore_tshape_chamfer_780m2.json`](data_samples/cstore_tshape_chamfer_780m2.json) | Chữ T vát 2 góc 780 m² | `34 × 26 m` T-Chamfer | 1 | 173 | 16 | 24 |
+| 31 | [`supermarket_2000m2_exp.json`](data_samples/supermarket_2000m2_exp.json) | Đa giác vát 2.000 m² | `56 × 40 m` Chamfer | 1 | 133 | 22 | 20 |
+| 32 | [`hypermarket_10000m2_hm25.json`](data_samples/hypermarket_10000m2_hm25.json) | Chữ L vát góc 10.000 m² | `120 × 100 m` L-Chamfer | 1 | 292 | **200** *(31 cashier + 169 shopper)* | 81 |
+| 33 | [`cstore_chamfer2_182m2_2floors.json`](data_samples/cstore_chamfer2_182m2_2floors.json) | Đa giác vát 2 góc 182 m² | `18 × 13 m` Chamfer | **2** | 72 *(ground)* | 26 *(ground)* | 9 *(ground)* |
+| 34 | [`cstore_polygon12_360m2_5floors.json`](data_samples/cstore_polygon12_360m2_5floors.json) | Đa giác 12 cạnh 360 m² | `24 × 18 m` 12-gon | **5** | 96 *(ground)* | 30 *(ground)* | 12 *(ground)* |
 
-*(Note: JSON obstacle totals include interior fixtures plus architectural perimeter walls, entrances, and POS counters.)*
+*(Note: Ground-floor counts reflect normalized JSON layouts loaded via `PRESETS`; obstacle totals include interior fixtures, partition walls, entrances, chairs, and POS counters.)*
 
 ---
 

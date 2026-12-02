@@ -41,8 +41,8 @@ locally in the browser.
 }
 ```
 
-`widthM` and `heightM` must be 3–40 m; `gridM` 0.1–2 m; a layout is limited to 12,000
-cells by the dimension-based validation. Obstacles support `shelf`, `pos`, or `entrance`;
+`widthM` and `heightM` must satisfy `0 < value <= 150` m (`3–150 m` in the frontend UI); `gridM` `0.1–2` m; a layout is limited to 12,000
+cells by the dimension-based validation (and `<= 1,000` obstacles, `<= 10` floors, `<= 250` people per floor with optional `role` in `cashier|shopper`). Obstacles support `shelf`, `pos`, or `entrance`;
 `w` and `h` must be positive. Extra layout/obstacle properties are accepted. Camera values
 are validated through `CameraData`: unique IDs and coordinates inside the room;
 `fov` 30–140°, `res` 640–7680 horizontal pixels, `range` 1–30 m, `height` 1.8–6 m,
@@ -52,7 +52,7 @@ wall. `ceilingHeight` defaults to 3.2 m and accepts 2.4–6 m. `ceilingDrop` def
 drop, retaining at least 1.8 m above the floor. Wall height is capped at ceiling height
 minus 0.3 m. Ceiling cameras require clearance inside the footprint and from tall fixtures.
 `optimization.algorithm` is `greedy|hybrid|kpi_hybrid` (default `kpi_hybrid`); `optimization.mounts` is
-`wall|mixed|ceiling` (default `mixed`); optional `optimization.dualHeight` (`boolean`, default `false` in the raw API schema; enabled by default in the frontend studio) activates **graded partial-credit 1.0 m hand-level scoring** (`DUAL_HEIGHT_SCORING`: `minWeightForHandCheck = 3.0`, hand multipliers `>= 125: 1.0`, `>= 62.5: 0.85`, `>= 25: 0.50`, `< 25: 0.0`, face shares `redFaceShare = 0.65` and `yellowFaceShare = 0.80`, plus `lambdaHand = 0.50` toward `handTargetPct = 80`). Layout/project save, load and export retain these fields along with extended obstacle `fixture` (`13` interior subtypes + `pos`/`entrance`) and `tiers` (`ShelfTier[]`) metadata.
+`wall|mixed|ceiling` (default `mixed`); optional `optimization.dualHeight` (`boolean`, default `false` in the raw API schema; enabled by default in the frontend studio) activates **graded partial-credit 1.0 m hand-level scoring** (`DUAL_HEIGHT_SCORING`: `minWeightForHandCheck = 3.0`, hand multipliers `>= 125: 1.0`, `>= 62.5: 0.85`, `>= 25: 0.50`, `< 25: 0.0`, symmetric face shares `redFaceShare = 0.65` and `yellowFaceShare = 0.65`, plus `lambdaHand = 0.85` and `lambdaHeadOnly = 0.35` toward `handTargetPct = 80`). Layout/project save, load and export retain these fields along with extended obstacle `fixture` (`19` interior subtypes + `pos`/`entrance`), `tiers` (`ShelfTier[]`), `floors` (`<= 10`), and `people` (`role`) metadata.
 `targetHeight` is the person point used by coverage calculations in meters: face `1.6`,
 chest `1.2`, or waist `0.9`; omitted values default to face height.
 Obstacle risk profiles accept `riskWmax` (1–5), `riskR0` (meters), and `riskR` (meters,
@@ -102,7 +102,7 @@ the matrices using `buildZones()`; blocked cells are excluded from coverage calc
 ```
 
 The matrix snippets above are illustrative only; actual matrix dimensions must be exactly
-`rows × cols`. `cameraBudgetK` is 1–20. `cellSizeM` must match `layout.gridM`, and grid
+`rows × cols`. `cameraBudgetK` accepts any integer `>= 1` (`1–100+`, unbounded in backend schema; `1–999` in UI). `cellSizeM` must match `layout.gridM`, and grid
 dimensions use positive half-up rounding, `floor(value / cellSizeM + 0.5)`, for rows and
 columns. Risk values are continuous numbers in `[1, 5]`; blocked values are 0 or 1. The grid may contain at most
 12,000 cells. Candidate generation is bounded by 1,500,000 candidate–cell values and

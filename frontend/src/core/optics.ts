@@ -72,7 +72,7 @@ export const SHELF_RISK_PROFILES: Record<ShelfRiskCategory, { wmax: number; labe
 };
 
 export const isPrivacyDoorLabel = (label?: string): boolean =>
-  Boolean(label && /wc|toilet|vệ sinh|restroom|kho|cold|office|văn phòng|nhân viên|staff|break/i.test(label));
+  Boolean(label && /wc|toilet|vệ sinh|restroom|kho|cold|office|văn phòng|nhân viên|staff|break|kỹ thuật|rửa|hậu cần|utility|wash|backroom/i.test(label));
 
 export const obstacleRiskDefaults = (obstacle: Pick<Obstacle, 'type' | 'label'>) =>
   obstacle.type === 'entrance' && isPrivacyDoorLabel(obstacle.label)

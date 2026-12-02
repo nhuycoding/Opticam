@@ -2,7 +2,7 @@ import { pointInFloor } from './footprint';
 import type { Camera, Layout, Zone } from '../types';
 import { normalizeCameras } from './io';
 import { solveLocally } from './localSolver';
-import type { OptimizationDiagnostics } from './optimizer';
+import type { OptimizationDiagnostics, OptTraceStep } from './optimizer';
 
 /**
  * ĐIỂM DUY NHẤT cần sửa khi chốt schema với Gia Bảo (xem docs/API_CONTRACT.md):
@@ -44,10 +44,17 @@ function readDiagnostics(value: any): OptimizationDiagnostics | undefined {
 }
 
 /** POST /api/v1/optimize; timeout/error falls back to the same bounded solver in a Worker. */
-export async function requestOptimize(l: Layout, zones: Zone[], K = 3, cameraProfiles?: Camera[], signal?: AbortSignal): Promise<{ cameras: Camera[]; source: 'api' | 'client'; diagnostics?: OptimizationDiagnostics }> {
+export async function requestOptimize(
+  l: Layout,
+  zones: Zone[],
+  K = 3,
+  cameraProfiles?: Camera[],
+  signal?: AbortSignal,
+  options?: { recordTrace?: boolean; onStep?: (step: OptTraceStep) => void }
+): Promise<{ cameras: Camera[]; source: 'api' | 'client'; diagnostics?: OptimizationDiagnostics; trace?: OptTraceStep[] }> {
   if (signal?.aborted) throw new DOMException('Đã hủy tối ưu.', 'AbortError');
   const isLargeSolve = K >= 16 || l.widthM * l.heightM >= 400 || zones.length > 1600;
-  if (!isLargeSolve) {
+  if (!isLargeSolve && !options?.recordTrace) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
     const abort = () => ctl.abort();
     signal?.addEventListener('abort', abort, { once: true });
@@ -71,8 +78,13 @@ export async function requestOptimize(l: Layout, zones: Zone[], K = 3, cameraPro
       signal?.removeEventListener('abort', abort);
     }
   }
-  const result = await solveLocally({ layout: l, zones, count: K, profiles: cameraProfiles ?? [], mode: 'positions' }, signal);
-  return { cameras: result.cameras, source: 'client', diagnostics: result.diagnostics };
+  const result = await solveLocally(
+    { layout: l, zones, count: K, profiles: cameraProfiles ?? [], mode: 'positions', recordTrace: options?.recordTrace },
+    signal,
+    undefined,
+    options?.onStep
+  );
+  return { cameras: result.cameras, source: 'client', diagnostics: result.diagnostics, ...(result.trace ? { trace: result.trace } : {}) };
 }
 
 export interface ImportedLayoutResponse {

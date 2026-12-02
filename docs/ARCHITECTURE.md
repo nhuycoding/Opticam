@@ -13,16 +13,17 @@ opticam/
 │   ├── requirements.txt        # Runtime dependencies
 │   ├── requirements-dev.txt    # Test dependencies
 │   └── tests/test_api.py       # API và optimizer tests
-├── data_samples/               # 18 layout mẫu (3 chuẩn + VN 01..VN 15 có polygon và người tĩnh)
+├── data_samples/               # 34 layout mẫu (28 m² – 10.000 m², 1–5 tầng)
 ├── docs/                       # User guide, architecture, formula, API, research
 ├── frontend/
 │   ├── experiments/run.ts       # E1/E2/E3 thực nghiệm tái lập
+│   ├── public/models/           # Model GLB CC0 Quaternius: cashier, shopper-1..3, chair, couch, table-round
 │   ├── src/
-│   │   ├── App.tsx              # Trạng thái ứng dụng, TutorialModal, CustomLayoutModal, vẽ tường & modal xác nhận
-│   │   ├── components/          # Inspector, CameraSchedule, ShelfTierFolders, SpotlightOverlay, TutorialModal, CustomLayoutModal, StudioSelect, Scorecard, BOM, Canvas
-│   │   ├── core/                # optics, optimizer, fixtures, craved, geometry, footprint, IO, BOM, API
-│   │   ├── data/presets.ts      # Đọc 18 preset JSON từ ../data_samples
-│   │   └── types.ts             # Layout, Camera, Obstacle, Fixture, ShelfTier, Score
+│   │   ├── App.tsx              # Trạng thái ứng dụng, TutorialModal, CustomLayoutModal, PresetPickerModal, vẽ tường & đa tầng
+│   │   ├── components/          # Inspector, CameraSchedule, ShelfTierFolders, PresetPickerModal, SmoothLoadingOverlay, OptVisualizerHud, SpotlightOverlay, TutorialModal, CustomLayoutModal, StudioSelect, Scorecard, BomModal, canvas/, three/
+│   │   ├── core/                # optics, optimizer, fixtures, craved, person, floors, geometry, footprint, eval.worker, asyncEval, IO, BOM, API
+│   │   ├── data/presets.ts      # Đọc 34 preset JSON từ ../data_samples
+│   │   └── types.ts             # Layout, Camera, Obstacle, Fixture, Person, RoomZone, ShelfTier, Score
 │   ├── package.json
 │   └── vite.config.ts           # Dev server :3000, proxy /api → :8000
 ├── legacy_pygame/               # Prototype cũ chỉ để tham khảo
@@ -38,20 +39,20 @@ opticam/
 
 ### Frontend
 
-- `App.tsx`: điều phối quy trình 2 bước (`Mặt bằng` → `Kết quả`), tour tương tác 6 bước (`TutorialModal` qua `?` / `opticam.tutorial.dismissed`), tạo layout tùy chỉnh (`CustomLayoutModal` + chế độ tự chấm đỉnh tường bao `polygon`), công cụ dựng vách ngăn `W` (`wall`), hộp thoại xác nhận trong ứng dụng (`pendingLayout`, `pendingConfirm`), chế độ đặt nội thất theo con trỏ (`PlacementDraft`), bố cục sidebar thiết lập `396 px` (`432 px` wide / `348 px` narrow) và so sánh trước/sau.
-- `components/canvas/`: ghép các Konva layer; render lưới/ảnh nền, heatmap DORI/rủi ro kèm gạch chéo cảnh báo ô khuất tầm tay (`1.0 m`), xem trước đoạn vách ngăn (`wall`) & đa giác tường bao (`polygon`), bóng xem trước ghost, tay kéo góc resize trực tiếp (`anchorTopLeft`), vật cản kèm hàng hóa mini, nhân vật `PersonNode`, camera/FOV, nhãn kệ xoay đứng `180°`, đo khoảng cách và tooltip PPM.
-- `components/CameraSchedule.tsx`: danh sách camera gọn bên cạnh sơ đồ, hỗ trợ thu gọn thành thanh mini `46 px` (`190 px` ↔ `46 px`).
+- `App.tsx`: điều phối quy trình 2 bước (`Mặt bằng` → `Kết quả`), đa tầng (`1–10` tầng qua `core/floors.ts`), tour tương tác 6 bước (`TutorialModal` qua `?` / `opticam.tutorial.dismissed`), chọn 34 mẫu mặt bằng (`PresetPickerModal`), tạo layout tùy chỉnh (`CustomLayoutModal` + chế độ tự chấm đỉnh tường bao `polygon`), công cụ dựng vách ngăn `W` (`wall`), hộp thoại xác nhận trong ứng dụng (`pendingLayout`, `pendingConfirm`), chế độ đặt nội thất theo con trỏ (`PlacementDraft`), bố cục sidebar thiết lập `396 px` (`432 px` wide / `348 px` narrow) và so sánh trước/sau.
+- `components/canvas/`: ghép các Konva layer (`OptiCamCanvas.tsx`, `BaseGridLayer.tsx`, `HeatmapLayer.tsx`, `ObstacleNode.tsx`, `FixtureArt.tsx`, `CameraNode.tsx`, `FovCone.tsx`, `PersonNode.tsx`); dùng `createHoverBus` (`useSyncExternalStore`) tách riêng `HoverCanvasLayer` & `HoverTooltipOverlay` để di chuột không render lại toàn `Stage`, giới hạn overscan canvas (`bufX <= 220`, `bufY <= 180`), cache `floorPolygon` cho `FovCone` và tính trước ô viền `boundarySubCells` kèm lọc AABB trong `HeatmapLayer`.
+- `components/CameraSchedule.tsx`, `SmoothLoadingOverlay.tsx` & `OptVisualizerHud.tsx`: danh sách camera thu gọn (`190 px` ↔ `46 px`), overlay tiến trình 60fps tách state (`rAF` + GPU `scaleX`), và HUD minh họa quá trình tối ưu từng bước.
 - `components/ShelfTierFolders.tsx`: giao diện folder xếp lớp theo từng tầng kệ (`zMin–zMax`), gán nhóm hàng từ `GOODS_CATALOG` và cảnh báo tầng `≤ 1.0 m`.
-- `components/SpotlightOverlay.tsx`, `TutorialModal.tsx` & `CustomLayoutModal.tsx`: overlay cắt vùng spotlight (`clip-path: polygon(evenodd, ...)`), bám kích thước qua `ResizeObserver`, thẻ hướng dẫn 6 bước tương tác (`01`–`06`), trình tạo mặt bằng mới (`Chữ nhật`, `Chữ L`, `Vát góc`, `Hình thang`, `Tự vẽ tường bao`, `Xoay 90°`) kèm tour 3 bước riêng.
+- `components/SpotlightOverlay.tsx`, `TutorialModal.tsx`, `PresetPickerModal.tsx` & `CustomLayoutModal.tsx`: overlay cắt vùng spotlight (`clip-path: polygon(evenodd, ...)`), thẻ hướng dẫn 6 bước (`01`–`06`), trình lọc & xem trước SVG 34 preset (`Nhỏ ≤80 m²`, `Vừa 81–999 m²`, `Đại siêu thị ≥1.000 m²`), và trình tạo mặt bằng mới (`Chữ nhật`, `Chữ L`, `Vát góc`, `Hình thang`, `Tự vẽ tường bao`, `Xoay 90°`) kèm tour 3 bước riêng.
 - `components/StudioSelect.tsx`: dropdown popover & segmented-pills thay thế `<select>` hệ điều hành trong thanh dự án, Inspector, cài đặt tối ưu và 3D.
-- `core/fixtures.ts` & `core/craved.ts`: catalog **13 loại nội thất** (15 mục gồm POS/Cửa), preset **S / M / L**, **16 nhóm hàng CRAVED** 6 trục và hàm tự động tổng hợp `riskCategory`/`riskWmax` từ tầng kệ.
-- `core/optics.ts`: phân vùng rủi ro, `dualPpmAt()` chia sẻ chung phép cắt 2D cho mặt (`1.6 m`) và tầm tay (`1.0 m`), mô hình phân bậc `DUAL_HEIGHT_SCORING`, tính `handCoverage` (`>= 62.5 PPM`), `headOnlyCells`/`headOnlyPct`, DORI và Scorecard.
-- `core/optimizer.ts`: sinh tập ứng viên tường/trần có giới hạn, cache PPM theo profile (`prepareCandidateGroups`), mặc định **`kpi_hybrid`** (Two-Stage KPI-Aware Greedy + Hinge Local Search với `lambdaHand = 0.50`), chế độ `dualHeight`, và `minimumCamerasForTargets()` giải độc lập theo từng `K`; `greedy`/`hybrid`/vét cạn phục vụ đối chứng.
-- `core/localSolver.ts` và `core/optimizer.worker.ts`: chạy thuật toán đã chọn, giảm camera và đối chứng trên Web Worker.
-- `components/PlanningSettings.tsx`, `NumberField.tsx` & `CameraCountOptimizer.tsx`: chọn nhanh cỡ mặt bằng (`5×12`, `8×8`, `10×6`, `12×8`), nút **`Xoay 90° (R↔D)`**, chỉnh kích thước phòng/lưới (`accordion-card` thu gọn)/chiều cao trần (quick pills + slider), phạm vi lắp (`Tường + trần` / `Chỉ tường` / `Chỉ trần` qua `segmented-pills`), thẻ bật/tắt `toggle-switch` **`Chống khuất tầm tay (1.0 m)`** và ngân sách camera `1–20`; `NumberField` tích hợp nút stepper `−/+` + đơn vị và commit giá trị trực tiếp khi đang nhập.
-- `components/three/`: `Store3D.tsx`, `Furniture3D.tsx` (`ItemShape` hàng hóa 3D theo loại hàng CRAVED), `PersonModel3D.tsx` (hình dáng người cải tiến), camera gắn tường/trần, lưới trần để nhấp lắp và kéo camera trên mặt phẳng cao độ.
+- `core/fixtures.ts`, `core/craved.ts`, `core/person.ts` & `core/floors.ts`: catalog **19 loại nội thất chuyên dụng** (`21` mục gồm `pos`/`entrance`), preset **S / M / L**, **16 nhóm hàng CRAVED** 6 trục tự động tổng hợp `riskCategory`/`riskWmax`, quy tắc đặt người (`MAX_PEOPLE = 250` người/tầng, hỗ trợ ghế ngồi `isSeatableFixture` và giữ `role: 'cashier' | 'shopper'` trong `core/io.ts`), và ghép tầng / cầu thang liên thông.
+- `core/optics.ts`: phân vùng rủi ro, `dualPpmAt()` chia sẻ chung phép cắt 2D cho mặt (`1.6 m`) và tầm tay (`1.0 m`), mô hình phân bậc `DUAL_HEIGHT_SCORING` (`redFaceShare = 0.65`, `yellowFaceShare = 0.65`, lọc khe hẹp `< 0.56 m` / hốc kín `< 4 m²`), tính `handCoverage` (`>= 62.5 PPM`), `headOnlyCells`/`headOnlyPct`, DORI và Scorecard.
+- `core/optimizer.ts`: sinh tập ứng viên tường/trần/lối đi (`aisleAnchors`) có giới hạn (`1.5M` cho `K < 4`, mở rộng `2.4M` kèm bucketing profile, checkerboard stagger và spatial dispersion cho `K >= 4..100+`), mặc định **`kpi_hybrid`** (Two-Stage KPI-Aware Greedy + Hinge Local Search với `lambdaHand = 0.85`, `lambdaHeadOnly = 0.35`), chế độ `dualHeight`, và `minimumCamerasForTargets()` giải độc lập theo từng `K` đáp ứng đồng thời `Đỏ ≥ 95%`, `Vàng ≥ 80%`, `Tầm tay ≥ 80%`.
+- `core/asyncEval.ts`, `core/eval.worker.ts`, `core/localSolver.ts` và `core/optimizer.worker.ts`: tính heatmap DORI/rủi ro và chạy thuật toán tối ưu bất đồng bộ trên Web Worker.
+- `components/PlanningSettings.tsx`, `NumberField.tsx` & `CameraCountOptimizer.tsx`: chọn nhanh cỡ mặt bằng (`5×12`, `8×8`, `10×6`, `12×8`), nút **`Xoay 90° (R↔D)`**, chỉnh kích thước phòng (`3–150 m`, `MAX_CELLS = 12,000`)/lưới/chiều cao trần, phạm vi lắp (`Tường + trần` / `Chỉ tường` / `Chỉ trần`), bật/tắt **`Chống khuất tầm tay (1.0 m)`** và ngân sách camera `K = 1..999`; `NumberField` commit giá trị trực tiếp khi đang nhập.
+- `components/three/`: `Store3D.tsx`, `StoreScene.tsx`, `Fixtures3D.tsx` (kệ, tủ lạnh, cửa riêng tư + wall header tự động, gộp `FloorShelfPriceTags3D` toàn tầng, siết `castShadow`), `ShelfProducts3D.tsx` (`FloorShelfProducts3D` gộp 5 draw call/tầng + culling hàng sau + lọ `LatheGeometry`), `PersonGlbModel3D.tsx` + `PersonProps3D.tsx` + `PersonModel3D.tsx` (nhân vật `.glb` có xương ngón tay/tay cầm prop, cache grip & giảm nhịp frame ở xa `> 14 m`), `StaticGlbModel3D.tsx` (`chair`/`couch`/`table-round`), `renderPool.ts`, `visibilityEngine.ts` (LOD/frustum/occlusion culling, `high.maxAisleLights = 2`), `N8AO halfRes` + `Bloom` `levels={3}`, camera gắn tường/trần và kéo vật thể 3D.
 - `three/CameraImageEffect.tsx`, `ObservationMaterials.ts` và `cameraVisibility.ts`:
-  atlas độ sâu theo camera, kiểm tra bề mặt nhìn thấy gắn vào hình học, pixel theo PPM.
+  atlas độ sâu theo camera (tối đa `256` camera), kiểm tra bề mặt nhìn thấy gắn vào hình học, pixel theo PPM.
   Atlas cập nhật khi camera/nội thất/người/trần thay đổi, tái sử dụng khi xoay tổng thể.
   Trần hiện trong POV, ẩn tổng thể và vẫn hiện trong lượt dựng atlas.
 - `core/api.ts`: chuyển layout/ma trận thành payload, gửi `POST /api/v1/optimize`,
@@ -62,9 +63,9 @@ opticam/
 
 ### Backend
 
-- `main.py`: FastAPI app, validation Pydantic (`algorithm` mặc định `kpi_hybrid`, `dualHeight: bool = False`), route, lưu file, xuất BOM/bundle (chấp nhận trường `fixture` và `tiers` trên vật cản).
-- `greedy_optimizer.py`: biên dịch trước vật cản/lượng giác, lối tắt đa giác lồi, đánh giá thưa theo tuple `nz_dual`, hỗ trợ `greedy`/`hybrid`/`kpi_hybrid` và chấm điểm phân bậc 2 cao độ `DUAL_HEIGHT_SCORING` (`dual_height` + `lambda_hand = 0.50`).
-- `tests/test_api.py`, `test_ceiling_optimizer.py`, `test_retail_layouts.py`: 62 tests kiểm tra API, đối chứng parity TS–Python (gồm `kpi_hybrid` và `dual_height`), trần nhà và 15 mẫu bán lẻ Việt Nam.
+- `main.py`: FastAPI app, validation Pydantic (`0 < widthM, heightM <= 150`, `cameraBudgetK >= 1`, `algorithm` mặc định `kpi_hybrid`, `dualHeight: bool = False`), route, lưu file, xuất BOM/bundle (chấp nhận trường `fixture`, `tiers`, `floors`, `people`).
+- `greedy_optimizer.py`: biên dịch trước vật cản/lượng giác, lối tắt đa giác lồi, đánh giá thưa theo tuple `nz_dual`, hỗ trợ `greedy`/`hybrid`/`kpi_hybrid` (`lambda_hand`, `lambda_ho`, spatial spread) và chấm điểm phân bậc 2 cao độ `DUAL_HEIGHT_SCORING`.
+- `tests/test_api.py`, `test_ceiling_optimizer.py`, `test_retail_layouts.py`: bộ test kiểm tra API, đối chứng parity TS–Python (gồm `kpi_hybrid` và `dual_height`), trần nhà và các mẫu bán lẻ.
 - `storage/layouts/`: mặc định lưu layout qua API; thư mục được tạo khi có request Save.
 
 ## Luồng dữ liệu chính

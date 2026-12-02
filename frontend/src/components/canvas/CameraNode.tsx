@@ -19,13 +19,21 @@ interface Props {
 /** Shared mounting rules keep wall cameras on the boundary and ceiling cameras inside the shop. */
 export const CameraNode = memo(function CameraNode({ floorPolygon, targetHeight = 1.6, ceilingHeight, obstacles = [], labelScale = 1, number, cam, ppm, roomW, roomH, grid, selected, onSelect, onCamera }: Props) {
   const lastValid = useRef(cam);
+  const polyCacheRef = useRef<{ src?: [number, number][]; ppm: number; mapped?: [number, number][] }>({ ppm: -1 });
+  if (polyCacheRef.current.src !== floorPolygon || polyCacheRef.current.ppm !== ppm) {
+    polyCacheRef.current = {
+      src: floorPolygon,
+      ppm,
+      mapped: floorPolygon?.map(([x, y]) => [x * ppm, y * ppm]),
+    };
+  }
   const layout: Layout = { version: '1', name: '', widthM: roomW, heightM: roomH, gridM: grid, pixelsPerMeter: ppm,
     targetHeight, ceilingHeight, floorPolygon, obstacles, cameras: [cam], risk: {}, riskStrokes: [] };
   const cx = cam.x * ppm, cy = cam.y * ppm, a = (cam.pan * Math.PI) / 180;
   const hx = cx + HANDLE * Math.cos(a), hy = cy + HANDLE * Math.sin(a);
   return (
     <Group>
-      <FovCone camera={cam} ppm={ppm} targetHeight={targetHeight} roomWidthPx={roomW * ppm} roomHeightPx={roomH * ppm} floorPolygon={floorPolygon?.map(([x, y]) => [x * ppm, y * ppm])} selected={selected} />
+      <FovCone camera={cam} ppm={ppm} targetHeight={targetHeight} roomWidthPx={roomW * ppm} roomHeightPx={roomH * ppm} floorPolygon={polyCacheRef.current.mapped} selected={selected} />
       {cameraMount(cam) === 'ceiling' ? (
         <Group x={cx} y={cy} scaleX={labelScale} scaleY={labelScale} rotation={cam.pan} listening={false}>
           <Circle radius={15.5} fill="#eef1ea" stroke="#5f7154" strokeWidth={1.1} />

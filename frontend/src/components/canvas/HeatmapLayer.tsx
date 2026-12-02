@@ -1,10 +1,10 @@
 import { floorOutline, pointInFloor } from '../../core/footprint';
 import { distToObs } from '../../core/geometry';
 import { traceOutline } from './planDrawing';
-import { memo, useLayoutEffect, useRef } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import type Konva from 'konva';
 import { Group, Layer, Shape } from 'react-konva';
-import type { Cell, Layout } from '../../types';
+import type { Cell, Layout, Obstacle } from '../../types';
 import { PlanAnnotationsLayer } from './PlanAnnotationsLayer';
 import { DORI_COLOR, PAD, priorityBand, riskColor, shouldShowRiskWeight, type PriorityBand, type ViewMode } from './shared';
 import { useOptRevealState } from '../SmoothLoadingOverlay';
@@ -20,14 +20,95 @@ const WAVE_PARTICLES = Array.from({ length: 24 }, (_, i) => ({
 }));
 
 /** LAYER 2 — Heatmap DORI / Ma trận rủi ro. Một Shape duy nhất; đo thời gian vẽ vào drawMsRef (KPI ≤ 200 ms). */
-export const HeatmapLayer = memo(function HeatmapLayer({ layout, cells, cellPx, view, drawMsRef, riskFilter, focusCell, showBoundaries, zoom, numberMasks }: {
+export const HeatmapLayer = memo(function HeatmapLayer({ layout, cells, cellPx, view, drawMsRef, riskFilter, focusCell, showBoundaries, zoom, numberMasks, offsetX = 0, offsetY = 0 }: {
   layout: Layout;
   cells: Cell[]; cellPx: number; view: ViewMode; drawMsRef: { current: number };
   riskFilter: PriorityBand | null;
   focusCell: { r: number; c: number } | null; showBoundaries: boolean; zoom: number;
   numberMasks: { x: number; y: number; width: number; height: number }[];
+  offsetX?: number; offsetY?: number;
 }) {
-  const cellsByPosition = new Map(cells.map((cell) => [`${cell.r}_${cell.c}`, cell]));
+  const cellsByPosition = useMemo(
+    () => new Map(cells.map((cell) => [`${cell.r}_${cell.c}`, cell])),
+    [cells]
+  );
+  const boundarySubCells = useMemo(() => {
+    const pickOpenNeighbor = (r: number, c: number, sr: number, sc: number): Cell | undefined => {
+      const dr = sr === 0 ? -1 : sr === 2 ? 1 : 0;
+      const dc = sc === 0 ? -1 : sc === 2 ? 1 : 0;
+      const candidates = [
+        dc !== 0 ? cellsByPosition.get(`${r}_${c + dc}`) : undefined,
+        dr !== 0 ? cellsByPosition.get(`${r + dr}_${c}`) : undefined,
+        dr !== 0 && dc !== 0 ? cellsByPosition.get(`${r + dr}_${c + dc}`) : undefined,
+        cellsByPosition.get(`${r}_${c - 1}`),
+        cellsByPosition.get(`${r}_${c + 1}`),
+        cellsByPosition.get(`${r - 1}_${c}`),
+        cellsByPosition.get(`${r + 1}_${c}`),
+      ];
+      return candidates.find((n) => n && !n.solid);
+    };
+
+    const nearRadius = Math.max(layout.gridM * 0.9, 0.25);
+    const nonMonitorRooms = (layout.rooms ?? []).filter((rm) => !rm.monitor);
+    const solidObstacles = layout.obstacles
+      .filter((o) => o.type !== 'entrance')
+      .map((o) => {
+        if (o.polygon && o.polygon.length >= 3) {
+          return { o, minX: -Infinity, maxX: Infinity, minY: -Infinity, maxY: Infinity };
+        }
+        if (o.angle) {
+          const pad = Math.hypot(o.w, o.h) * 0.5 + nearRadius;
+          const ox = o.x + o.w / 2;
+          const oy = o.y + o.h / 2;
+          return { o, minX: ox - pad, maxX: ox + pad, minY: oy - pad, maxY: oy + pad };
+        }
+        return {
+          o,
+          minX: o.x - nearRadius,
+          maxX: o.x + o.w + nearRadius,
+          minY: o.y - nearRadius,
+          maxY: o.y + o.h + nearRadius,
+        };
+      });
+
+    const fills: Array<{ gridC: number; gridR: number; neighbor: Cell }> = [];
+    for (const c of cells) {
+      if (!c.solid) continue;
+      const left = cellsByPosition.get(`${c.r}_${c.c - 1}`);
+      const right = cellsByPosition.get(`${c.r}_${c.c + 1}`);
+      const up = cellsByPosition.get(`${c.r - 1}_${c.c}`);
+      const down = cellsByPosition.get(`${c.r + 1}_${c.c}`);
+      const hasOpenAdj =
+        (left !== undefined && !left.solid) ||
+        (right !== undefined && !right.solid) ||
+        (up !== undefined && !up.solid) ||
+        (down !== undefined && !down.solid);
+      if (!hasOpenAdj) continue;
+
+      const cx = (c.c + 0.5) * layout.gridM;
+      const cy = (c.r + 0.5) * layout.gridM;
+      const nearObs: Obstacle[] = [];
+      for (const entry of solidObstacles) {
+        if (cx < entry.minX || cx > entry.maxX || cy < entry.minY || cy > entry.maxY) continue;
+        if (distToObs(cx, cy, entry.o) <= nearRadius) nearObs.push(entry.o);
+      }
+      if (nearObs.length === 0) continue;
+
+      for (let sr = 0; sr < 3; sr++) {
+        for (let sc = 0; sc < 3; sc++) {
+          const sx = (c.c + (sc + 0.5) / 3) * layout.gridM;
+          const sy = (c.r + (sr + 0.5) / 3) * layout.gridM;
+          if (layout.floorPolygon && !pointInFloor([sx, sy], layout.floorPolygon)) continue;
+          if (nonMonitorRooms.some((rm) => pointInFloor([sx, sy], rm.polygon))) continue;
+          if (nearObs.some((o) => distToObs(sx, sy, o) < 1e-9)) continue;
+          const neighbor = pickOpenNeighbor(c.r, c.c, sr, sc);
+          if (!neighbor) continue;
+          fills.push({ gridC: c.c + sc / 3, gridR: c.r + sr / 3, neighbor });
+        }
+      }
+    }
+    return fills;
+  }, [cells, cellsByPosition, layout.obstacles, layout.floorPolygon, layout.rooms, layout.gridM]);
   const layerRef = useRef<Konva.Layer>(null);
   const clipGroupRef = useRef<Konva.Group>(null);
   const cacheGroupRef = useRef<Konva.Group>(null);
@@ -50,7 +131,7 @@ export const HeatmapLayer = memo(function HeatmapLayer({ layout, cells, cellPx, 
     } catch {
       // Ignore headless/JSDOM canvas cache errors in tests.
     }
-  }, [layout, cells, cellPx, view, riskFilter, focusCell, showBoundaries, zoom, numberMasks, W, H]);
+  }, [layout, cells, cellPx, view, riskFilter, focusCell, showBoundaries, zoom, numberMasks, W, H, boundarySubCells]);
 
   useLayoutEffect(() => {
     const layer = layerRef.current;
@@ -132,7 +213,7 @@ export const HeatmapLayer = memo(function HeatmapLayer({ layout, cells, cellPx, 
   }, [view, holdReveal, optRevealSeq, W, H, revealDurationMs]);
 
   return (
-    <Layer ref={layerRef} x={PAD} y={PAD} listening={false}>
+    <Layer ref={layerRef} x={PAD + offsetX} y={PAD + offsetY} listening={false}>
       <Group ref={clipGroupRef}>
         <Group ref={cacheGroupRef} clipFunc={ctx => traceOutline(ctx, floorOutline(layout), layout.pixelsPerMeter)}><Shape visible={view !== 'off'} sceneFunc={(ctx) => {
         const t0 = performance.now();
@@ -231,62 +312,28 @@ export const HeatmapLayer = memo(function HeatmapLayer({ layout, cells, cellPx, 
         }
         // Sub-grid 3x3 visual fill for partial boundary cells around furniture so aisles have no patchy holes
         const subStepPx = cellPx / 3;
-        const pickOpenNeighbor = (r: number, c: number, sr: number, sc: number): Cell | undefined => {
-          const dr = sr === 0 ? -1 : sr === 2 ? 1 : 0;
-          const dc = sc === 0 ? -1 : sc === 2 ? 1 : 0;
-          const candidates = [
-            dc !== 0 ? cellsByPosition.get(`${r}_${c + dc}`) : undefined,
-            dr !== 0 ? cellsByPosition.get(`${r + dr}_${c}`) : undefined,
-            dr !== 0 && dc !== 0 ? cellsByPosition.get(`${r + dr}_${c + dc}`) : undefined,
-            cellsByPosition.get(`${r}_${c - 1}`),
-            cellsByPosition.get(`${r}_${c + 1}`),
-            cellsByPosition.get(`${r - 1}_${c}`),
-            cellsByPosition.get(`${r + 1}_${c}`),
-          ];
-          return candidates.find((n) => n && !n.solid);
-        };
-        const nearRadius = Math.max(layout.gridM * 0.9, 0.25);
-        for (const c of cells) {
-          if (!c.solid) continue;
-          const hasOpenAdj =
-            (cellsByPosition.get(`${c.r}_${c.c - 1}`) && !cellsByPosition.get(`${c.r}_${c.c - 1}`)!.solid) ||
-            (cellsByPosition.get(`${c.r}_${c.c + 1}`) && !cellsByPosition.get(`${c.r}_${c.c + 1}`)!.solid) ||
-            (cellsByPosition.get(`${c.r - 1}_${c.c}`) && !cellsByPosition.get(`${c.r - 1}_${c.c}`)!.solid) ||
-            (cellsByPosition.get(`${c.r + 1}_${c.c}`) && !cellsByPosition.get(`${c.r + 1}_${c.c}`)!.solid);
-          if (!hasOpenAdj) continue;
-          const cx = (c.c + 0.5) * layout.gridM;
-          const cy = (c.r + 0.5) * layout.gridM;
-          const nearObs = layout.obstacles.filter((o) => o.type !== 'entrance' && distToObs(cx, cy, o) <= nearRadius);
-          if (nearObs.length === 0) continue;
-          for (let sr = 0; sr < 3; sr++) for (let sc = 0; sc < 3; sc++) {
-            const sx = (c.c + (sc + 0.5) / 3) * layout.gridM;
-            const sy = (c.r + (sr + 0.5) / 3) * layout.gridM;
-            if (layout.floorPolygon && !pointInFloor([sx, sy], layout.floorPolygon)) continue;
-            if (layout.rooms?.some((rm) => !rm.monitor && pointInFloor([sx, sy], rm.polygon))) continue;
-            if (nearObs.some((o) => distToObs(sx, sy, o) < 1e-9)) continue;
-            const neighbor = pickOpenNeighbor(c.r, c.c, sr, sc);
-            if (!neighbor) continue;
-            if (view === 'dori') {
-              const fill = DORI_COLOR[neighbor.dori];
-              if (fill !== lastFill) {
-                ctx.setAttr('fillStyle', fill);
-                lastFill = fill;
-              }
-            } else {
-              const band = priorityBand(neighbor.w);
-              const alpha = riskFilter && band !== riskFilter ? 0.12 : 1;
-              if (alpha !== lastAlpha) {
-                ctx.setAttr('globalAlpha', alpha);
-                lastAlpha = alpha;
-              }
-              const fill = riskColor(neighbor.w);
-              if (fill !== lastFill) {
-                ctx.setAttr('fillStyle', fill);
-                lastFill = fill;
-              }
+        for (const item of boundarySubCells) {
+          const { neighbor } = item;
+          if (view === 'dori') {
+            const fill = DORI_COLOR[neighbor.dori];
+            if (fill !== lastFill) {
+              ctx.setAttr('fillStyle', fill);
+              lastFill = fill;
             }
-            ctx.fillRect((c.c + sc / 3) * cellPx, (c.r + sr / 3) * cellPx, subStepPx + 0.4, subStepPx + 0.4);
+          } else {
+            const band = priorityBand(neighbor.w);
+            const alpha = riskFilter && band !== riskFilter ? 0.12 : 1;
+            if (alpha !== lastAlpha) {
+              ctx.setAttr('globalAlpha', alpha);
+              lastAlpha = alpha;
+            }
+            const fill = riskColor(neighbor.w);
+            if (fill !== lastFill) {
+              ctx.setAttr('fillStyle', fill);
+              lastFill = fill;
+            }
           }
+          ctx.fillRect(item.gridC * cellPx, item.gridR * cellPx, subStepPx + 0.4, subStepPx + 0.4);
         }
         if (lastAlpha !== 1) ctx.setAttr('globalAlpha', 1);
         drawMsRef.current = performance.now() - t0;

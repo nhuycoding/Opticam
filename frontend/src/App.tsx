@@ -1,5 +1,5 @@
 import { floorArea, validateFloorPolygon } from './core/footprint';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type Konva from 'konva';
 import { ArrowLeft, Box, BrickWall, ChevronDown, ChevronRight, Camera as CameraIcon, MousePointer2, Columns3, Monitor, DoorOpen, UserRound, Ruler, Undo2, Redo2, RotateCw, Trash2, Download, ScanLine, Grid2X2, Crosshair, Layers, ShieldCheck, Eraser, Map, HelpCircle, Plus, FileJson, ImageDown, FolderOpen, Wand2, Gauge, SlidersHorizontal, FilePlus2, Target } from 'lucide-react';
 import { TutorialModal, type TutorialStep } from './components/TutorialModal';
@@ -30,23 +30,25 @@ import '@fontsource/be-vietnam-pro/latin-500.css';
 import '@fontsource/be-vietnam-pro/latin-600.css';
 import '@fontsource/lora/latin-400.css';
 import '@fontsource/lora/vietnamese-400.css';
-import { OptiCamCanvas } from './components/canvas/OptiCamCanvas';
+import { OptiCamCanvas, type ActiveFloorMeta, type ExtraFloorView, type OptAnimOverlay } from './components/canvas/OptiCamCanvas';
 import { DORI_COLOR, PAD, priorityBand, type PriorityBand, type Segment, type Selection, type Tool, type ViewMode } from './components/canvas/shared';
 import { Inspector } from './components/Inspector';
 import { BomModal } from './components/BomModal';
 import { PresetPickerModal } from './components/PresetPickerModal';
 import { SmoothLoadingOverlay, SmoothProgressView, publishLoadingSlot } from './components/SmoothLoadingOverlay';
+import { OptVisualizerHud, type OptHudState } from './components/OptVisualizerHud';
 import { Scorecard, type RiskMetrics } from './components/Scorecard';
 import { PRESETS, withManualCams } from './data/presets';
 import { buildZones, evaluate, RISK_DEFAULTS, SHELF_RISK_PROFILES } from './core/optics';
-import { makeCamera, manualFourCorners } from './core/optimizer';
+import { aggregateFloorRiskMetrics, aggregateFloorScores, allocateCameraBudget, computeFloorOffsets, createNextFloorLayout, type FloorState } from './core/floors';
+import { makeCamera, manualFourCorners, placeBatchSize, type OptTraceStep } from './core/optimizer';
 import { solveLocally } from './core/localSolver';
 import { evaluateInWorker } from './core/asyncEval';
 import { requestOptimize } from './core/api';
 import { addObstacle, buildCustomLayout, makePlacementDraft, moveObstacle, removeObstacle, resizeObstacle, resizeRoom, rotateLayout90, rotateObstacle, type PlacementDraft } from './core/editor';
 import { exportBundle, download, parseBundle } from './core/io';
 import { snapAngle, wallAnchors, type Pt } from './core/geometry';
-import { canPlacePerson, MAX_PEOPLE } from './core/person';
+import { canPlacePerson, findCashierSpot, MAX_PEOPLE } from './core/person';
 import { SceneInspector } from './components/three/SceneInspector';
 import { SceneBoundary } from './components/three/SceneBoundary';
 import { CameraSchedule } from './components/CameraSchedule';
@@ -55,7 +57,7 @@ import { canPlaceCeilingCamera, ceilingInsertionPoint, placeEditedCamera } from 
 import { PlanningSettings } from './components/PlanningSettings';
 import { CAMERA_OPTIMIZATION_FORM, CameraCountOptimizer } from './components/CameraCountOptimizer';
 import { BatchCameraSettings, type DefaultCameraSpec } from './components/BatchCameraSettings';
-import type { Camera, Fixture, Layout, Obstacle, ObsType, Person, RiskStroke, RoomZone, Score, ShelfRiskCategory, Weight } from './types';
+import type { Camera, Cell, Fixture, Layout, Obstacle, ObsType, Person, RiskStroke, RoomZone, Score, ShelfRiskCategory, Weight } from './types';
 
 const Store3D = lazy(() => import('./components/three/Store3D'));
 
@@ -76,6 +78,12 @@ const STEPS = [
   { id: 'plan', title: 'Mặt bằng', icon: Map },
   { id: 'results', title: 'Kết quả', icon: ScanLine },
 ] as const;
+const DORI_STEPS = ['Phân tích lưới', 'Tính PPM & tầm tay', 'Phủ bản đồ DORI'] as const;
+const SWITCH_STEPS = ['Nạp mặt bằng', 'Dựng 2.5D', 'Tính vùng phủ'] as const;
+const PNG_STEPS = ['Chuẩn bị bản vẽ', 'Kết xuất PNG', 'Hoàn tất'] as const;
+const JSON_STEPS = ['Đọc tệp JSON', 'Khởi tạo mặt bằng'] as const;
+const WARMUP_3D_STEPS = ['Nạp mô hình 3D', 'Vật liệu bề mặt', 'Dựng nội thất', 'Sản phẩm & ánh sáng'] as const;
+const FLOOR_SWITCH_3D_STEPS = ['Chuyển mặt bằng tầng', 'Dựng nội thất 3D', 'Hoàn thiện góc nhìn'] as const;
 type Step = typeof STEPS[number]['id'];
 type PlanGroup = 'room' | 'furniture' | 'priority' | 'camera';
 
@@ -188,13 +196,33 @@ export default function App() {
   const [step, setStep] = useState<Step>('plan');
   const [group, setGroup] = useState<PlanGroup | null>(null);
   const isPlanning = step === 'plan';
-  const [comparison, setComparison] = useState<{ before: Layout; after: Layout; score: Score } | null>(null);
+  const [comparison, setComparison] = useState<{ before: Layout; after: Layout; score: Score; beforeCombined?: Score; beforeFloors?: FloorState[]; afterFloors?: FloorState[] } | null>(null);
   const [showBefore, setShowBefore] = useState(false);
   const [brush, setBrush] = useState<Weight | null>(null);
   const [riskFilter, setRiskFilter] = useState<PriorityBand | null>(null);
   const [focusCell, setFocusCell] = useState<{ r: number; c: number } | null>(null);
   const [sel, setSel] = useState<Selection>(null);
   const [people, setPeople] = useState<Person[]>(() => structuredClone(PRESETS[0].people ?? []));
+  const [floors, setFloors] = useState<FloorState[]>(() => [{ id: 'floor-1', name: 'Tầng 1', layout, people }]);
+  const [activeFloorIndex, setActiveFloorIndex] = useState(0);
+  const [focusAllFloors, setFocusAllFloors] = useState(false);
+  const [resultsTab, setResultsTab] = useState<'all' | number>('all');
+  const [doriRevealCount, setDoriRevealCount] = useState<number | null>(null);
+  const [doriRunSeq, setDoriRunSeq] = useState(0);
+  const [floorBudgetOverrides, setFloorBudgetOverrides] = useState<Record<number, number>>({});
+  const floorsRef = useRef(floors);
+  floorsRef.current = floors;
+  const activeFloorIndexRef = useRef(activeFloorIndex);
+  activeFloorIndexRef.current = activeFloorIndex;
+  const floorSeqRef = useRef(1);
+  const floorEvalCacheRef = useRef(new WeakMap<Layout, { zones: ReturnType<typeof buildZones>; cells: ReturnType<typeof evaluate>['cells']; score: Score; manual: Score; riskWeight: number }>());
+  useEffect(() => {
+    setFloors((prev) => {
+      const cur = prev[activeFloorIndex];
+      if (!cur || (cur.layout === layout && cur.people === people)) return prev;
+      return prev.map((f, idx) => (idx === activeFloorIndex ? { ...f, layout, people } : f));
+    });
+  }, [activeFloorIndex, layout, people]);
   const [grid, setGrid] = useState(true), [anchors, setAnchors] = useState(false), [bom, setBom] = useState(false);
   const [defaultCamSpec, setDefaultCamSpec] = useState<DefaultCameraSpec>({ res: 2560, fov: 85, range: 12, model: 'OptiCam IP 4MP 1440p' });
   const [catalogGroup, setCatalogGroup] = useState<'all' | FixtureGroup>('all');
@@ -251,9 +279,12 @@ export default function App() {
   const [messageTone, setMessageTone] = useState<'success' | 'error'>('success');
   const optimizationController = useRef<AbortController | null>(null);
   const pendingOptRevealRef = useRef<Layout | null>(null);
+  const optSkipRef = useRef(false);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   const [optimizing, setOptimizing] = useState(false);
+  const [optHud, setOptHud] = useState<OptHudState | null>(null);
+  const [optAnim, setOptAnim] = useState<OptAnimOverlay | null>(null);
   const [undoReady, setUndoReady] = useState(false), [redoReady, setRedoReady] = useState(false);
   const [tool, setTool] = useState<Tool>('select'), [measure, setMeasure] = useState<Segment>(null);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
@@ -311,30 +342,40 @@ export default function App() {
   );
   const [workerEval, setWorkerEval] = useState<{ key: Layout; zones: ReturnType<typeof buildZones>; cells: ReturnType<typeof evaluate>['cells']; score: Score; manual: Score } | null>(null);
   const syncEval = useMemo(() => {
+    const cached = floorEvalCacheRef.current.get(layout);
+    if (cached) {
+      return { zones: cached.zones, cells: cached.cells, score: cached.score, manual: cached.manual };
+    }
     if (isHeavyEval) return null;
     const z = buildZones(layout);
     const ev = evaluate(layout, z);
     const m = evaluate({ ...layout, cameras: manualFourCorners(layout) }, z).score;
+    const riskWeight = z.reduce((sum, cell) => sum + (cell.solid ? 0 : cell.w), 0);
+    floorEvalCacheRef.current.set(layout, { zones: z, cells: ev.cells, score: ev.score, manual: m, riskWeight });
     return { zones: z, cells: ev.cells, score: ev.score, manual: m };
   }, [isHeavyEval, layout]);
 
   useEffect(() => {
-    if (!isHeavyEval) {
+    if (!isHeavyEval || floorEvalCacheRef.current.has(layout)) {
       publishLoadingSlot('eval', null);
       return;
     }
     let cancelled = false;
     const slowTimer = window.setTimeout(() => {
-      if (!cancelled) publishLoadingSlot('eval', { label: 'Đang phân tích lưới & vùng phủ…', pct: 48 });
+      if (!cancelled) publishLoadingSlot('eval', { steps: DORI_STEPS, activeStep: 0, label: 'Đang phân tích lưới & vùng phủ…', pct: 24 });
     }, 60);
-    evaluateInWorker(layout)
+    evaluateInWorker(layout, (p) => {
+      if (!cancelled) publishLoadingSlot('eval', { steps: DORI_STEPS, activeStep: p.stage, label: p.label, pct: p.pct });
+    })
       .then((res) => {
         if (cancelled) return;
         window.clearTimeout(slowTimer);
         publishLoadingSlot('eval', null);
+        const riskWeight = res.zones.reduce((sum, cell) => sum + (cell.solid ? 0 : cell.w), 0);
+        floorEvalCacheRef.current.set(layout, { zones: res.zones, cells: res.cells, score: res.score, manual: res.manual, riskWeight });
         setWorkerEval({ key: layout, zones: res.zones, cells: res.cells, score: res.score, manual: res.manual });
         if (pendingOptRevealRef.current === layout) {
-          publishLoadingSlot('opt', { label: 'Đang hiển thị kết quả DORI…', pct: 85 });
+          publishLoadingSlot('opt', { steps: DORI_STEPS, activeStep: 2, label: 'Đang phủ bản đồ DORI lên mặt bằng…', pct: 85 });
           const raf = typeof window.requestAnimationFrame === 'function' ? window.requestAnimationFrame : (fn: FrameRequestCallback) => window.setTimeout(fn, 16);
           raf(() => raf(() => {
             if (pendingOptRevealRef.current === layout) {
@@ -381,6 +422,169 @@ export default function App() {
     };
   }, [cells]);
 
+  const getCachedFloorEval = useCallback((floorLayout: Layout) => {
+    const cached = floorEvalCacheRef.current.get(floorLayout);
+    if (cached) return cached;
+    const z = buildZones(floorLayout);
+    const ev = evaluate(floorLayout, z);
+    const m = evaluate({ ...floorLayout, cameras: manualFourCorners(floorLayout) }, z).score;
+    const riskWeight = z.reduce((sum, cell) => sum + (cell.solid ? 0 : cell.w), 0);
+    const entry = { zones: z, cells: ev.cells, score: ev.score, manual: m, riskWeight };
+    floorEvalCacheRef.current.set(floorLayout, entry);
+    return entry;
+  }, []);
+
+  const prevViewForDoriRef = useRef<ViewMode>(view);
+  const prevDoriRunSeqRef = useRef(0);
+  useEffect(() => {
+    const enteredDori = view === 'dori' && prevViewForDoriRef.current !== 'dori';
+    const optRequestedDori = view === 'dori' && doriRunSeq !== prevDoriRunSeqRef.current;
+    prevViewForDoriRef.current = view;
+    prevDoriRunSeqRef.current = doriRunSeq;
+
+    if (view !== 'dori' || floors.length <= 1 || import.meta.env.MODE === 'test') {
+      setDoriRevealCount(null);
+      publishLoadingSlot('dori-floors', null);
+      return;
+    }
+    if (!enteredDori && !optRequestedDori) return;
+
+    let cancelled = false;
+    const timers: number[] = [];
+    const snapshot = floorsRef.current;
+    const steps = snapshot.map((f) => `Phủ DORI · ${f.name}`);
+    setDoriRevealCount(0);
+
+    const delay = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const id = window.setTimeout(resolve, ms);
+        timers.push(id);
+      });
+
+    const run = async () => {
+      for (let i = 0; i < snapshot.length; i++) {
+        if (cancelled) return;
+        const f = snapshot[i];
+        publishLoadingSlot('dori-floors', {
+          steps,
+          activeStep: i,
+          label: `Đang chạy DORI ${f.name} (${i + 1}/${snapshot.length})…`,
+          pct: Math.max(12, Math.round(((i + 0.45) / snapshot.length) * 85)),
+        });
+        if (i !== activeFloorIndexRef.current) {
+          getCachedFloorEval(f.layout);
+        }
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+        await delay(280);
+        if (cancelled) return;
+        setDoriRevealCount(i + 1);
+      }
+      await delay(140);
+      if (cancelled) return;
+      setDoriRevealCount(null);
+      publishLoadingSlot('dori-floors', null);
+    };
+
+    void run();
+    return () => {
+      cancelled = true;
+      timers.forEach((id) => window.clearTimeout(id));
+      publishLoadingSlot('dori-floors', null);
+    };
+  }, [view, doriRunSeq, floors.length, getCachedFloorEval]);
+
+  const floorOffsets = useMemo(() => computeFloorOffsets(floors), [floors]);
+  const activeOffset = floorOffsets[activeFloorIndex] ?? { floorIndex: 0, xM: 0, yM: 0, widthM: layout.widthM, heightM: layout.heightM };
+  const activeRiskWeight = useMemo(() => zones.reduce((sum, z) => sum + (z.solid ? 0 : z.w), 0), [zones]);
+
+  const allFloorSummaries = useMemo(() => (
+    floors.map((f, idx) => {
+      if (idx === activeFloorIndex) {
+        return { floorIndex: idx, id: f.id, name: f.name, cells, score, manual, risk: riskMetrics };
+      }
+      const ev = getCachedFloorEval(f.layout);
+      return {
+        floorIndex: idx,
+        id: f.id,
+        name: f.name,
+        cells: ev.cells,
+        score: ev.score,
+        manual: ev.manual,
+        risk: aggregateFloorRiskMetrics([ev.cells]),
+      };
+    })
+  ), [floors, activeFloorIndex, cells, score, manual, riskMetrics, getCachedFloorEval]);
+
+  const combinedFloorScore = useMemo(
+    () => (floors.length > 1 ? aggregateFloorScores(allFloorSummaries.map((f) => f.score)) : score),
+    [floors.length, allFloorSummaries, score]
+  );
+  const combinedManualScore = useMemo(
+    () => (floors.length > 1 ? aggregateFloorScores(allFloorSummaries.map((f) => f.manual)) : manual),
+    [floors.length, allFloorSummaries, manual]
+  );
+  const combinedFloorRisk = useMemo(
+    () => (floors.length > 1
+      ? aggregateFloorRiskMetrics(allFloorSummaries.map((f) => f.cells))
+      : { ...riskMetrics, firstUncoveredFloorIndex: riskMetrics.firstUncovered ? activeFloorIndex : null }),
+    [floors.length, allFloorSummaries, riskMetrics, activeFloorIndex]
+  );
+
+  const extraFloorViews = useMemo<ExtraFloorView[] | undefined>(() => {
+    if (floors.length <= 1) return undefined;
+    if (dimension !== 'plan' && import.meta.env.MODE !== 'test') return undefined;
+    return floors
+      .map((f, idx): ExtraFloorView | null => {
+        if (idx === activeFloorIndex) return null;
+        const off = floorOffsets[idx];
+        if (!off) return null;
+        const ev = getCachedFloorEval(f.layout);
+        return {
+          id: f.id,
+          name: f.name,
+          floorIndex: idx,
+          layout: f.layout,
+          cells: ev.cells,
+          people: f.people,
+          offsetXM: off.xM,
+          offsetYM: off.yM,
+          doriHidden: doriRevealCount !== null && idx >= doriRevealCount,
+        };
+      })
+      .filter((item): item is ExtraFloorView => item !== null);
+  }, [floors, activeFloorIndex, floorOffsets, getCachedFloorEval, doriRevealCount, dimension]);
+
+  const activeFloorMeta = useMemo<ActiveFloorMeta | undefined>(() => (
+    floors.length > 1
+      ? {
+          id: floors[activeFloorIndex]?.id ?? 'floor-1',
+          name: floors[activeFloorIndex]?.name ?? 'Tầng 1',
+          floorIndex: activeFloorIndex,
+          offsetXM: activeOffset.xM,
+          offsetYM: activeOffset.yM,
+          totalFloors: floors.length,
+        }
+      : undefined
+  ), [floors, activeFloorIndex, activeOffset.xM, activeOffset.yM]);
+
+  const floorRiskWeights = useMemo(() => {
+    if (floors.length <= 1) return [activeRiskWeight || 1];
+    return floors.map((f, idx) => (idx === activeFloorIndex ? activeRiskWeight : getCachedFloorEval(f.layout).riskWeight) || 1);
+  }, [floors, activeFloorIndex, activeRiskWeight, getCachedFloorEval]);
+
+  const floorAllocations = useMemo(() => {
+    if (floors.length <= 1) return undefined;
+    const alloc = allocateCameraBudget(floorRiskWeights, cameraBudget, floorBudgetOverrides);
+    const totalW = floorRiskWeights.reduce((a, b) => a + b, 0) || floors.length;
+    return floors.map((f, idx) => ({
+      id: f.id,
+      name: f.name,
+      cameras: alloc[idx] ?? 0,
+      riskPct: Math.round(((floorRiskWeights[idx] ?? 1) / totalW) * 100),
+      overridden: Object.prototype.hasOwnProperty.call(floorBudgetOverrides, idx),
+    }));
+  }, [floors, floorRiskWeights, cameraBudget, floorBudgetOverrides]);
+
   const flash = (t: string, tone: 'success' | 'error' = 'success') => {
     setMessageTone(tone);
     if (messageTimer.current !== null) clearTimeout(messageTimer.current);
@@ -403,7 +607,45 @@ export default function App() {
       setBrush(null); setTool('select'); setMeasure(null); setRiskFilter(null); setFocusCell(null);
       setCameraViewId(null); setActiveRoomId(null); setHoveredRoomId(null);
       const nextPeople = structuredClone(next.people ?? []);
-      resetHistory(next, nextPeople); setLayout(next); setPeople(nextPeople); setSel(null); setUnweighted(null); setSolveMs(0); setCameraBudget(next.cameras.length || 3);
+      let nextFloors: FloorState[];
+      if (next.floors && next.floors.length > 1) {
+        nextFloors = next.floors.map((fl, i) => {
+          const flDual = withDualHeight(fl);
+          return {
+            id: `floor-${i + 1}`,
+            name: `Tầng ${i + 1}`,
+            layout: flDual,
+            people: structuredClone(flDual.people ?? []),
+          };
+        });
+      } else if ((next.floorCount ?? 1) > 1) {
+        const targetCount = Math.min(10, Math.round(next.floorCount!));
+        let curBase = next;
+        const generated: FloorState[] = [{ id: 'floor-1', name: 'Tầng 1', layout: curBase, people: nextPeople }];
+        for (let fNum = 2; fNum <= targetCount; fNum++) {
+          const { updatedBase, newFloor } = createNextFloorLayout(curBase, fNum);
+          curBase = updatedBase;
+          generated[0] = { ...generated[0], layout: curBase };
+          generated.push({ id: `floor-${fNum}`, name: `Tầng ${fNum}`, layout: newFloor, people: [] });
+        }
+        nextFloors = generated;
+      } else {
+        nextFloors = [{ id: 'floor-1', name: 'Tầng 1', layout: next, people: nextPeople }];
+      }
+      const firstFloor = nextFloors[0];
+      floorSeqRef.current = nextFloors.length;
+      resetHistory(firstFloor.layout, firstFloor.people);
+      setLayout(firstFloor.layout);
+      setPeople(firstFloor.people);
+      setSel(null); setUnweighted(null); setSolveMs(0);
+      const totalInitialCams = nextFloors.reduce((s, f) => s + f.layout.cameras.length, 0);
+      setCameraBudget(totalInitialCams || 3);
+      setFloors(nextFloors);
+      setActiveFloorIndex(0);
+      setFocusAllFloors(false);
+      setResultsTab(nextFloors.length > 1 ? 'all' : 0);
+      setDoriRevealCount(null);
+      setFloorBudgetOverrides({});
       if (goPlan) goStep('plan');
     };
     const isHeavy = (l.widthM / l.gridM) * (l.heightM / l.gridM) > 2000 || l.obstacles.length > 40 || l.cameras.length > 25;
@@ -411,18 +653,177 @@ export default function App() {
       commit();
       return;
     }
-    publishLoadingSlot('switch', { label: 'Đang nạp mặt bằng lớn…', pct: 18 });
+    publishLoadingSlot('switch', { steps: SWITCH_STEPS, activeStep: 0, label: 'Đang nạp mặt bằng lớn…', pct: 25 });
     window.setTimeout(() => {
       try {
         commit();
       } finally {
-        window.setTimeout(() => publishLoadingSlot('switch', null), 60);
+        publishLoadingSlot('switch', null, true);
       }
     }, 24);
   };
   const loadLayout = (l: Layout, goPlan = false) => {
     setPendingLayout({ layout: l, goPlan });
     return false;
+  };
+
+  const floorSwitchTimersRef = useRef<number[]>([]);
+  const floorSwitchRafsRef = useRef<number[]>([]);
+  const [floorSwitch3D, setFloorSwitch3D] = useState<{ label: string; pct: number; activeStep: number } | null>(null);
+  useEffect(() => () => {
+    floorSwitchTimersRef.current.forEach((id) => window.clearTimeout(id));
+    floorSwitchRafsRef.current.forEach((id) => window.cancelAnimationFrame?.(id));
+  }, []);
+
+  const focusFloor = (idx: number) => {
+    const list = floorsRef.current;
+    if (idx < 0 || idx >= list.length) return;
+    setFocusAllFloors(false);
+    setResultsTab(idx);
+    if (idx === activeFloorIndexRef.current) return;
+    const saved = list.map((f, i) => (i === activeFloorIndexRef.current ? { ...f, layout: layoutRef.current, people } : f));
+    const target = saved[idx];
+    const commitFloorSwitch = () => {
+      setFloors(saved);
+      setActiveFloorIndex(idx);
+      setSel(null);
+      setCameraViewId(null);
+      setFocusCell(null);
+      setBrush(null);
+      setPlacing(null);
+      setMeasure(null);
+      setComparison((cur) =>
+        cur?.beforeFloors?.[idx] && cur?.afterFloors?.[idx]
+          ? {
+              ...cur,
+              before: cur.beforeFloors[idx].layout,
+              after: cur.afterFloors[idx].layout,
+              score: getCachedFloorEval(cur.beforeFloors[idx].layout).score,
+            }
+          : null
+      );
+      setShowBefore(false);
+      setUnweighted(null);
+      resetHistory(target.layout, target.people);
+      setLayout(target.layout);
+      setPeople(target.people);
+    };
+    if (dimension === '3d' && threeNavMode === 'orbit' && import.meta.env.MODE !== 'test') {
+      floorSwitchTimersRef.current.forEach((id) => window.clearTimeout(id));
+      floorSwitchTimersRef.current = [];
+      floorSwitchRafsRef.current.forEach((id) => window.cancelAnimationFrame?.(id));
+      floorSwitchRafsRef.current = [];
+      setFloorSwitch3D({ label: `Đang chuyển sang ${target.name}…`, pct: 25, activeStep: 0 });
+      const scheduleCommit = () => {
+        const t1 = window.setTimeout(() => {
+          commitFloorSwitch();
+          setFloorSwitch3D({ label: `Đang dựng không gian 3D · ${target.name}…`, pct: 78, activeStep: 1 });
+          const t2 = window.setTimeout(() => {
+            setFloorSwitch3D(null);
+          }, 180);
+          floorSwitchTimersRef.current.push(t2);
+        }, 60);
+        floorSwitchTimersRef.current.push(t1);
+      };
+      if (typeof window.requestAnimationFrame === 'function') {
+        const r1 = window.requestAnimationFrame(() => {
+          const r2 = window.requestAnimationFrame(scheduleCommit);
+          floorSwitchRafsRef.current.push(r2);
+        });
+        floorSwitchRafsRef.current.push(r1);
+      } else {
+        scheduleCommit();
+      }
+      return;
+    }
+    if (dimension === '3d' && threeNavMode !== 'orbit' && import.meta.env.MODE !== 'test') {
+      startTransition(() => {
+        commitFloorSwitch();
+      });
+      return;
+    }
+    commitFloorSwitch();
+  };
+
+  const addFloor = () => {
+    if (optimizing) return;
+    const baseList = floorsRef.current.map((f, i) =>
+      i === activeFloorIndexRef.current ? { ...f, layout: layoutRef.current, people } : f
+    );
+    const nextFloorNum = baseList.length + 1;
+    const { updatedBase, newFloor } = createNextFloorLayout(baseList[0].layout, nextFloorNum);
+    floorSeqRef.current += 1;
+    const newEntry: FloorState = {
+      id: `floor-${floorSeqRef.current}`,
+      name: `Tầng ${nextFloorNum}`,
+      layout: newFloor,
+      people: [],
+    };
+    const nextFloors = baseList.map((f, i) => (i === 0 ? { ...f, layout: updatedBase } : f));
+    nextFloors.push(newEntry);
+    const newIdx = nextFloors.length - 1;
+    setFloors(nextFloors);
+    setActiveFloorIndex(newIdx);
+    setFocusAllFloors(false);
+    setFloorBudgetOverrides({});
+    setSel(null);
+    setCameraViewId(null);
+    setFocusCell(null);
+    setBrush(null);
+    setPlacing(null);
+    setMeasure(null);
+    setComparison(null);
+    setShowBefore(false);
+    setUnweighted(null);
+    resetHistory(newFloor, []);
+    setLayout(newFloor);
+    setPeople([]);
+    const totalCams = nextFloors.reduce((s, f) => s + f.layout.cameras.length, 0);
+    setCameraBudget((prev) => Math.max(prev, totalCams));
+    flash(`Đã thêm Tầng ${nextFloorNum} (có cầu thang liên thông & bố trí tầng trên)`);
+  };
+
+  const removeFloor = (idx: number) => {
+    if (optimizing) return;
+    const curList = floorsRef.current.map((f, i) =>
+      i === activeFloorIndexRef.current ? { ...f, layout: layoutRef.current, people } : f
+    );
+    if (curList.length <= 1 || idx <= 0 || idx >= curList.length) return;
+    const filtered = curList
+      .filter((_, i) => i !== idx)
+      .map((f, i) => ({
+        ...f,
+        name: `Tầng ${i + 1}`,
+        layout: i === 0 ? f.layout : { ...f.layout, name: `${f.layout.name.replace(/\s*·\s*Tầng\s*\d+$/i, '')} · Tầng ${i + 1}` },
+      }));
+    const nextIdx = activeFloorIndexRef.current === idx
+      ? Math.max(0, idx - 1)
+      : activeFloorIndexRef.current > idx
+        ? activeFloorIndexRef.current - 1
+        : activeFloorIndexRef.current;
+    const target = filtered[nextIdx];
+    setFloors(filtered);
+    setActiveFloorIndex(nextIdx);
+    setFocusAllFloors(false);
+    setFloorBudgetOverrides({});
+    setSel(null);
+    setCameraViewId(null);
+    setComparison(null);
+    setShowBefore(false);
+    if (activeFloorIndexRef.current === idx) {
+      resetHistory(target.layout, target.people);
+      setLayout(target.layout);
+      setPeople(target.people);
+    }
+    flash(`Đã xóa tầng · còn ${filtered.length} tầng`);
+  };
+
+  const handleFloorBudgetChange = (floorIndex: number, count: number) => {
+    const clean = Math.max(1, Math.round(count));
+    const nextOverrides = { ...floorBudgetOverrides, [floorIndex]: clean };
+    setFloorBudgetOverrides(nextOverrides);
+    const overrideSum = Object.values(nextOverrides).reduce((a, b) => a + b, 0);
+    if (overrideSum > cameraBudget) setCameraBudget(overrideSum);
   };
 
   useEffect(() => {
@@ -752,25 +1153,32 @@ export default function App() {
     if (point) addCameraAt(...point, 'ceiling');
     else flash('Không còn vị trí trần hợp lệ.', 'error');
   };
-  const addPerson = (x: number, y: number) => {
+  const addPerson = (x: number, y: number, role?: 'shopper' | 'cashier') => {
     if (people.length >= MAX_PEOPLE) return flash(`Mặt bằng đã có ${MAX_PEOPLE} người.`, 'error');
     if (!canPlacePerson(x, y, layout.widthM, layout.heightM, layout.obstacles, layout.floorPolygon)) return flash('Không thể đặt người sát tường hoặc chồng lên vật cản');
     const used = new Set(people.map((person) => person.id));
     let index = 1;
     while (used.has(`PERSON-${String(index).padStart(2, '0')}`)) index++;
-    const person = { id: `PERSON-${String(index).padStart(2, '0')}`, x, y };
+    const person: Person = { id: `PERSON-${String(index).padStart(2, '0')}`, x, y, ...(role ? { role } : {}) };
     setPeople((current) => [...current, person]);
     select({ kind: 'person', id: person.id });
     setTool('select');
   };
-  const addPersonInFreeSpace = () => {
+  const addPersonInFreeSpace = (role: 'shopper' | 'cashier' = 'shopper') => {
+    if (role === 'cashier') {
+      const cashierSpot = findCashierSpot(layout.widthM, layout.heightM, layout.obstacles, people, layout.floorPolygon);
+      if (cashierSpot) {
+        addPerson(cashierSpot[0], cashierSpot[1], 'cashier');
+        return;
+      }
+    }
     const points: [number, number][] = [];
     const spacing = Math.max(0.5, layout.gridM);
     for (let y = spacing; y < layout.heightM; y += spacing) for (let x = spacing; x < layout.widthM; x += spacing) points.push([x, y]);
     points.sort((a, b) => Math.hypot(a[0] - layout.widthM / 2, a[1] - layout.heightM / 2) - Math.hypot(b[0] - layout.widthM / 2, b[1] - layout.heightM / 2));
     const spot = points.find(([x, y]) => canPlacePerson(x, y, layout.widthM, layout.heightM, layout.obstacles, layout.floorPolygon) && people.every(person => Math.hypot(x - person.x, y - person.y) >= 0.6));
-    if (spot) addPerson(...spot);
-    else flash('Không còn vị trí trống để thêm người.', 'error');
+    if (spot) addPerson(spot[0], spot[1], role);
+    else flash(role === 'cashier' ? 'Không còn vị trí trống để thêm thu ngân.' : 'Không còn vị trí trống để thêm người.', 'error');
   };
   const deleteSelected = () => {
     if (!sel) return;
@@ -804,14 +1212,15 @@ export default function App() {
     }));
     flash(`Đã áp dụng cho ${layout.cameras.length} camera (${spec.range} m · ${spec.fov}° · ${spec.res}px)`);
   };
-  const cameraProfilesFor = (count: number) => {
-    const fallbackSpec = layout.cameras[0]
-      ? { fov: layout.cameras[0].fov, res: layout.cameras[0].res, range: layout.cameras[0].range, height: layout.cameras[0].height, model: layout.cameras[0].model }
+  const cameraProfilesForLayout = (targetLayout: Layout, count: number) => {
+    const fallbackSpec = targetLayout.cameras[0]
+      ? { fov: targetLayout.cameras[0].fov, res: targetLayout.cameras[0].res, range: targetLayout.cameras[0].range, height: targetLayout.cameras[0].height, model: targetLayout.cameras[0].model }
       : defaultCamSpec;
     return Array.from({ length: count }, (_, index) =>
-      layout.cameras[index] ?? { ...makeCamera(`CAM-${String(index + 1).padStart(2, '0')}`, 0, 0, 0), ...fallbackSpec }
+      targetLayout.cameras[index] ?? { ...makeCamera(`CAM-${String(index + 1).padStart(2, '0')}`, 0, 0, 0), ...fallbackSpec }
     );
   };
+  const cameraProfilesFor = (count: number) => cameraProfilesForLayout(layout, count);
   const finishOptWithDoriReveal = (after: Layout) => {
     const heavyAfter =
       Math.ceil(after.widthM / after.gridM) * Math.ceil(after.heightM / after.gridM) > 1500 ||
@@ -819,52 +1228,457 @@ export default function App() {
       after.cameras.length > 25;
     if (heavyAfter && import.meta.env.MODE !== 'test') {
       pendingOptRevealRef.current = after;
-      publishLoadingSlot('opt', { pct: 82, label: 'Đang phủ vùng DORI & hoàn tất kết quả…' });
+      publishLoadingSlot('opt', { steps: DORI_STEPS, activeStep: 1, label: 'Đang tính toán vùng phủ DORI…', pct: 68 });
     } else {
       pendingOptRevealRef.current = null;
       publishLoadingSlot('opt', null);
     }
   };
+  const handleLiveOptStep = (step: OptTraceStep, dualEnabled: boolean, handTarget: number) => {
+    if (step.kind === 'scan') {
+      setOptHud({
+        phase: 'scan',
+        stepIndex: 0,
+        totalSteps: 1,
+        callout: step.label,
+        dualHeight: dualEnabled,
+        handTarget,
+        canSkip: false,
+      });
+    } else if (step.kind === 'probe_k') {
+      setOptHud({
+        phase: 'scan',
+        stepIndex: step.k,
+        totalSteps: step.maxK,
+        callout: `Đang thử phương án ${step.k} camera…`,
+        detail: step.met ? 'Đạt KPI mục tiêu!' : 'Đang tìm số cam tối ưu…',
+        red: step.red,
+        yellow: step.yellow,
+        hand: step.hand,
+        dualHeight: dualEnabled,
+        handTarget,
+        canSkip: false,
+      });
+    }
+  };
+
+  const playOptimizationTrace = async (
+    trace: OptTraceStep[] | undefined,
+    signal: AbortSignal,
+    opts: { dualHeight: boolean; handTarget: number; initialCameras: Camera[]; floorPrefix?: string }
+  ): Promise<'done' | 'skipped' | 'aborted'> => {
+    const prefix = opts.floorPrefix ? `[${opts.floorPrefix}] ` : '';
+    if (
+      import.meta.env.MODE === 'test' ||
+      !trace?.length ||
+      typeof window === 'undefined' ||
+      typeof window.requestAnimationFrame !== 'function'
+    ) {
+      return 'done';
+    }
+    const probeSteps = trace.filter((s): s is Extract<OptTraceStep, { kind: 'probe_k' }> => s.kind === 'probe_k');
+    const actionSteps = trace.filter((s): s is Extract<OptTraceStep, { kind: 'place' | 'move' }> => s.kind === 'place' || s.kind === 'move');
+    if (!actionSteps.length && !probeSteps.length) return 'done';
+
+    const sampledProbes: Extract<OptTraceStep, { kind: 'probe_k' }>[] =
+      probeSteps.length <= 4
+        ? probeSteps
+        : [probeSteps[0], probeSteps[Math.floor(probeSteps.length * 0.45)], probeSteps[Math.floor(probeSteps.length * 0.78)], probeSteps[probeSteps.length - 1]];
+    const placeTotal = actionSteps.filter((s) => s.kind === 'place').length || (actionSteps[actionSteps.length - 1]?.cameras.length ?? 0);
+    const batchSize = placeBatchSize(placeTotal);
+
+    type PlayItem =
+      | Extract<OptTraceStep, { kind: 'probe_k' | 'move' }>
+      | { kind: 'place_batch'; steps: Extract<OptTraceStep, { kind: 'place' }>[] }
+      | { kind: 'polish_done'; cameras: Camera[]; red: number; yellow: number; hand?: number };
+
+    const groupedActions: PlayItem[] = [];
+    for (let i = 0; i < actionSteps.length; ) {
+      const cur = actionSteps[i];
+      if (cur.kind === 'place') {
+        const batch: Extract<OptTraceStep, { kind: 'place' }>[] = [];
+        while (i < actionSteps.length && actionSteps[i].kind === 'place' && batch.length < batchSize) {
+          batch.push(actionSteps[i] as Extract<OptTraceStep, { kind: 'place' }>);
+          i++;
+        }
+        groupedActions.push({ kind: 'place_batch', steps: batch });
+      } else {
+        groupedActions.push(cur);
+        i++;
+      }
+    }
+    const lastAction = actionSteps[actionSteps.length - 1];
+    if (lastAction && groupedActions[groupedActions.length - 1]?.kind !== 'move') {
+      groupedActions.push({
+        kind: 'polish_done',
+        cameras: lastAction.cameras,
+        red: lastAction.red,
+        yellow: lastAction.yellow,
+        hand: lastAction.hand,
+      });
+    }
+
+    const playable: PlayItem[] = [...sampledProbes, ...groupedActions];
+    const stepMs = Math.max(120, Math.min(300, Math.floor(4200 / Math.max(1, groupedActions.length))));
+    const probeMs = 175;
+
+    const shortestAngle = (from: number, to: number) => ((to - from + 540) % 360) - 180;
+    const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+    const runFrames = (durationMs: number, onTick: (t: number) => void) =>
+      new Promise<'ok' | 'aborted' | 'skipped'>((resolve) => {
+        const start = performance.now();
+        const frame = (now: number) => {
+          if (signal.aborted) { resolve('aborted'); return; }
+          if (optSkipRef.current) { resolve('skipped'); return; }
+          const t = Math.min(1, (now - start) / Math.max(1, durationMs));
+          onTick(t);
+          if (t >= 1) { resolve('ok'); return; }
+          window.requestAnimationFrame(frame);
+        };
+        window.requestAnimationFrame(frame);
+      });
+
+    let placeCount = 0;
+    for (let i = 0; i < playable.length; i++) {
+      if (signal.aborted) return 'aborted';
+      if (optSkipRef.current) return 'skipped';
+      const step = playable[i];
+      if (step.kind === 'probe_k') {
+        setOptHud({
+          phase: 'scan',
+          stepIndex: i + 1,
+          totalSteps: playable.length,
+          placeTotal,
+          callout: `${prefix}${step.met ? `Tìm thấy phương án ${step.k} camera đạt KPI!` : `Thử phương án ${step.k} camera…`}`,
+          detail: step.met ? 'Đang dựng từng bước bố trí…' : 'Chưa đạt đủ KPI, thử tăng cam',
+          red: step.red,
+          yellow: step.yellow,
+          hand: step.hand,
+          dualHeight: opts.dualHeight,
+          handTarget: opts.handTarget,
+          canSkip: true,
+        });
+        setOptAnim({ cameras: opts.initialCameras, activeCamId: null });
+        const status = await runFrames(probeMs, () => {});
+        if (status !== 'ok') return status;
+      } else if (step.kind === 'place_batch') {
+        const batch = step.steps;
+        const first = batch[0];
+        const last = batch[batch.length - 1];
+        placeCount += batch.length;
+        const isMulti = batch.length > 1;
+        setOptHud({
+          phase: 'place',
+          stepIndex: i + 1,
+          totalSteps: playable.length,
+          placeCount,
+          placeTotal,
+          activeCamId: isMulti ? `${first.camera.id}–${last.camera.id.replace('CAM-', '')}` : last.camera.id,
+          callout: `${prefix}${isMulti ? `Đặt ${batch.length} camera` : `Đặt ${last.camera.id}`}`,
+          detail: last.reason,
+          red: last.red,
+          yellow: last.yellow,
+          hand: last.hand,
+          dualHeight: opts.dualHeight,
+          handTarget: opts.handTarget,
+          canSkip: true,
+        });
+        const batchIds = batch.map((s) => s.camera.id);
+        const status = await runFrames(stepMs, (t) => {
+          setOptAnim({
+            cameras: last.cameras,
+            activeCamId: last.camera.id,
+            activeCamIds: isMulti ? batchIds : undefined,
+            actionTag: isMulti ? `+${batch.length} camera` : `${last.camera.id} · Mới đặt`,
+            pulsePhase: t,
+          });
+        });
+        if (status !== 'ok') return status;
+      } else if (step.kind === 'move') {
+        const actionText = step.moved && step.rotated
+          ? 'dời vị trí & xoay góc'
+          : step.moved
+            ? 'dời sang vị trí tối ưu hơn'
+            : 'xoay góc nhìn tối ưu';
+        const detail = step.moved
+          ? `(${step.from.x.toFixed(1)}, ${step.from.y.toFixed(1)}) → (${step.to.x.toFixed(1)}, ${step.to.y.toFixed(1)})`
+          : `${Math.round(step.from.pan)}° → ${Math.round(step.to.pan)}°`;
+        setOptHud({
+          phase: 'move',
+          stepIndex: i + 1,
+          totalSteps: playable.length,
+          placeCount,
+          placeTotal,
+          swapPass: step.pass,
+          activeCamId: step.to.id,
+          callout: `${prefix}${step.to.id} ${actionText}`,
+          detail,
+          red: step.red,
+          yellow: step.yellow,
+          hand: step.hand,
+          dualHeight: opts.dualHeight,
+          handTarget: opts.handTarget,
+          canSkip: true,
+        });
+        const status = await runFrames(stepMs, (t) => {
+          const moveT = easeOutCubic(Math.min(1, t / 0.78));
+          const interpCam: Camera = {
+            ...step.to,
+            x: step.from.x + (step.to.x - step.from.x) * moveT,
+            y: step.from.y + (step.to.y - step.from.y) * moveT,
+            pan: (step.from.pan + shortestAngle(step.from.pan, step.to.pan) * moveT + 360) % 360,
+          };
+          const frameCams = step.cameras.map((cam, idx) => (idx === step.index ? interpCam : cam));
+          setOptAnim({
+            cameras: frameCams,
+            activeCamId: step.to.id,
+            ghostFrom: step.from,
+            moveTo: step.to,
+            actionTag: `${step.to.id} · ${step.moved ? 'Dời vị trí' : 'Xoay góc'}`,
+            pulsePhase: t,
+          });
+        });
+        if (status !== 'ok') return status;
+      } else if (step.kind === 'polish_done') {
+        setOptHud({
+          phase: 'move',
+          stepIndex: i + 1,
+          totalSteps: playable.length,
+          placeCount,
+          placeTotal,
+          activeCamId: null,
+          callout: `${prefix}Kiểm tra tinh chỉnh · vị trí đã tối ưu`,
+          detail: 'Không cần dời thêm camera',
+          red: step.red,
+          yellow: step.yellow,
+          hand: step.hand,
+          dualHeight: opts.dualHeight,
+          handTarget: opts.handTarget,
+          canSkip: true,
+        });
+        setOptAnim({
+          cameras: step.cameras,
+          activeCamId: null,
+        });
+        const status = await runFrames(320, () => {});
+        if (status !== 'ok') return status;
+      }
+    }
+    return 'done';
+  };
+
+  const playAllFloorsTraces = async (
+    snapshotFloors: FloorState[],
+    floorTraces: Array<OptTraceStep[] | undefined>,
+    solvedCams: Camera[][],
+    startActiveIdx: number,
+    inputLayout: Layout,
+    dualEnabled: boolean,
+    handTarget: number,
+    signal: AbortSignal
+  ): Promise<'done' | 'aborted'> => {
+    const working = snapshotFloors.map((f) => ({ ...f }));
+    let curViewIdx = startActiveIdx;
+    for (let i = 0; i < working.length; i++) {
+      if (signal.aborted) {
+        history.current.ignoreNext = true;
+        setActiveFloorIndex(startActiveIdx);
+        setFloors(snapshotFloors);
+        setLayout(inputLayout);
+        setPeople(snapshotFloors[startActiveIdx]?.people ?? []);
+        return 'aborted';
+      }
+      setOptAnim({ cameras: working[i].layout.cameras, activeCamId: null });
+      if (i !== curViewIdx) {
+        curViewIdx = i;
+        history.current.ignoreNext = true;
+        setFocusAllFloors(false);
+        setActiveFloorIndex(i);
+        setLayout(working[i].layout);
+        setPeople(working[i].people);
+      }
+      const playStatus = await playOptimizationTrace(floorTraces[i], signal, {
+        dualHeight: Boolean(working[i].layout.optimization?.dualHeight ?? dualEnabled),
+        handTarget: working[i].layout.optimization?.handTarget ?? handTarget,
+        initialCameras: working[i].layout.cameras,
+        floorPrefix: `${working[i].name} (${i + 1}/${working.length})`,
+      });
+      if (playStatus === 'aborted' || signal.aborted) {
+        history.current.ignoreNext = true;
+        setActiveFloorIndex(startActiveIdx);
+        setFloors(snapshotFloors);
+        setLayout(inputLayout);
+        setPeople(snapshotFloors[startActiveIdx]?.people ?? []);
+        return 'aborted';
+      }
+      working[i] = { ...working[i], layout: { ...working[i].layout, cameras: solvedCams[i] } };
+      history.current.ignoreNext = true;
+      setFloors([...working]);
+      setLayout(working[i].layout);
+      if (playStatus === 'skipped') break;
+    }
+    return 'done';
+  };
+
   const autoOptimize = async (count = cameraBudget) => {
     if (!Number.isInteger(count) || count < 1) return flash('Nhập số camera nguyên từ 1 trở lên.', 'error');
     if (optimizationController.current) return;
     if (!zones.some((zone) => !zone.solid)) return flash('Mặt bằng không có ô sàn trống để đánh giá.', 'error');
     const controller = new AbortController();
     optimizationController.current = controller;
+    optSkipRef.current = false;
     const inputLayout = layout;
+    if (dimension === '3d') {
+      setDimension('plan');
+      setCameraViewId(null);
+    }
     if (messageTimer.current !== null) { clearTimeout(messageTimer.current); messageTimer.current = null; }
     setOptimizing(true);
-    publishLoadingSlot('opt', { pct: 35, label: `Đang tối ưu vị trí cho ${count} camera…`, indeterminate: true });
+    const dualEnabled = Boolean(layout.optimization?.dualHeight);
+    const handTarget = layout.optimization?.handTarget ?? 80;
+    setOptHud({
+      phase: 'scan',
+      stepIndex: 0,
+      totalSteps: 1,
+      placeTotal: count,
+      callout: `Đang phân tích vị trí cho ${count} camera…`,
+      dualHeight: dualEnabled,
+      handTarget,
+      canSkip: false,
+    });
+    setOptAnim(null);
     setMsg(`Đang tối ưu vị trí cho tối đa ${count} camera…`);
     const t0 = performance.now();
-    const cameraProfiles = cameraProfilesFor(count);
+    const activeIdx = activeFloorIndexRef.current;
+    const snapshotFloors = floorsRef.current.map((f, i) => (i === activeIdx ? { ...f, layout: inputLayout, people } : f));
     let handedOffToDori = false;
     try {
-      const { cameras } = await requestOptimize(layout, zones, count, cameraProfiles, controller.signal);
-      if (controller.signal.aborted) return flash('Đã hủy tối ưu.');
-      if (layoutRef.current !== inputLayout) return flash('Mặt bằng đã thay đổi. Hãy tối ưu lại với cấu hình mới.', 'error');
-      const t1 = performance.now();
-      setSel(null);
-      const after = { ...inputLayout, cameras };
-      const afterScore = evaluate(after, zones).score;
-      const fmtDelta1 = (delta: number) => {
-        const rounded = Math.round(delta * 10) / 10;
-        const safe = Object.is(rounded, -0) ? 0 : rounded;
-        return `${safe >= 0 ? '+' : ''}${safe.toFixed(1)}`;
-      };
-      const dRed = fmtDelta1(afterScore.red - score.red);
-      const dWeighted = fmtDelta1(afterScore.weighted - score.weighted);
-      finishOptWithDoriReveal(after);
-      handedOffToDori = pendingOptRevealRef.current === after;
-      setLayout(after);
-      setComparison({ before: inputLayout, after, score }); goStep('results'); setSolveMs(t1 - t0);
-      flash(`Đã tối ưu ${cameras.length}/${count} camera · Đỏ ${dRed}% · Điểm ${dWeighted}`);
-      requestAnimationFrame(() => requestAnimationFrame(() => setRenderMs(performance.now() - t1)));
+      if (snapshotFloors.length <= 1) {
+        const cameraProfiles = cameraProfilesFor(count);
+        const { cameras, trace } = await requestOptimize(
+          layout,
+          zones,
+          count,
+          cameraProfiles,
+          controller.signal,
+          {
+            recordTrace: true,
+            onStep: (step) => handleLiveOptStep(step, dualEnabled, handTarget),
+          }
+        );
+        if (controller.signal.aborted) return flash('Đã hủy tối ưu.');
+        if (layoutRef.current !== inputLayout) return flash('Mặt bằng đã thay đổi. Hãy tối ưu lại với cấu hình mới.', 'error');
+        const t1 = performance.now();
+        const playStatus = await playOptimizationTrace(trace, controller.signal, {
+          dualHeight: dualEnabled,
+          handTarget,
+          initialCameras: inputLayout.cameras,
+        });
+        if (playStatus === 'aborted' || controller.signal.aborted) return flash('Đã hủy tối ưu.');
+        if (layoutRef.current !== inputLayout) return flash('Mặt bằng đã thay đổi. Hãy tối ưu lại với cấu hình mới.', 'error');
+        setOptHud(null);
+        setOptAnim(null);
+        setSel(null);
+        const after = { ...inputLayout, cameras };
+        const afterScore = evaluate(after, zones).score;
+        const fmtDelta1 = (delta: number) => {
+          const rounded = Math.round(delta * 10) / 10;
+          const safe = Object.is(rounded, -0) ? 0 : rounded;
+          return `${safe >= 0 ? '+' : ''}${safe.toFixed(1)}`;
+        };
+        const dRed = fmtDelta1(afterScore.red - score.red);
+        const dWeighted = fmtDelta1(afterScore.weighted - score.weighted);
+        finishOptWithDoriReveal(after);
+        handedOffToDori = pendingOptRevealRef.current === after;
+        setLayout(after);
+        setComparison({ before: inputLayout, after, score }); goStep('results'); setSolveMs(t1 - t0);
+        flash(`Đã tối ưu ${cameras.length}/${count} camera · Đỏ ${dRed}% · Điểm ${dWeighted}`);
+        requestAnimationFrame(() => requestAnimationFrame(() => setRenderMs(performance.now() - t1)));
+      } else {
+        const alloc = allocateCameraBudget(floorRiskWeights, count, floorBudgetOverrides);
+        const solvedCams: Camera[][] = snapshotFloors.map((f) => f.layout.cameras);
+        const floorTraces: Array<OptTraceStep[] | undefined> = snapshotFloors.map(() => undefined);
+        for (let i = 0; i < snapshotFloors.length; i++) {
+          if (controller.signal.aborted) return flash('Đã hủy tối ưu.');
+          const floorEntry = snapshotFloors[i];
+          const targetCount = alloc[i] ?? 0;
+          const fZones = i === activeIdx ? zones : buildZones(floorEntry.layout);
+          if (!fZones.some((z) => !z.solid) || targetCount <= 0) {
+            solvedCams[i] = [];
+            continue;
+          }
+          const fProfiles = cameraProfilesForLayout(floorEntry.layout, targetCount);
+          const fDual = Boolean(floorEntry.layout.optimization?.dualHeight ?? dualEnabled);
+          const fHand = floorEntry.layout.optimization?.handTarget ?? handTarget;
+          setOptHud({
+            phase: 'scan',
+            stepIndex: i,
+            totalSteps: snapshotFloors.length,
+            placeTotal: count,
+            callout: `Đang tối ưu ${floorEntry.name} (${targetCount}/${count} camera)…`,
+            dualHeight: fDual,
+            handTarget: fHand,
+            canSkip: false,
+          });
+          const res = await solveLocally(
+            {
+              layout: floorEntry.layout,
+              zones: fZones,
+              count: targetCount,
+              profiles: fProfiles,
+              mode: 'positions',
+              recordTrace: true,
+            },
+            controller.signal,
+            undefined,
+            (step) => handleLiveOptStep(step, fDual, fHand)
+          );
+          if (controller.signal.aborted) return flash('Đã hủy tối ưu.');
+          solvedCams[i] = res.cameras;
+          floorTraces[i] = res.trace;
+        }
+        if (layoutRef.current !== inputLayout) return flash('Mặt bằng đã thay đổi. Hãy tối ưu lại với cấu hình mới.', 'error');
+        const t1 = performance.now();
+        const multiStatus = await playAllFloorsTraces(
+          snapshotFloors,
+          floorTraces,
+          solvedCams,
+          activeIdx,
+          inputLayout,
+          dualEnabled,
+          handTarget,
+          controller.signal
+        );
+        if (multiStatus === 'aborted' || controller.signal.aborted) return flash('Đã hủy tối ưu.');
+        setOptHud(null);
+        setOptAnim(null);
+        setSel(null);
+        const updatedFloors = snapshotFloors.map((f, i) => ({
+          ...f,
+          layout: { ...f.layout, cameras: solvedCams[i] },
+        }));
+        const beforeCombined = aggregateFloorScores(snapshotFloors.map((f, i) => (i === activeIdx ? score : getCachedFloorEval(f.layout).score)));
+        const after = updatedFloors[activeIdx].layout;
+        finishOptWithDoriReveal(after);
+        handedOffToDori = pendingOptRevealRef.current === after;
+        history.current.ignoreNext = true;
+        setActiveFloorIndex(activeIdx);
+        setFloors(updatedFloors);
+        setLayout(after);
+        setPeople(updatedFloors[activeIdx].people);
+        setComparison({ before: inputLayout, after, score, beforeCombined, beforeFloors: snapshotFloors, afterFloors: updatedFloors }); goStep('results'); setDoriRunSeq((s) => s + 1); setSolveMs(t1 - t0);
+        const breakdown = updatedFloors.map((f) => `${f.name}: ${f.layout.cameras.length}`).join(' + ');
+        const totalPlaced = updatedFloors.reduce((s, f) => s + f.layout.cameras.length, 0);
+        flash(`Đã tối ưu ${totalPlaced}/${count} camera (${breakdown})`);
+        requestAnimationFrame(() => requestAnimationFrame(() => setRenderMs(performance.now() - t1)));
+      }
     } catch (error) {
       flash((error as Error).name === 'AbortError' ? 'Đã hủy tối ưu.' : `Tối ưu thất bại — ${(error as Error).message}`, (error as Error).name === 'AbortError' ? 'success' : 'error');
     } finally {
       optimizationController.current = null;
       setOptimizing(false);
+      setOptHud(null);
+      setOptAnim(null);
       if (!handedOffToDori) {
         pendingOptRevealRef.current = null;
         publishLoadingSlot('opt', null);
@@ -876,43 +1690,154 @@ export default function App() {
     if (!zones.some((zone) => !zone.solid)) return flash('Mặt bằng không có ô sàn trống để đánh giá.', 'error');
     const controller = new AbortController();
     optimizationController.current = controller;
+    optSkipRef.current = false;
     const inputLayout = layout;
+    if (dimension === '3d') {
+      setDimension('plan');
+      setCameraViewId(null);
+    }
     if (messageTimer.current !== null) { clearTimeout(messageTimer.current); messageTimer.current = null; }
     setOptimizing(true);
-    publishLoadingSlot('opt', { pct: 10, label: 'Đang chuẩn bị tìm số camera tối thiểu…' });
     const dualEnabled = Boolean(layout.optimization?.dualHeight);
     const handTarget = layout.optimization?.handTarget ?? 80;
+    setOptHud({
+      phase: 'scan',
+      stepIndex: 0,
+      totalSteps: 1,
+      callout: 'Đang quét mặt bằng tìm số camera tối thiểu…',
+      dualHeight: dualEnabled,
+      handTarget,
+      canSkip: false,
+    });
+    setOptAnim(null);
     setMsg(dualEnabled ? `Đang tìm số camera theo KPI Đỏ ≥95%, Vàng ≥80% và Tầm tay ≥${handTarget}%…` : 'Đang tìm số camera theo KPI Đỏ ≥95% và Vàng ≥80%…');
     const t0 = performance.now();
-    const maxSearch = Math.min(200, Math.max(layout.cameras.length, Math.ceil((layout.widthM * layout.heightM) / 35)));
-    const cameraProfiles = cameraProfilesFor(maxSearch);
+    const activeIdx = activeFloorIndexRef.current;
+    const snapshotFloors = floorsRef.current.map((f, i) => (i === activeIdx ? { ...f, layout: inputLayout, people } : f));
     let handedOffToDori = false;
     try {
-      const result = await solveLocally(
-        { layout, zones, count: cameraProfiles.length, profiles: cameraProfiles, mode: 'minimum' },
-        controller.signal,
-        (p) => publishLoadingSlot('opt', { ...p, pct: Math.round(10 + (Math.max(0, Math.min(100, p.pct)) / 100) * 76) })
-      );
-      if (controller.signal.aborted) return flash('Đã hủy tối ưu.');
-      if (layoutRef.current !== inputLayout) return flash('Mặt bằng đã thay đổi. Hãy tối ưu lại với cấu hình mới.', 'error');
-      setSel(null);
-      const t1 = performance.now();
-      const after = { ...inputLayout, cameras: result.cameras };
-      finishOptWithDoriReveal(after);
-      handedOffToDori = pendingOptRevealRef.current === after;
-      setLayout(after);
-      setCameraBudget(result.cameras.length);
-      setComparison({ before: inputLayout, after, score }); goStep('results');
-      setSolveMs(t1 - t0);
-      const status = result.metTargets ? 'Đạt KPI' : 'Chưa đạt đủ KPI';
-      const handSuffix = dualEnabled && result.hand !== undefined ? ` · Tầm tay ${(Math.round(result.hand * 10) / 10).toFixed(1)}%` : '';
-      flash(`${status} · dùng ${result.cameras.length} camera (tối đa ${cameraProfiles.length}) · Đỏ ${(Math.round(result.red * 10) / 10).toFixed(1)}% · Vàng ${(Math.round(result.yellow * 10) / 10).toFixed(1)}%${handSuffix}`);
-      requestAnimationFrame(() => requestAnimationFrame(() => setRenderMs(performance.now() - t1)));
+      if (snapshotFloors.length <= 1) {
+        const maxSearch = Math.min(200, Math.max(layout.cameras.length, Math.ceil((layout.widthM * layout.heightM) / 35)));
+        const cameraProfiles = cameraProfilesFor(maxSearch);
+        const result = await solveLocally(
+          { layout, zones, count: cameraProfiles.length, profiles: cameraProfiles, mode: 'minimum', recordTrace: true },
+          controller.signal,
+          undefined,
+          (step) => handleLiveOptStep(step, dualEnabled, handTarget)
+        );
+        if (controller.signal.aborted) return flash('Đã hủy tối ưu.');
+        if (layoutRef.current !== inputLayout) return flash('Mặt bằng đã thay đổi. Hãy tối ưu lại với cấu hình mới.', 'error');
+        const t1 = performance.now();
+        const playStatus = await playOptimizationTrace(result.trace, controller.signal, {
+          dualHeight: dualEnabled,
+          handTarget,
+          initialCameras: inputLayout.cameras,
+        });
+        if (playStatus === 'aborted' || controller.signal.aborted) return flash('Đã hủy tối ưu.');
+        if (layoutRef.current !== inputLayout) return flash('Mặt bằng đã thay đổi. Hãy tối ưu lại với cấu hình mới.', 'error');
+        setOptHud(null);
+        setOptAnim(null);
+        setSel(null);
+        const after = { ...inputLayout, cameras: result.cameras };
+        finishOptWithDoriReveal(after);
+        handedOffToDori = pendingOptRevealRef.current === after;
+        setLayout(after);
+        setCameraBudget(result.cameras.length);
+        setComparison({ before: inputLayout, after, score }); goStep('results');
+        setSolveMs(t1 - t0);
+        const status = result.metTargets ? 'Đạt KPI' : 'Chưa đạt đủ KPI';
+        const handSuffix = dualEnabled && result.hand !== undefined ? ` · Tầm tay ${(Math.round(result.hand * 10) / 10).toFixed(1)}%` : '';
+        flash(`${status} · dùng ${result.cameras.length} camera (tối đa ${cameraProfiles.length}) · Đỏ ${(Math.round(result.red * 10) / 10).toFixed(1)}% · Vàng ${(Math.round(result.yellow * 10) / 10).toFixed(1)}%${handSuffix}`);
+        requestAnimationFrame(() => requestAnimationFrame(() => setRenderMs(performance.now() - t1)));
+      } else {
+        const solvedCams: Camera[][] = snapshotFloors.map((f) => f.layout.cameras);
+        const floorTraces: Array<OptTraceStep[] | undefined> = snapshotFloors.map(() => undefined);
+        let allMet = true;
+        for (let i = 0; i < snapshotFloors.length; i++) {
+          if (controller.signal.aborted) return flash('Đã hủy tối ưu.');
+          const floorEntry = snapshotFloors[i];
+          const fZones = i === activeIdx ? zones : buildZones(floorEntry.layout);
+          if (!fZones.some((z) => !z.solid)) {
+            solvedCams[i] = [];
+            continue;
+          }
+          const maxFloorSearch = Math.min(200, Math.max(floorEntry.layout.cameras.length, Math.ceil((floorEntry.layout.widthM * floorEntry.layout.heightM) / 35)));
+          const fProfiles = cameraProfilesForLayout(floorEntry.layout, maxFloorSearch);
+          const fDual = Boolean(floorEntry.layout.optimization?.dualHeight ?? dualEnabled);
+          const fHand = floorEntry.layout.optimization?.handTarget ?? handTarget;
+          setOptHud({
+            phase: 'scan',
+            stepIndex: i,
+            totalSteps: snapshotFloors.length,
+            callout: `Đang tìm số cam tối thiểu cho ${floorEntry.name}…`,
+            dualHeight: fDual,
+            handTarget: fHand,
+            canSkip: false,
+          });
+          const res = await solveLocally(
+            {
+              layout: floorEntry.layout,
+              zones: fZones,
+              count: fProfiles.length,
+              profiles: fProfiles,
+              mode: 'minimum',
+              recordTrace: true,
+            },
+            controller.signal,
+            undefined,
+            (step) => handleLiveOptStep(step, fDual, fHand)
+          );
+          if (controller.signal.aborted) return flash('Đã hủy tối ưu.');
+          if (!res.metTargets) allMet = false;
+          solvedCams[i] = res.cameras;
+          floorTraces[i] = res.trace;
+        }
+        if (layoutRef.current !== inputLayout) return flash('Mặt bằng đã thay đổi. Hãy tối ưu lại với cấu hình mới.', 'error');
+        const t1 = performance.now();
+        const multiStatus = await playAllFloorsTraces(
+          snapshotFloors,
+          floorTraces,
+          solvedCams,
+          activeIdx,
+          inputLayout,
+          dualEnabled,
+          handTarget,
+          controller.signal
+        );
+        if (multiStatus === 'aborted' || controller.signal.aborted) return flash('Đã hủy tối ưu.');
+        setOptHud(null);
+        setOptAnim(null);
+        setSel(null);
+        const updatedFloors = snapshotFloors.map((f, i) => ({
+          ...f,
+          layout: { ...f.layout, cameras: solvedCams[i] },
+        }));
+        const after = updatedFloors[activeIdx].layout;
+        finishOptWithDoriReveal(after);
+        handedOffToDori = pendingOptRevealRef.current === after;
+        history.current.ignoreNext = true;
+        setActiveFloorIndex(activeIdx);
+        setFloors(updatedFloors);
+        setLayout(after);
+        setPeople(updatedFloors[activeIdx].people);
+        const totalPlaced = updatedFloors.reduce((s, f) => s + f.layout.cameras.length, 0);
+        setCameraBudget(totalPlaced);
+        setFloorBudgetOverrides({});
+        const beforeCombined = aggregateFloorScores(snapshotFloors.map((f, i) => (i === activeIdx ? score : getCachedFloorEval(f.layout).score)));
+        setComparison({ before: inputLayout, after, score, beforeCombined, beforeFloors: snapshotFloors, afterFloors: updatedFloors }); goStep('results'); setDoriRunSeq((s) => s + 1);
+        setSolveMs(t1 - t0);
+        const breakdown = updatedFloors.map((f) => `${f.name}: ${f.layout.cameras.length}`).join(' + ');
+        const status = allMet ? 'Đạt KPI' : 'Chưa đạt đủ KPI';
+        flash(`${status} · tổng ${totalPlaced} camera (${breakdown})`);
+        requestAnimationFrame(() => requestAnimationFrame(() => setRenderMs(performance.now() - t1)));
+      }
     } catch (error) {
       flash((error as Error).name === 'AbortError' ? 'Đã hủy tối ưu.' : `Tìm số camera thất bại — ${(error as Error).message}`, (error as Error).name === 'AbortError' ? 'success' : 'error');
     } finally {
       optimizationController.current = null;
       setOptimizing(false);
+      setOptHud(null);
+      setOptAnim(null);
       if (!handedOffToDori) {
         pendingOptRevealRef.current = null;
         publishLoadingSlot('opt', null);
@@ -944,7 +1869,7 @@ export default function App() {
   const savePng = async () => {
     if (!stageRef.current || exportState === 'png') return;
     setExportState('png');
-    publishLoadingSlot('export', { label: 'Đang kết xuất bản vẽ PNG…', pct: 20 });
+    publishLoadingSlot('export', { steps: PNG_STEPS, activeStep: 0, label: 'Đang chuẩn bị bản vẽ PNG…', pct: 24 });
     const { default: Konva } = await import('konva');
     const worldWidth = displayedLayout.widthM * displayedLayout.pixelsPerMeter + PAD * 2;
     const worldHeight = displayedLayout.heightM * displayedLayout.pixelsPerMeter + PAD * 2;
@@ -970,7 +1895,7 @@ export default function App() {
         if (camera.target) schedule.add(new Konva.Text({ x: worldWidth + 18, y: y + 33, width: 188, text: camera.target, fontSize: 9, fill: '#848778', wrap: 'none', ellipsis: true }));
       });
       imageStage.add(schedule);
-      publishLoadingSlot('export', { label: 'Đang kết xuất bản vẽ PNG…', pct: 75 });
+      publishLoadingSlot('export', { steps: PNG_STEPS, activeStep: 1, label: 'Đang kết xuất hình ảnh PNG…', pct: 75 });
       const response = await fetch(imageStage.toDataURL({ pixelRatio: 2 }));
       download('opticam_canvas.png', await response.blob());
       publishLoadingSlot('export', null);
@@ -1003,7 +1928,7 @@ export default function App() {
     event.target.value = '';
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) return flash('Tệp vượt giới hạn 5 MB.', 'error');
-    publishLoadingSlot('export', { label: 'Đang đọc tệp dự án JSON…', pct: 35 });
+    publishLoadingSlot('export', { steps: JSON_STEPS, activeStep: 0, label: 'Đang đọc tệp dự án JSON…', pct: 35 });
     const reader = new FileReader();
     reader.onerror = () => { publishLoadingSlot('export', null); flash('Không đọc được tệp đã chọn.', 'error'); };
     reader.onload = () => {
@@ -1030,7 +1955,7 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (dimension === '3d' && cameraViewId && ['c', 'r', 'delete', 'backspace'].includes(k)) return;
-      if (dimension === '3d' && !cameraViewId && threeNavMode !== 'orbit' && ['escape', 'a', 'b', 'c', 'g', 'o', 'r', 'w', '1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(k)) return;
+      if (dimension === '3d' && !cameraViewId && threeNavMode !== 'orbit' && ['escape', 'a', 'b', 'c', 'f', 'g', 'o', 'r', 'w', '1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(k)) return;
       if (k === 'escape') {
         if (showCustomBuilder) { setShowCustomBuilder(false); return; }
         if (pendingConfirm) { setPendingConfirm(null); return; }
@@ -1058,12 +1983,35 @@ export default function App() {
     }
   }, [layout.riskStrokes.length]);
   useEffect(() => {
-    if (comparison && layout !== comparison.after) { setComparison(null); setShowBefore(false); }
+    if (comparison && layout !== comparison.after && !comparison.afterFloors?.some((f) => f.layout === layout)) {
+      setComparison(null); setShowBefore(false);
+    }
   }, [layout, comparison]);
   const beforeEvaluation = useMemo(() => comparison ? evaluate(comparison.before, buildZones(comparison.before)) : null, [comparison]);
   const displayedLayout = showBefore && comparison ? comparison.before : layout;
   const displayedCells = showBefore && beforeEvaluation ? beforeEvaluation.cells : cells;
   const cameraView = displayedLayout.cameras.find(camera => camera.id === cameraViewId) ?? null;
+  const floor3DCacheRef = useRef<globalThis.Map<string, { id: string; name: string; layout: Layout; people: Person[]; cells: Cell[] }> | null>(null);
+  const allFloorsFor3D = useMemo(() => {
+    const sourceFloors = showBefore && comparison?.beforeFloors ? comparison.beforeFloors : floors;
+    const cache = floor3DCacheRef.current ?? (floor3DCacheRef.current = new globalThis.Map());
+    const nextIds = new Set(sourceFloors.map((f) => f.id));
+    cache.forEach((_, key) => {
+      if (!nextIds.has(key)) cache.delete(key);
+    });
+    return sourceFloors.map((f, idx) => {
+      const nextLayout = idx === activeFloorIndex ? displayedLayout : f.layout;
+      const nextPeople = idx === activeFloorIndex ? people : f.people;
+      const nextCells = idx === activeFloorIndex ? displayedCells : getCachedFloorEval(f.layout).cells;
+      const prev = cache.get(f.id);
+      if (prev && prev.name === f.name && prev.layout === nextLayout && prev.people === nextPeople && prev.cells === nextCells) {
+        return prev;
+      }
+      const entry = { id: f.id, name: f.name, layout: nextLayout, people: nextPeople, cells: nextCells };
+      cache.set(f.id, entry);
+      return entry;
+    });
+  }, [showBefore, comparison, floors, activeFloorIndex, displayedLayout, people, displayedCells, getCachedFloorEval]);
   const prewarmEnabled = canPrewarmWebGL();
   const TOTAL_WARMUP_STEPS = 15;
   const [hasEntered3D, setHasEntered3D] = useState(false);
@@ -1124,6 +2072,7 @@ export default function App() {
   }, [prewarmEnabled, dimension, warmupStep]);
   const sceneWarmupStage = Math.max(0, Math.min(7, warmupStep - 8));
   const warmupProgress = Math.round((warmupStep / TOTAL_WARMUP_STEPS) * 100);
+  const warmupActiveStep = warmupStep < 2 ? 0 : warmupStep < 8 ? 1 : warmupStep < 12 ? 2 : 3;
   const warmupLabel = warmupStep < 2
     ? 'Đang nạp mô hình 3D…'
     : warmupStep < 8
@@ -1134,7 +2083,7 @@ export default function App() {
           ? 'Đang bày sản phẩm lên kệ…'
           : 'Đang hoàn thiện ánh sáng…';
   const mountWarm3D = warmupStep >= 8;
-  const shouldRender3D = dimension === '3d' || (prewarmEnabled && (mountWarm3D || hasEntered3D));
+  const shouldRender3D = dimension === '3d' || hasEntered3D || (prewarmEnabled && mountWarm3D);
   useEffect(() => {
     if (sel?.kind === 'cam' && !displayedLayout.cameras.some(camera => camera.id === sel.id)) setSel(null);
     if (sel?.kind === 'obs' && !displayedLayout.obstacles.some(obstacle => obstacle.id === sel.id)) setSel(null);
@@ -1144,6 +2093,14 @@ export default function App() {
   const goStep = (next: Step) => {
     setStep(next); setShowBefore(false); setPlacing(null); setBrush(null); setTool('select'); setSel(null); setMeasure(null);
     setView(next === 'results' ? 'dori' : 'off');
+    if (next === 'results') {
+      if (floorsRef.current.length > 1) {
+        setResultsTab('all');
+        setFocusAllFloors(true);
+      } else {
+        setResultsTab(0);
+      }
+    }
   };
   const openCameraView = (id: string) => { setCameraViewId(id); select({ kind: 'cam', id }); };
   const openPlanEditor = () => {
@@ -1216,7 +2173,10 @@ export default function App() {
         <section className="workspace" aria-label="Không gian thiết kế">
           <div className="workspace-heading">
             <h1>{dimension === '3d' ? 'Không gian cửa hàng' : 'Mặt bằng cửa hàng'}</h1>
-            <span className="drawing-id">{displayedLayout.widthM} × {displayedLayout.heightM} m · {floorArea(displayedLayout)} m²</span>
+            <span className="drawing-id">
+              {displayedLayout.widthM} × {displayedLayout.heightM} m · {floorArea(displayedLayout)} m²
+              {floors.length > 1 ? ` · ${floors.length} tầng (${floors[activeFloorIndex]?.name ?? ''})` : ''}
+            </span>
           </div>
           <div className="workspace-controls" data-tour="workspace-layers">
             <div className="layer-switch" role="group" aria-label="Lớp phân tích">
@@ -1237,8 +2197,60 @@ export default function App() {
               {underlayUrl && <button className={showUnderlay ? 'on' : ''} onClick={() => setShowUnderlay(!showUnderlay)} aria-pressed={showUnderlay} title="Hiện / ẩn bản vẽ nền đối chiếu" aria-label="Hiện ẩn bản vẽ nền"><ImageDown size={16} /></button>}
             </div>
           </div>
+          <div className="floor-switcher-bar" role="region" aria-label="Quản lý các tầng">
+            <div className="floor-pills" role="tablist" aria-label="Chọn tầng">
+              {floors.map((f, idx) => (
+                <div key={f.id} className={`floor-pill-wrap${!focusAllFloors && idx === activeFloorIndex ? ' on' : ''}`}>
+                  <button
+                    type="button"
+                    role="tab"
+                    disabled={optimizing || threeBusy}
+                    aria-selected={!focusAllFloors && idx === activeFloorIndex}
+                    className={`floor-pill${!focusAllFloors && idx === activeFloorIndex ? ' on' : ''}`}
+                    onClick={() => focusFloor(idx)}
+                  >
+                    <span>{f.name}</span>
+                    <small>{f.layout.cameras.length} cam</small>
+                  </button>
+                  {floors.length > 1 && idx > 0 && (
+                    <button
+                      type="button"
+                      className="floor-remove-btn"
+                      disabled={optimizing || threeBusy}
+                      aria-label={`Xóa ${f.name}`}
+                      title={`Xóa ${f.name}`}
+                      onClick={() => removeFloor(idx)}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              ))}
+              {floors.length > 1 && dimension === 'plan' && (
+                <button
+                  type="button"
+                  disabled={optimizing}
+                  className={`floor-pill floor-all-btn${focusAllFloors ? ' on' : ''}`}
+                  aria-pressed={focusAllFloors}
+                  title="Vừa khung toàn bộ các tầng trong 2.5D"
+                  onClick={() => setFocusAllFloors((v) => !v)}
+                >
+                  Tất cả ({floors.length})
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              className="floor-add-btn"
+              disabled={optimizing || threeBusy || showBefore}
+              title="Thêm tầng phía trên với cầu thang liên thông và nội thất tầng trên"
+              onClick={addFloor}
+            >
+              <Plus size={13} /> Thêm tầng
+            </button>
+          </div>
           <div className="drawing-area">
-            {dimension === 'plan' && isPlanning && <nav className="tool-rail" data-tour="tool-rail" aria-label="Công cụ mặt bằng">
+            {dimension === 'plan' && isPlanning && !optHud && <nav className="tool-rail" data-tour="tool-rail" aria-label="Công cụ mặt bằng">
               <button className={`rail-button${tool === 'select' && brush === null && !placing ? ' active' : ''}`} aria-pressed={tool === 'select' && brush === null && !placing} title="Chọn và kéo đối tượng" onClick={() => { setPlacing(null); setBrush(null); setTool('select'); }}><MousePointer2 size={19} /><small>Chọn</small></button>
               <button className={`rail-button${placing?.type === 'shelf' && !placing.fixture ? ' active' : ''}`} disabled={showBefore} title="Đặt kệ hàng lên mặt bằng" onClick={() => startPlacing('shelf')}><Columns3 size={19} /><small>Kệ</small></button>
               <button className={`rail-button${placing?.type === 'pos' ? ' active' : ''}`} disabled={showBefore} title="Đặt quầy POS lên mặt bằng" onClick={() => startPlacing('pos')}><Monitor size={19} /><small>POS</small></button>
@@ -1248,34 +2260,51 @@ export default function App() {
               <button className="rail-button" title="Thêm camera (C)" aria-label="Thêm camera trên tường" onClick={addCamera}><CameraIcon size={19} /><small>Tường</small></button>
               <button className="rail-button" title="Thêm camera trên trần" onClick={addCeilingCamera}><CameraIcon size={19} /><small>Trần</small></button>
               <button className={`rail-button${tool === 'person' ? ' active' : ''}`} disabled={showBefore} aria-pressed={tool === 'person'} title="Đặt người kiểm tra DORI" onClick={() => { setPlacing(null); setTool(tool === 'person' ? 'select' : 'person'); setBrush(null); }}><UserRound size={19} /><small>Kiểm tra</small></button>
+              <button type="button" className="rail-button" disabled={showBefore} title="Đặt nhân viên thu ngân cạnh quầy POS" onClick={() => addPersonInFreeSpace('cashier')}><ShieldCheck size={19} /><small>Thu ngân</small></button>
             </nav>}
             <div className="plan-viewport" hidden={dimension !== 'plan'}>
-              <OptiCamCanvas layout={displayedLayout} cells={displayedCells} view={view} tool={tool} brush={brush} selected={sel} people={people} riskFilter={riskFilter} focusCell={focusCell} readOnly={showBefore}
-                placing={placing} onPlaceObstacle={placeObstacleAt} onCancelPlacing={() => setPlacing(null)}
-                onAutoPlace={() => { if (placing) addObs(placing.type, placing.fixture); }}
-                onRotatePlacing={(dir) => setPlacing((cur) => cur && cur.type !== 'entrance' ? { ...cur, angle: snapAngle(cur.angle + dir * 15) } : cur)}
-                onBuildWall={buildWallSegment} onCompletePolygon={completePolygon} onExitTool={() => setTool('select')}
-                underlayUrl={showUnderlay ? underlayUrl : null}
-                highlightedRoomId={hoveredRoomId ?? activeRoomId}
-                onRiskFilter={setRiskFilter} onAddPerson={addPerson} onPerson={updatePerson} onInvalidPerson={() => flash('Không thể đặt người sát tường hoặc chồng lên vật cản')} showGrid={grid} showAnchors={anchors} measure={measure} stageRef={stageRef} drawMsRef={drawMsRef}
-                onCamera={updateCamera} onObstacle={updateObstacle} onPaint={paint} onSelect={select} onRotate={rotate} onMeasure={setMeasure} />
-              <SmoothLoadingOverlay onCancel={optimizing ? () => optimizationController.current?.abort() : undefined} />
-              {isPlanning && <CameraSchedule cameras={displayedLayout.cameras} selected={sel} onSelect={select} />}
+              <div className="plan-canvas-host">
+                <OptiCamCanvas hidden={dimension !== 'plan'} layout={displayedLayout} cells={displayedCells} view={view} tool={tool} brush={brush} selected={sel} people={people} riskFilter={riskFilter} focusCell={focusCell} readOnly={showBefore} optAnim={optAnim}
+                  extraFloors={extraFloorViews} activeFloorMeta={activeFloorMeta} activeDoriHidden={doriRevealCount !== null && activeFloorIndex >= doriRevealCount} focusAllFloors={focusAllFloors} onFocusFloor={focusFloor}
+                  placing={placing} onPlaceObstacle={placeObstacleAt} onCancelPlacing={() => setPlacing(null)}
+                  onAutoPlace={() => { if (placing) addObs(placing.type, placing.fixture); }}
+                  onRotatePlacing={(dir) => setPlacing((cur) => cur && cur.type !== 'entrance' ? { ...cur, angle: snapAngle(cur.angle + dir * 15) } : cur)}
+                  onBuildWall={buildWallSegment} onCompletePolygon={completePolygon} onExitTool={() => setTool('select')}
+                  underlayUrl={showUnderlay ? underlayUrl : null}
+                  highlightedRoomId={hoveredRoomId ?? activeRoomId}
+                  onRiskFilter={setRiskFilter} onAddPerson={addPerson} onPerson={updatePerson} onInvalidPerson={() => flash('Không thể đặt người sát tường hoặc chồng lên vật cản')} showGrid={grid} showAnchors={anchors} measure={measure} stageRef={stageRef} drawMsRef={drawMsRef}
+                  onCamera={updateCamera} onObstacle={updateObstacle} onPaint={paint} onSelect={select} onRotate={rotate} onMeasure={setMeasure} />
+                {optHud && (
+                  <OptVisualizerHud
+                    hud={optHud}
+                    onSkip={() => { optSkipRef.current = true; }}
+                    onCancel={() => optimizationController.current?.abort()}
+                  />
+                )}
+                <SmoothLoadingOverlay hidden={Boolean(optHud)} onCancel={optimizing ? () => optimizationController.current?.abort() : undefined} />
+              </div>
+              {isPlanning && <CameraSchedule cameras={optAnim ? optAnim.cameras : displayedLayout.cameras} selected={sel} onSelect={select} />}
             </div>
-            {shouldRender3D && <SceneBoundary onEditPlan={openPlanEditor} silent={dimension !== '3d'}><Suspense fallback={dimension === '3d' ? <SmoothProgressView className="three-loading" label={warmupLabel} pct={warmupProgress} /> : null}>
+            {shouldRender3D && <SceneBoundary onEditPlan={openPlanEditor} silent={dimension !== '3d'}><Suspense fallback={dimension === '3d' ? <SmoothProgressView className="three-loading" label={warmupLabel} pct={warmupProgress} steps={WARMUP_3D_STEPS} activeStep={warmupActiveStep} /> : null}>
               <Store3D hidden={dimension !== '3d'}
                 warmupStage={prewarmEnabled ? sceneWarmupStage : 7}
-                loadingProgress={prewarmEnabled && warmupStep < TOTAL_WARMUP_STEPS ? warmupProgress : undefined}
-                loadingLabel={warmupLabel}
+                loadingProgress={prewarmEnabled && warmupStep < TOTAL_WARMUP_STEPS ? warmupProgress : floorSwitch3D?.pct}
+                loadingLabel={prewarmEnabled && warmupStep < TOTAL_WARMUP_STEPS ? warmupLabel : floorSwitch3D?.label}
+                loadingSteps={prewarmEnabled && warmupStep < TOTAL_WARMUP_STEPS ? WARMUP_3D_STEPS : floorSwitch3D ? FLOOR_SWITCH_3D_STEPS : undefined}
+                loadingActiveStep={prewarmEnabled && warmupStep < TOTAL_WARMUP_STEPS ? warmupActiveStep : floorSwitch3D?.activeStep}
                 optimizing={optimizing}
                 onBusyChange={setThreeBusy}
                 onNavigationModeChange={setThreeNavMode}
                 layout={dimension === '3d' ? displayedLayout : settled3D.layout}
                 cells={dimension === '3d' ? displayedCells : settled3D.cells}
+                allFloors={dimension === '3d' ? allFloorsFor3D : undefined}
+                floorIndex={activeFloorIndex}
+                totalFloors={floors.length}
+                onChangeFloor={focusFloor}
                 view={view} selected={sel}
                 people={dimension === '3d' ? people : settled3D.people}
                 showGrid={grid} showAnchors={anchors} riskFilter={riskFilter} focusCell={focusCell} cameraView={cameraView}
-                readOnly={showBefore} onMoveObstacle={moveObstacle3D} onMovePerson={updatePerson} onAddObstacle={isPlanning ? addObs : undefined} onAddPerson={isPlanning ? addPersonInFreeSpace : undefined} onAddCamera={isPlanning ? addCameraAt : undefined} onMoveCamera={moveCamera3D}
+                readOnly={showBefore} onMoveObstacle={moveObstacle3D} onMovePerson={updatePerson} onAddObstacle={isPlanning ? addObs : undefined} onAddPerson={isPlanning ? () => addPersonInFreeSpace('shopper') : undefined} onAddCashier={isPlanning ? () => addPersonInFreeSpace('cashier') : undefined} onAddCamera={isPlanning ? addCameraAt : undefined} onMoveCamera={moveCamera3D}
                 onRotateSelected={() => rotate(1)} onDeleteSelected={deleteSelected}
                 onSelect={select} onCameraView={openCameraView} onOverview={() => setCameraViewId(null)} onEditPlan={openPlanEditor} />
             </Suspense></SceneBoundary>}
@@ -1390,9 +2419,12 @@ export default function App() {
                   activeRoomId={activeRoomId} onSelectRoom={setActiveRoomId} onHoverRoom={setHoveredRoomId} onRoomsChange={updateRooms} />}
               </PlanSection>
               <PlanSection id="camera" title="Camera và tối ưu" icon={CameraIcon} expanded={group === 'camera'} disableAnimation={showTutorial} onToggle={() => toggleGroup('camera')}>
-                <CameraCountOptimizer key={layout.name} count={cameraBudget} mounts={layout.optimization?.mounts ?? 'mixed'} dualHeight={true}
+                <CameraCountOptimizer key={floors[0]?.layout.name ?? layout.name} count={cameraBudget} mounts={layout.optimization?.mounts ?? 'mixed'} dualHeight={true}
                   handTarget={layout.optimization?.handTarget ?? 80}
                   onCountChange={setCameraBudget} onOptimize={autoOptimize} onMinimize={minimizeCameras}
+                  floorAllocations={floorAllocations}
+                  onFloorBudgetChange={handleFloorBudgetChange}
+                  onResetFloorBudgets={() => setFloorBudgetOverrides({})}
                   redPct={score.red} yellowPct={score.yellow} handPct={score.handCoverage} currentCams={layout.cameras.length}
                   onInvalid={() => { setGroup('camera'); setBrush(null); }} disabled={optimizing}
                   onMounts={mounts => patch({ optimization: { algorithm: layout.optimization?.algorithm ?? 'kpi_hybrid', mounts, dualHeight: true } })}
@@ -1414,20 +2446,112 @@ export default function App() {
                 <button onClick={() => rotate(1)} disabled={sel.kind === 'person'}><RotateCw size={14} /> Xoay 15°</button>
                 <button onClick={deleteSelected}><Trash2 size={14} /> Xóa</button>
               </div>}
-            </> : <>
-              <Scorecard d={{ manual, live: score, unweighted, solveMs, renderMs, heatMs: drawMsRef.current, before: comparison?.score }} preview={showBefore ? comparison?.score : undefined} view="dori" riskMetrics={riskMetrics} dualHeight={Boolean(layout.optimization?.dualHeight)} handTarget={layout.optimization?.handTarget ?? 80} onFocusHighUncovered={() => { if (riskMetrics.firstUncovered) { setShowBefore(false); setView('risk'); setRiskFilter('high'); setCameraViewId(null); setFocusCell({ ...riskMetrics.firstUncovered }); } }} />
-              <section className="panel result-actions">
-                <h3>Độ phủ vùng ưu tiên cao</h3>
-                <p>{riskMetrics.uncoveredHigh
-                  ? `${riskMetrics.uncoveredHigh} ô chưa có camera quan sát.`
-                  : riskMetrics.highTotal ? 'Camera đã phủ toàn bộ vùng ưu tiên cao.' : 'Chưa có vùng ưu tiên cao trên mặt bằng.'}</p>
-                {riskMetrics.firstUncovered && <button onClick={() => {
-                  setShowBefore(false); setView('risk'); setRiskFilter('high'); setCameraViewId(null);
-                  setFocusCell(riskMetrics.firstUncovered ? { ...riskMetrics.firstUncovered } : null);
-                }}><Crosshair size={15} /> Xem vùng chưa phủ</button>}
-                <button onClick={runUnweighted} disabled={optimizing}>So sánh không trọng số</button>
-              </section>
-            </>}
+            </> : (() => {
+              const isMultiFloor = floors.length > 1;
+              const isCombinedResults = isMultiFloor && resultsTab === 'all';
+              const activeResultSummary = typeof resultsTab === 'number' ? allFloorSummaries[resultsTab] : undefined;
+              const shownResultsScore = isCombinedResults ? combinedFloorScore : (activeResultSummary?.score ?? score);
+              const shownResultsManual = isCombinedResults ? combinedManualScore : (activeResultSummary?.manual ?? manual);
+              const shownResultsRisk = isCombinedResults ? combinedFloorRisk : (activeResultSummary?.risk ?? riskMetrics);
+              const shownBeforeScore = isCombinedResults ? comparison?.beforeCombined : comparison?.score;
+              const targetUncoveredFloor = isCombinedResults ? combinedFloorRisk.firstUncoveredFloorIndex : activeFloorIndex;
+              const jumpToUncoveredHigh = () => {
+                if (!shownResultsRisk.firstUncovered) return;
+                setShowBefore(false);
+                setView('risk');
+                setRiskFilter('high');
+                setCameraViewId(null);
+                if (isMultiFloor && targetUncoveredFloor !== null) {
+                  setResultsTab(targetUncoveredFloor);
+                  if (targetUncoveredFloor !== activeFloorIndex) focusFloor(targetUncoveredFloor);
+                  else setFocusAllFloors(false);
+                }
+                const targetCell = { ...shownResultsRisk.firstUncovered };
+                window.setTimeout(() => setFocusCell(targetCell), 0);
+              };
+              return <>
+                {isMultiFloor && (
+                  <div className="results-floor-tabs" role="tablist" aria-label="Đánh giá theo tầng">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={resultsTab === 'all'}
+                      className={`results-floor-tab${resultsTab === 'all' ? ' active' : ''}`}
+                      onClick={() => {
+                        setResultsTab('all');
+                        setShowBefore(false);
+                        setFocusAllFloors(true);
+                      }}
+                    >
+                      Tổng hợp ({floors.length} tầng)
+                    </button>
+                    {floors.map((f, idx) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={resultsTab === idx}
+                        className={`results-floor-tab${resultsTab === idx ? ' active' : ''}`}
+                        onClick={() => focusFloor(idx)}
+                      >
+                        {f.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <Scorecard
+                  d={{
+                    manual: shownResultsManual,
+                    live: shownResultsScore,
+                    unweighted: isCombinedResults ? null : unweighted,
+                    solveMs,
+                    renderMs,
+                    heatMs: drawMsRef.current,
+                    before: shownBeforeScore,
+                  }}
+                  preview={showBefore ? shownBeforeScore : undefined}
+                  view="dori"
+                  riskMetrics={shownResultsRisk}
+                  dualHeight={Boolean(layout.optimization?.dualHeight)}
+                  handTarget={layout.optimization?.handTarget ?? 80}
+                  onFocusHighUncovered={jumpToUncoveredHigh}
+                />
+                {isCombinedResults && (
+                  <section className="panel results-floor-summary" aria-label="Chi tiết từng tầng">
+                    <h3>Tổng quan từng tầng</h3>
+                    <div className="results-floor-list">
+                      {allFloorSummaries.map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          className="results-floor-row"
+                          onClick={() => focusFloor(f.floorIndex)}
+                          title={`Xem đánh giá riêng ${f.name}`}
+                        >
+                          <span className="results-floor-name">
+                            <strong>{f.name}</strong>
+                            <small>{f.score.cams} cam</small>
+                          </span>
+                          <span className="results-floor-metrics">
+                            <span className={f.score.red >= 95 ? 'ok' : 'warn'}>Đỏ {f.score.red}%</span>
+                            <span>Vàng {f.score.yellow}%</span>
+                            {f.score.handCoverage !== undefined && <span>Tay {f.score.handCoverage}%</span>}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+                <section className="panel result-actions">
+                  <h3>Độ phủ vùng ưu tiên cao</h3>
+                  <p>{shownResultsRisk.uncoveredHigh
+                    ? `${shownResultsRisk.uncoveredHigh} ô chưa có camera quan sát.`
+                    : shownResultsRisk.highTotal ? 'Camera đã phủ toàn bộ vùng ưu tiên cao.' : 'Chưa có vùng ưu tiên cao trên mặt bằng.'}</p>
+                  {shownResultsRisk.firstUncovered && <button onClick={jumpToUncoveredHigh}><Crosshair size={15} /> Xem vùng chưa phủ</button>}
+                  {!isCombinedResults && <button onClick={runUnweighted} disabled={optimizing}>So sánh không trọng số</button>}
+                </section>
+              </>;
+            })()}
             </div>
           </div>
           <div className="sidebar-footer">
@@ -1483,6 +2607,7 @@ export default function App() {
         open={showPresetPicker}
         presets={PRESETS}
         selectedIndex={selectedPreset}
+        activeFloorCount={floors.length}
         onSelect={(index) => {
           const preset = PRESETS[index];
           if (preset) loadLayout(withManualCams(preset), true);

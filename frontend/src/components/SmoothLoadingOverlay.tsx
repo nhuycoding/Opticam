@@ -1,24 +1,29 @@
+import { Check, X } from 'lucide-react';
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-export type LoadingSlot = 'opt' | 'switch' | 'eval' | 'export' | 'canvas25d';
+export type LoadingSlot = 'opt' | 'switch' | 'eval' | 'dori-floors' | 'export' | 'canvas25d';
 export interface LoadingPayload {
   label: string;
   pct: number;
   indeterminate?: boolean;
+  steps?: readonly string[];
+  activeStep?: number;
+  detail?: string;
 }
 
 const slots: Record<LoadingSlot, LoadingPayload | null> = {
   opt: null,
   switch: null,
   eval: null,
+  'dori-floors': null,
   export: null,
   canvas25d: null,
 };
 
-const FINISH_MS = 1500;
-const FADE_START_MS = 1280;
+const FINISH_MS = 420;
+const FADE_START_MS = 260;
 const FADE_SPAN_MS = FINISH_MS - FADE_START_MS;
-const REVEAL_POST_DELAY_MS = 500;
+const REVEAL_POST_DELAY_MS = 180;
 const MAX_ACTIVE_PCT = 85;
 
 function clampActivePct(pct: number): number {
@@ -52,7 +57,7 @@ export function useOptRevealState() {
 }
 
 function computeSnapshot(): LoadingPayload | null {
-  return slots.opt ?? slots.switch ?? slots.eval ?? slots.export ?? slots.canvas25d ?? null;
+  return slots.opt ?? slots.switch ?? slots.eval ?? slots['dori-floors'] ?? slots.export ?? slots.canvas25d ?? null;
 }
 
 /** Publish a progress update without re-rendering App or OptiCamCanvas. */
@@ -61,7 +66,14 @@ export function publishLoadingSlot(slot: LoadingSlot, value: LoadingPayload | nu
   const prev = slots[slot];
   if (
     prev === normalized ||
-    (prev && normalized && prev.label === normalized.label && prev.pct === normalized.pct && Boolean(prev.indeterminate) === Boolean(normalized.indeterminate))
+    (prev &&
+      normalized &&
+      prev.label === normalized.label &&
+      prev.pct === normalized.pct &&
+      Boolean(prev.indeterminate) === Boolean(normalized.indeterminate) &&
+      prev.activeStep === normalized.activeStep &&
+      prev.detail === normalized.detail &&
+      prev.steps === normalized.steps)
   ) {
     return;
   }
@@ -86,9 +98,14 @@ export function publishLoadingSlot(slot: LoadingSlot, value: LoadingPayload | nu
       optRevealState = { hold: true, seq: optRevealState.seq };
       notifyRevealListeners();
     }
-    const wasVisible = Boolean(snapshot);
+    const prevSnap = snapshot;
+    const structureChanged =
+      !prevSnap ||
+      prevSnap.activeStep !== next.activeStep ||
+      prevSnap.detail !== next.detail ||
+      prevSnap.steps !== next.steps;
     snapshot = next;
-    if (!wasVisible) listeners.forEach((fn) => fn());
+    if (structureChanged) listeners.forEach((fn) => fn());
     return;
   }
 
@@ -115,8 +132,18 @@ export function publishLoadingSlot(slot: LoadingSlot, value: LoadingPayload | nu
     return;
   }
 
-  snapshot = { label: snapshot.label, pct: clampActivePct(snapshot.pct), indeterminate: false };
+  const doneActiveStep = snapshot.steps ? snapshot.steps.length : snapshot.activeStep;
+  const hadSteps = Boolean(snapshot.steps?.length);
+  snapshot = {
+    label: snapshot.label,
+    pct: clampActivePct(snapshot.pct),
+    indeterminate: false,
+    steps: snapshot.steps,
+    activeStep: doneActiveStep,
+    detail: snapshot.detail,
+  };
   finishStartedAt = performance.now();
+  if (hadSteps) listeners.forEach((fn) => fn());
   if (optPendingReveal || hadOpt) {
     optPendingReveal = true;
   } else if (optRevealState.hold) {
@@ -154,12 +181,34 @@ function getSnapshot(): LoadingPayload | null {
   return snapshot;
 }
 
-/** Reusable 60fps GPU-composited progress overlay (usable both standalone and via props). */
+function HudStepper({ steps, activeStep = 0 }: { steps?: readonly string[]; activeStep?: number }) {
+  if (!steps?.length) return null;
+  return (
+    <div className="opt-hud-stepper" aria-label="Các bước xử lý">
+      {steps.map((stepLabel, idx) => {
+        const state = idx < activeStep ? 'done' : idx === activeStep ? 'active' : 'pending';
+        return (
+          <span key={stepLabel} className={`opt-hud-step ${state}`}>
+            <span className="opt-hud-step-badge">
+              {state === 'done' ? <Check size={10} strokeWidth={2.8} aria-hidden="true" /> : idx + 1}
+            </span>
+            <span>{stepLabel}</span>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Reusable 60fps GPU-composited floating step HUD (usable both standalone and via props). */
 export const SmoothProgressView = memo(function SmoothProgressView({
   active = true,
   label,
   pct,
   indeterminate = false,
+  steps,
+  activeStep,
+  detail,
   className = 'three-warmup-overlay',
   onCancel,
 }: {
@@ -167,6 +216,9 @@ export const SmoothProgressView = memo(function SmoothProgressView({
   label: string;
   pct: number;
   indeterminate?: boolean;
+  steps?: readonly string[];
+  activeStep?: number;
+  detail?: string;
   className?: string;
   onCancel?: () => void;
 }) {
@@ -204,7 +256,7 @@ export const SmoothProgressView = memo(function SmoothProgressView({
   }, [active, visible]);
 
   useEffect(() => {
-    if (!visible || typeof window.requestAnimationFrame !== 'function') {
+    if (!visible || typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
       displayPctRef.current = 0;
       lastTextRef.current = '';
       return;
@@ -252,12 +304,31 @@ export const SmoothProgressView = memo(function SmoothProgressView({
 
   const showIndeterminate = indeterminate && finishStartRef.current === null;
   const initialPct = clampActivePct(pct);
+  const resolvedStep = finishStartRef.current !== null && steps ? steps.length : (activeStep ?? 0);
   return (
     <div ref={rootRef} className={className} role="status" aria-live="polite">
-      <span className="spinner" />
-      <span ref={textRef}>
-        {showIndeterminate ? label : `${label} ${Math.round(initialPct)}%`}
-      </span>
+      {(steps?.length || onCancel) && (
+        <div className="opt-hud-top">
+          <HudStepper steps={steps} activeStep={resolvedStep} />
+          {onCancel && (
+            <div className="opt-hud-actions">
+              <button type="button" className="opt-hud-btn opt-hud-cancel" onClick={onCancel}>
+                <X size={12} aria-hidden="true" />
+                <span>Hủy</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="opt-hud-body">
+        <div className="opt-hud-callout">
+          <i className="opt-hud-dot" aria-hidden="true" />
+          <span ref={textRef} className="opt-hud-msg">
+            {showIndeterminate ? label : `${label} ${Math.round(initialPct)}%`}
+          </span>
+          {detail && <span className="opt-hud-detail">{detail}</span>}
+        </div>
+      </div>
       <div className={`three-progress-bar${showIndeterminate ? ' indeterminate' : ''}`}>
         <span
           ref={barRef}
@@ -268,20 +339,21 @@ export const SmoothProgressView = memo(function SmoothProgressView({
           }
         />
       </div>
-      {onCancel && (
-        <button type="button" className="toast-cancel" style={{ marginTop: 4 }} onClick={onCancel}>
-          Hủy
-        </button>
-      )}
     </div>
   );
 });
 
 /**
- * Isolated 60fps GPU-composited loading bar overlay.
+ * Isolated 60fps GPU-composited floating step HUD.
  * Decoupled from App & OptiCamCanvas so progress ticks never re-render the canvas or 3D scene.
  */
-export const SmoothLoadingOverlay = memo(function SmoothLoadingOverlay({ onCancel }: { onCancel?: () => void }) {
+export const SmoothLoadingOverlay = memo(function SmoothLoadingOverlay({
+  onCancel,
+  hidden = false,
+}: {
+  onCancel?: () => void;
+  hidden?: boolean;
+}) {
   const active = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const rootRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
@@ -292,7 +364,7 @@ export const SmoothLoadingOverlay = memo(function SmoothLoadingOverlay({ onCance
   const lastTextRef = useRef('');
 
   useEffect(() => {
-    if (!active || typeof window.requestAnimationFrame !== 'function') {
+    if (!active || hidden || typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
       displayPctRef.current = 0;
       wasFinishingRef.current = false;
       lastTextRef.current = '';
@@ -347,17 +419,35 @@ export const SmoothLoadingOverlay = memo(function SmoothLoadingOverlay({ onCance
     };
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [active]);
+  }, [active, hidden]);
 
-  if (!active) return null;
+  if (!active || hidden) return null;
 
   const initialPct = clampActivePct(active.pct);
   return (
     <div ref={rootRef} className="three-warmup-overlay" role="status" aria-live="polite">
-      <span className="spinner" />
-      <span ref={textRef}>
-        {active.indeterminate ? active.label : `${active.label} ${Math.round(initialPct)}%`}
-      </span>
+      {(active.steps?.length || onCancel) && (
+        <div className="opt-hud-top">
+          <HudStepper steps={active.steps} activeStep={active.activeStep} />
+          {onCancel && (
+            <div className="opt-hud-actions">
+              <button type="button" className="opt-hud-btn opt-hud-cancel" onClick={onCancel}>
+                <X size={12} aria-hidden="true" />
+                <span>Hủy</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="opt-hud-body">
+        <div className="opt-hud-callout">
+          <i className="opt-hud-dot" aria-hidden="true" />
+          <span ref={textRef} className="opt-hud-msg">
+            {active.indeterminate ? active.label : `${active.label} ${Math.round(initialPct)}%`}
+          </span>
+          {active.detail && <span className="opt-hud-detail">{active.detail}</span>}
+        </div>
+      </div>
       <div className={`three-progress-bar${active.indeterminate ? ' indeterminate' : ''}`}>
         <span
           ref={barRef}
@@ -368,11 +458,6 @@ export const SmoothLoadingOverlay = memo(function SmoothLoadingOverlay({ onCance
           }
         />
       </div>
-      {onCancel && (
-        <button type="button" className="toast-cancel" style={{ marginTop: 4 }} onClick={onCancel}>
-          Hủy
-        </button>
-      )}
     </div>
   );
 });

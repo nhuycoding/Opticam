@@ -29,7 +29,7 @@ function useImg(src?: string) {
 }
 
 /** LAYER 1 — nền tĩnh (listening=false): ảnh nền theo mét, lưới 0.5 m, tường bao, điểm neo. */
-export const BaseGridLayer = memo(function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors, hasUnderlay }: { layout: Layout; showGrid: boolean; showAnchors: boolean; anchors: Pt[]; hasUnderlay?: boolean }) {
+export const BaseGridLayer = memo(function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors, hasUnderlay, offsetX = 0, offsetY = 0 }: { layout: Layout; showGrid: boolean; showAnchors: boolean; anchors: Pt[]; hasUnderlay?: boolean; offsetX?: number; offsetY?: number }) {
   const ppm = L.pixelsPerMeter, px = (m: number) => m * ppm, W = px(L.widthM), H = px(L.heightM);
   const outline = floorOutline(L);
   const bg = useImg(L.background?.dataUrl), g = px(L.gridM);
@@ -45,7 +45,7 @@ export const BaseGridLayer = memo(function BaseGridLayer({ layout: L, showGrid, 
     }
   }, [L, showGrid, showAnchors, anchors, hasUnderlay, bg, W, H]);
   return (
-    <Layer ref={layerRef} x={PAD} y={PAD} listening={false}>
+    <Layer ref={layerRef} x={PAD + offsetX} y={PAD + offsetY} listening={false}>
       <Shape sceneFunc={(ctx, shape) => { traceOutline(ctx, outline, ppm); ctx.fillStrokeShape(shape); }} fill={hasUnderlay ? 'rgba(247,245,235,0.22)' : '#f7f5eb'} shadowColor="rgba(22, 32, 26, 0.22)" shadowBlur={22} shadowOffsetY={6} />
       <Group clipFunc={ctx => traceOutline(ctx, outline, ppm)}>
       <Shape sceneFunc={(ctx) => {

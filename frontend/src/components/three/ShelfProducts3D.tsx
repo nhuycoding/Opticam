@@ -1,11 +1,18 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
-import { Color, InstancedMesh, LatheGeometry, Object3D, Vector2, type BufferGeometry, type Texture } from 'three';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
+import { Color, Euler, InstancedMesh, LatheGeometry, Object3D, Quaternion, Vector2, Vector3, type BufferGeometry, type Texture } from 'three';
 import type { ShelfTier } from '../../types';
 import { GOODS_BY_ID, type GoodsProfile } from '../../core/craved';
 import { createPackagingLabelTexture } from './proceduralTextures';
+import { getSharedStandardMaterial, UNIT_BOX, UNIT_CYL_8 } from './renderPool';
 
 type Triple = [number, number, number];
-export interface ProductPart { at: Triple; size: Triple; color: string; rot?: Triple }
+export interface ProductPart {
+  at: Triple;
+  size: Triple;
+  color: string;
+  rot?: Triple;
+  quat?: [number, number, number, number];
+}
 export interface ShelfStock {
   cartons: ProductPart[];
   bottles: ProductPart[];
@@ -299,11 +306,13 @@ function appendProduct(stock: ShelfStock, s: PendingSlot, w: number, d: number, 
     const capH = Math.max(0.01, itemH - bodyH);
 
     stock.bottles.push({ at: [x, yFloor + bodyH / 2, z], size: [r, bodyH, r], color });
-    stock.caps.push({
-      at: [x, yFloor + bodyH + capH / 2, z],
-      size: [r * (isCan ? 0.94 : isTin ? 0.96 : isWine ? 0.34 : isShampoo ? 0.38 : 0.48), capH, r * (isCan ? 0.94 : isTin ? 0.96 : isWine ? 0.34 : isShampoo ? 0.38 : 0.48)],
-      color: spec.capColor,
-    });
+    if (!s.backRow || isWine || isShampoo || itemH > 0.16) {
+      stock.caps.push({
+        at: [x, yFloor + bodyH + capH / 2, z],
+        size: [r * (isCan ? 0.94 : isTin ? 0.96 : isWine ? 0.34 : isShampoo ? 0.38 : 0.48), capH, r * (isCan ? 0.94 : isTin ? 0.96 : isWine ? 0.34 : isShampoo ? 0.38 : 0.48)],
+        color: spec.capColor,
+      });
+    }
     if (!s.backRow && isShampoo) {
       // Pump dispenser spout pointing forward
       stock.accents.push({
@@ -378,14 +387,14 @@ function appendProduct(stock: ShelfStock, s: PendingSlot, w: number, d: number, 
         size: [itemW * 0.92, itemH * 0.16, 0.003],
         color: spec.accentColor,
       });
-    } else if (spec.goodsId === 'detergent-jug') {
+    } else if (!s.backRow && spec.goodsId === 'detergent-jug') {
       // Jug spout cap + side handle cutout accent
       stock.caps.push({
         at: [x + itemW * 0.2, yFloor + itemH + 0.012, z],
         size: [0.018, 0.024, 0.018],
         color: spec.capColor,
       });
-    } else if (spec.goodsId === 'water-pack') {
+    } else if (!s.backRow && spec.goodsId === 'water-pack') {
       // Visible blue bottle cap tops protruding inside shrink pack
       for (const cx of [-itemW * 0.25, 0, itemW * 0.25]) {
         stock.caps.push({
@@ -394,7 +403,7 @@ function appendProduct(stock: ShelfStock, s: PendingSlot, w: number, d: number, 
           color: spec.capColor,
         });
       }
-    } else if (spec.goodsId === 'fresh-food' || spec.goodsId === 'tissue-diapers' || isRice) {
+    } else if (!s.backRow && (spec.goodsId === 'fresh-food' || spec.goodsId === 'tissue-diapers' || isRice)) {
       // Top dome lid / carry handle / stitched bag seam
       stock.accents.push({
         at: [x, yFloor + itemH + 0.004, z],
@@ -520,15 +529,13 @@ function getSharedBottleGeometry(): LatheGeometry {
   if (!cachedBottleGeo) {
     const profile: [number, number][] = [
       [0.0, -0.5],
-      [0.92, -0.5],
-      [1.0, -0.34],
-      [1.0, 0.16],
-      [0.9, 0.26],
-      [0.58, 0.36],
+      [0.95, -0.5],
+      [1.0, 0.18],
+      [0.82, 0.3],
       [0.42, 0.5],
       [0.0, 0.5],
     ];
-    cachedBottleGeo = new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), 10);
+    cachedBottleGeo = new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), 7);
     cachedBottleGeo.dispose = () => {};
   }
   return cachedBottleGeo;
@@ -543,17 +550,99 @@ function getSharedLabelTexture(): Texture | null {
   return cachedLabelTex;
 }
 
-function ProductInstances({ parts, cylindrical = false, geometry, map = null, roughness = 0.73, metalness = 0.02 }: {
-  parts: ProductPart[]; cylindrical?: boolean; geometry?: BufferGeometry; map?: Texture | null; roughness?: number; metalness?: number;
+export interface ObstacleProductBatchItem {
+  stock: ShelfStock;
+  cx: number;
+  cz: number;
+  yaw: number;
+  offsetZ: number;
+}
+
+export function mergeFloorShelfStock(items: ObstacleProductBatchItem[]): ShelfStock {
+  const merged: ShelfStock = { cartons: [], bottles: [], caps: [], labels: [], accents: [], itemCount: 0 };
+  const qYaw = new Quaternion();
+  const qPart = new Quaternion();
+  const euler = new Euler();
+  const yAxis = new Vector3(0, 1, 0);
+
+  const transformList = (
+    src: ProductPart[],
+    dst: ProductPart[],
+    cx: number,
+    cz: number,
+    cos: number,
+    sin: number,
+    offsetZ: number
+  ) => {
+    for (const part of src) {
+      const lx = part.at[0];
+      const ly = part.at[1];
+      const lz = part.at[2] + offsetZ;
+      const wx = cx + lx * cos + lz * sin;
+      const wz = cz - lx * sin + lz * cos;
+      if (part.rot) {
+        euler.set(part.rot[0], part.rot[1], part.rot[2], 'XYZ');
+        qPart.setFromEuler(euler);
+        qPart.premultiply(qYaw);
+      } else {
+        qPart.copy(qYaw);
+      }
+      dst.push({
+        at: [wx, ly, wz],
+        size: part.size,
+        color: part.color,
+        quat: [qPart.x, qPart.y, qPart.z, qPart.w],
+      });
+    }
+  };
+
+  for (const item of items) {
+    const cos = Math.cos(item.yaw);
+    const sin = Math.sin(item.yaw);
+    qYaw.setFromAxisAngle(yAxis, item.yaw);
+    transformList(item.stock.cartons, merged.cartons, item.cx, item.cz, cos, sin, item.offsetZ);
+    transformList(item.stock.bottles, merged.bottles, item.cx, item.cz, cos, sin, item.offsetZ);
+    transformList(item.stock.caps, merged.caps, item.cx, item.cz, cos, sin, item.offsetZ);
+    transformList(item.stock.labels, merged.labels, item.cx, item.cz, cos, sin, item.offsetZ);
+    transformList(item.stock.accents, merged.accents, item.cx, item.cz, cos, sin, item.offsetZ);
+    merged.itemCount += item.stock.itemCount;
+  }
+  return merged;
+}
+
+function ProductInstances({
+  parts,
+  cylindrical = false,
+  geometry,
+  map = null,
+  roughness = 0.73,
+  metalness = 0.02,
+  receiveShadow = false,
+}: {
+  parts: ProductPart[];
+  cylindrical?: boolean;
+  geometry?: BufferGeometry;
+  map?: Texture | null;
+  roughness?: number;
+  metalness?: number;
+  receiveShadow?: boolean;
 }) {
   const ref = useRef<InstancedMesh>(null);
+  const resolvedGeo = geometry ?? (cylindrical ? UNIT_CYL_8 : UNIT_BOX);
+  const sharedMat = useMemo(
+    () => getSharedStandardMaterial({ color: '#ffffff', map, roughness, metalness }),
+    [map, roughness, metalness]
+  );
+
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
-    const item = new Object3D(), color = new Color();
+    const item = new Object3D();
+    const color = new Color();
     parts.forEach((part, index) => {
       item.position.set(...part.at);
-      if (part.rot) item.rotation.set(...part.rot);
+      if (part.quat) item.quaternion.set(...part.quat);
+      else if (part.rot) item.rotation.set(...part.rot);
       else item.rotation.set(0, 0, 0);
       item.scale.set(...part.size);
       item.updateMatrix();
@@ -564,27 +653,37 @@ function ProductInstances({ parts, cylindrical = false, geometry, map = null, ro
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
   }, [parts]);
+
   if (!parts.length) return null;
-  return <instancedMesh ref={ref} args={[geometry, undefined, parts.length]} receiveShadow>
-    {!geometry && (cylindrical ? <cylinderGeometry args={[1, 1, 1, 10]} /> : <boxGeometry args={[1, 1, 1]} />)}
-    <meshStandardMaterial color="#ffffff" map={map ?? undefined} roughness={roughness} metalness={metalness} />
-  </instancedMesh>;
+  return (
+    <instancedMesh
+      ref={ref}
+      args={[resolvedGeo, sharedMat, parts.length]}
+      receiveShadow={receiveShadow}
+    />
+  );
 }
+
+export const FloorShelfProducts3D = memo(function FloorShelfProducts3D({ stock }: { stock: ShelfStock }) {
+  const bottleGeo = useMemo(() => getSharedBottleGeometry(), []);
+  const labelTex = useMemo(() => getSharedLabelTexture(), []);
+  return (
+    <group>
+      <ProductInstances parts={stock.cartons} roughness={0.68} metalness={0.04} receiveShadow />
+      <ProductInstances parts={stock.bottles} geometry={bottleGeo} roughness={0.24} metalness={0.14} receiveShadow />
+      <ProductInstances parts={stock.caps} cylindrical roughness={0.34} metalness={0.24} />
+      <ProductInstances parts={stock.labels} map={labelTex} roughness={0.56} metalness={0.02} />
+      <ProductInstances parts={stock.accents} roughness={0.42} metalness={0.16} />
+    </group>
+  );
+});
 
 export function ShelfProducts3D({ w, d, shelfYs, thickness, oneSided, limit = Number.POSITIVE_INFINITY, tiers, dividerCount = 0 }: {
   w: number; d: number; shelfYs: number[]; thickness: number; oneSided: boolean; limit?: number; tiers?: ShelfTier[]; dividerCount?: number;
 }) {
-  const bottleGeo = useMemo(() => getSharedBottleGeometry(), []);
-  const labelTex = useMemo(() => getSharedLabelTexture(), []);
   const stock = useMemo(
     () => buildShelfStock(w, d, shelfYs, thickness, oneSided, Math.max(0, limit), tiers, dividerCount),
     [w, d, shelfYs, thickness, oneSided, limit, tiers, dividerCount],
   );
-  return <group>
-    <ProductInstances parts={stock.cartons} roughness={0.68} metalness={0.04} />
-    <ProductInstances parts={stock.bottles} geometry={bottleGeo} roughness={0.24} metalness={0.14} />
-    <ProductInstances parts={stock.caps} cylindrical roughness={0.34} metalness={0.24} />
-    <ProductInstances parts={stock.labels} map={labelTex} roughness={0.56} metalness={0.02} />
-    <ProductInstances parts={stock.accents} roughness={0.42} metalness={0.16} />
-  </group>;
+  return <FloorShelfProducts3D stock={stock} />;
 }

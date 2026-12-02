@@ -6,13 +6,18 @@ import type { Selection } from '../canvas/shared';
 import type { Pt } from '../../core/geometry';
 import { fixtureBodyRotation } from './sceneGeometry';
 import { ShelfProducts3D } from './ShelfProducts3D';
+import { StaticGlbModel3D, useStaticGlb } from './StaticGlbModel3D';
 import { analyzeObstacleCraved } from '../../core/craved';
+import {
+  getSharedBasicMaterial,
+  getSharedStandardMaterial,
+  UNIT_BOX,
+  UNIT_CYL_12,
+  UNIT_PLANE,
+  UNIT_SPHERE,
+} from './renderPool';
 
 type Triple = [number, number, number];
-const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
-UNIT_BOX.dispose = () => {};
-const UNIT_SPHERE = new THREE.SphereGeometry(1, 10, 8);
-UNIT_SPHERE.dispose = () => {};
 
 export function Block({ size, at = [0, 0, 0], color = '#dadbd3', roughness = 0.8, metalness = 0.04, ...rest }: {
   size: Triple; at?: Triple; color?: string; roughness?: number; metalness?: number;
@@ -20,51 +25,46 @@ export function Block({ size, at = [0, 0, 0], color = '#dadbd3', roughness = 0.8
   rotation?: Triple; opacity?: number;
 }) {
   const isTransparent = rest.opacity !== undefined;
-  const castsShadow = !isTransparent && size[1] >= 0.018 && Math.max(size[0], size[1], size[2]) >= 0.08;
-  return <mesh geometry={UNIT_BOX} position={at} scale={size} rotation={rest.rotation} castShadow={castsShadow} receiveShadow>
-    <meshStandardMaterial
-      color={color}
-      roughness={roughness}
-      metalness={metalness}
-      map={rest.map ?? null}
-      emissive={rest.emissive ?? '#000000'}
-      emissiveIntensity={rest.emissive ? (rest.emissiveIntensity ?? 0.5) : 0}
-      transparent={isTransparent}
-      opacity={rest.opacity ?? 1}
-      depthWrite={!isTransparent}
-    />
-  </mesh>;
+  const castsShadow = !isTransparent && size[1] >= 0.045 && Math.max(size[0], size[1], size[2]) >= 0.16;
+  const material = getSharedStandardMaterial({
+    color,
+    roughness,
+    metalness,
+    emissive: rest.emissive,
+    emissiveIntensity: rest.emissiveIntensity,
+    opacity: rest.opacity,
+    map: rest.map,
+  });
+  return <mesh geometry={UNIT_BOX} material={material} position={at} scale={size} rotation={rest.rotation} castShadow={castsShadow} receiveShadow />;
 }
 
 export function Cyl({ rTop, rBot = rTop, height, seg = 12, at = [0, 0, 0], color = '#8b958e', roughness = 0.4, metalness = 0.5, rotation, emissive, emissiveIntensity }: {
   rTop: number; rBot?: number; height: number; seg?: number; at?: Triple; color?: string;
   roughness?: number; metalness?: number; rotation?: Triple; emissive?: string; emissiveIntensity?: number;
 }) {
-  const castsShadow = Math.max(rTop, rBot) >= 0.025 || height >= 0.14;
-  return <mesh position={at} rotation={rotation} castShadow={castsShadow} receiveShadow>
-    <cylinderGeometry args={[rTop, rBot, Math.max(0.005, height), seg]} />
-    <meshStandardMaterial
-      color={color}
-      roughness={roughness}
-      metalness={metalness}
-      emissive={emissive ?? '#000000'}
-      emissiveIntensity={emissive ? (emissiveIntensity ?? 0.45) : 0}
-    />
+  const castsShadow = Math.max(rTop, rBot) >= 0.04 || height >= 0.28;
+  const material = getSharedStandardMaterial({ color, roughness, metalness, emissive, emissiveIntensity });
+  const effH = Math.max(0.005, height);
+  if (rBot === rTop && seg <= 12) {
+    return <mesh geometry={UNIT_CYL_12} material={material} position={at} rotation={rotation} scale={[rTop, effH, rTop]} castShadow={castsShadow} receiveShadow />;
+  }
+  return <mesh material={material} position={at} rotation={rotation} castShadow={castsShadow} receiveShadow>
+    <cylinderGeometry args={[rTop, rBot, effH, seg]} />
   </mesh>;
 }
 
 function SpherePart({ r, at = [0, 0, 0], scale = [1, 1, 1], color = '#d69745', roughness = 0.55, metalness = 0.05 }: {
   r: number; at?: Triple; scale?: Triple; color?: string; roughness?: number; metalness?: number;
 }) {
-  return <mesh geometry={UNIT_SPHERE} position={at} scale={[r * scale[0], r * scale[1], r * scale[2]]} receiveShadow>
-    <meshStandardMaterial color={color} roughness={roughness} metalness={metalness} />
-  </mesh>;
+  const material = getSharedStandardMaterial({ color, roughness, metalness });
+  return <mesh geometry={UNIT_SPHERE} material={material} position={at} scale={[r * scale[0], r * scale[1], r * scale[2]]} receiveShadow />;
 }
 
 function ShelfPriceTags({ w, d, shelfYs, sides, thickness }: { w: number; d: number; shelfYs: number[]; sides: number[]; thickness: number }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const tagCount = Math.max(2, Math.min(8, Math.floor(w / 0.24)));
   const total = shelfYs.length * sides.length * tagCount;
+  const material = useMemo(() => getSharedStandardMaterial({ color: '#ffffff', roughness: 0.46 }), []);
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
@@ -90,13 +90,11 @@ function ShelfPriceTags({ w, d, shelfYs, sides, thickness }: { w: number; d: num
     mesh.computeBoundingSphere();
   }, [w, d, shelfYs, sides, thickness, tagCount]);
   if (!total) return null;
-  return <instancedMesh ref={ref} args={[UNIT_BOX, undefined, total]} receiveShadow>
-    <meshStandardMaterial color="#ffffff" roughness={0.46} />
-  </instancedMesh>;
+  return <instancedMesh ref={ref} args={[UNIT_BOX, material, total]} castShadow={false} receiveShadow={false} />;
 }
 
-function Shelving({ w, d, h, oneSided, endcap, productLimit, tiers, showProducts = true }: {
-  w: number; d: number; h: number; oneSided: boolean; endcap?: boolean; productLimit: number; tiers?: ShelfTier[]; showProducts?: boolean;
+function Shelving({ w, d, h, oneSided, endcap, productLimit, tiers, showProducts = true, showPriceTags = true }: {
+  w: number; d: number; h: number; oneSided: boolean; endcap?: boolean; productLimit: number; tiers?: ShelfTier[]; showProducts?: boolean; showPriceTags?: boolean;
 }) {
   const levels = Math.max(2, Math.min(6, tiers?.length ? tiers.length + 1 : Math.round(h / 0.4) + 1));
   const baseHeight = Math.min(0.12, h * 0.14), thickness = Math.min(0.035, h * 0.035);
@@ -131,7 +129,7 @@ function Shelving({ w, d, h, oneSided, endcap, productLimit, tiers, showProducts
         <Block key={side} size={[w - 0.02, Math.max(0.014, thickness * 0.6), 0.012]} at={[0, y, side * (d / 2 + 0.002)]} color={endcap ? '#c27947' : '#b9966b'} roughness={0.42} metalness={0.18} />
       ))}
     </group>)}
-    <ShelfPriceTags w={w} d={d} shelfYs={shelfYs} sides={sides} thickness={thickness} />
+    {showPriceTags && <ShelfPriceTags w={w} d={d} shelfYs={shelfYs} sides={sides} thickness={thickness} />}
     {showProducts && <ShelfProducts3D w={w} d={d} shelfYs={shelfYs} thickness={thickness} oneSided={oneSided} limit={productLimit} tiers={tiers} dividerCount={dividerCount} />}
   </>;
 }
@@ -522,7 +520,7 @@ function CheckoutRack({ w, d, h, productLimit, tiers, showProducts = true }: { w
   </>;
 }
 
-const PRIVACY_DOOR_RE = /wc|toilet|vệ sinh|restroom|kho|cold|office|văn phòng|nhân viên|staff|break/i;
+const PRIVACY_DOOR_RE = /wc|toilet|vệ sinh|restroom|kho|cold|office|văn phòng|nhân viên|staff|break|kỹ thuật|rửa|hậu cần|utility|wash|backroom/i;
 const BUILTIN_COOLER_RE = /8\s*door\s*cooler|walk-in/i;
 
 function WallHeader({ w, d, fromY, toY, atZ = 0 }: { w: number; d: number; fromY: number; toY: number; atZ?: number }) {
@@ -583,17 +581,274 @@ function Entrance({ w, d, h, label, wallHeight }: { w: number; d: number; h: num
   </>;
 }
 
-export const Fixture3D = memo(function Fixture3D({ obstacle: o, selected, onSelect, outline, obstacles, wallHeight, productLimit = Number.POSITIVE_INFINITY, showProducts = true, woodTex, shadowTex }: {
-  obstacle: Obstacle; selected: boolean; onSelect: (s: Selection) => void; outline: Pt[]; obstacles?: Obstacle[]; wallHeight?: number; productLimit?: number; showProducts?: boolean; woodTex?: THREE.Texture | null; shadowTex?: THREE.Texture | null;
+const CHAIR_GLB_COLORS = { cushin: '#7f9688', cushion: '#7f9688', wood_dark: '#8d7452' };
+const COUCH_GLB_COLORS = { couch_blue: '#6f8779', black: '#424b46' };
+const TABLE_ROUND_GLB_COLORS = { wood: '#cbb692' };
+
+export interface FixtureProductSpec {
+  w: number;
+  d: number;
+  shelfYs: number[];
+  thickness: number;
+  oneSided: boolean;
+  dividerCount: number;
+  offsetZ: number;
+  tiers?: ShelfTier[];
+  cx: number;
+  cz: number;
+  yaw: number;
+}
+
+const NON_PRODUCT_FIXTURES = new Set([
+  'food-counter',
+  'snack-bar',
+  'freezer',
+  'locker',
+  'seating',
+  'chair',
+  'bakery-case',
+  'atm',
+  'basket-stand',
+  'stairs',
+  'partition',
+  'column',
+]);
+
+const NON_SHELVING_FIXTURES = new Set([
+  ...NON_PRODUCT_FIXTURES,
+  'checkout-rack',
+  'fridge',
+  'locked-cabinet',
+  'promo-island',
+]);
+
+export interface FloorPriceTagInstance {
+  at: Triple;
+  yaw: number;
+  tagH: number;
+  color: string;
+}
+
+/** Collect all non-selected shelving price tags on a floor for single-draw-call instancing. */
+export function buildFloorPriceTags(
+  obstacles: Obstacle[],
+  outline: Pt[],
+  allObstacles: Obstacle[] = obstacles,
+  excludeId?: string | null,
+): FloorPriceTagInstance[] {
+  const tags: FloorPriceTagInstance[] = [];
+  for (const o of obstacles) {
+    if (excludeId && o.id === excludeId) continue;
+    if (o.polygon && o.polygon.length >= 3) continue;
+    if (o.type === 'entrance' || (o.type === 'pos' && !o.fixture)) continue;
+    if (o.fixture && NON_SHELVING_FIXTURES.has(o.fixture)) continue;
+
+    const effectiveTiers = o.tiers?.length ? o.tiers : analyzeObstacleCraved(o).tiers;
+    const bodyRot = fixtureBodyRotation(o, outline, allObstacles);
+    const swapAxes = Math.round(Math.abs(bodyRot / (Math.PI / 2))) % 2 === 1;
+    const w = swapAxes ? o.h : o.w;
+    const d = swapAxes ? o.w : o.h;
+    const h = Math.max(0.03, o.elev);
+    const cx = o.x + o.w / 2;
+    const cz = o.y + o.h / 2;
+    const yaw = -((o.angle || 0) * Math.PI) / 180 + bodyRot;
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+
+    const oneSided = o.fixture === 'endcap' || o.fixture === 'wall-shelf';
+    const levels = Math.max(2, Math.min(6, effectiveTiers?.length ? effectiveTiers.length + 1 : Math.round(h / 0.4) + 1));
+    const baseHeight = Math.min(0.12, h * 0.14);
+    const thickness = Math.min(0.035, h * 0.035);
+    const tagH = Math.max(0.012, thickness * 0.5);
+    const sides = oneSided ? [1] : [-1, 1];
+    const tagCount = Math.max(2, Math.min(8, Math.floor(w / 0.24)));
+
+    for (let i = 0; i < levels; i++) {
+      const y = baseHeight + thickness / 2 + (h - baseHeight - thickness) * i / (levels - 1);
+      for (const side of sides) {
+        const lz = side * (d / 2 + 0.009);
+        for (let ti = 0; ti < tagCount; ti++) {
+          const lx = -w * 0.4 + ((ti + 0.5) * w * 0.8) / tagCount;
+          tags.push({
+            at: [cx + lx * cos + lz * sin, y, cz - lx * sin + lz * cos],
+            yaw,
+            tagH,
+            color: (ti + i) % 3 === 1 ? '#f1cf5a' : '#f7f5ee',
+          });
+        }
+      }
+    }
+  }
+  return tags;
+}
+
+export const FloorShelfPriceTags3D = memo(function FloorShelfPriceTags3D({ tags }: { tags: FloorPriceTagInstance[] }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const material = useMemo(() => getSharedStandardMaterial({ color: '#ffffff', roughness: 0.46 }), []);
+
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh || !tags.length) return;
+    const item = new THREE.Object3D();
+    const color = new THREE.Color();
+    tags.forEach((tag, idx) => {
+      item.position.set(tag.at[0], tag.at[1], tag.at[2]);
+      item.rotation.set(0, tag.yaw, 0);
+      item.scale.set(0.048, tag.tagH, 0.004);
+      item.updateMatrix();
+      mesh.setMatrixAt(idx, item.matrix);
+      mesh.setColorAt(idx, color.set(tag.color));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [tags]);
+
+  if (!tags.length) return null;
+  return <instancedMesh ref={ref} args={[UNIT_BOX, material, tags.length]} castShadow={false} receiveShadow={false} />;
+});
+
+/** Extract the shelf/cabinet geometry specification used to batch a fixture's merchandise at floor level. */
+export function getFixtureProductSpec(
+  o: Obstacle,
+  outline: Pt[],
+  obstacles?: Obstacle[],
+): FixtureProductSpec | null {
+  if (o.polygon && o.polygon.length >= 3) return null;
+  if (o.type === 'entrance' || o.type === 'pos') return null;
+  if (o.fixture && NON_PRODUCT_FIXTURES.has(o.fixture)) return null;
+
+  const effectiveTiers = o.tiers?.length ? o.tiers : analyzeObstacleCraved(o).tiers;
+  const bodyRot = fixtureBodyRotation(o, outline, obstacles);
+  const swapAxes = Math.round(Math.abs(bodyRot / (Math.PI / 2))) % 2 === 1;
+  const w = swapAxes ? o.h : o.w;
+  const d = swapAxes ? o.w : o.h;
+  const h = Math.max(0.03, o.elev);
+  const cx = o.x + o.w / 2;
+  const cz = o.y + o.h / 2;
+  const yaw = -((o.angle || 0) * Math.PI) / 180 + bodyRot;
+
+  if (o.fixture === 'checkout-rack') {
+    const frameH = Math.min(1.22, h);
+    return {
+      w: Math.max(0.2, w - 0.06),
+      d: Math.max(0.12, d * 0.78),
+      shelfYs: [frameH * 0.22, frameH * 0.52, frameH * 0.82],
+      thickness: 0.024,
+      oneSided: true,
+      dividerCount: 0,
+      offsetZ: 0,
+      tiers: effectiveTiers,
+      cx,
+      cz,
+      yaw,
+    };
+  }
+
+  if (o.fixture === 'fridge') {
+    const capHeight = Math.min(0.12, h * 0.2);
+    const bodyHeight = h - capHeight;
+    if (bodyHeight <= 0.45 || d <= 0.25) return null;
+    const shelfCount = Math.max(2, Math.min(6, effectiveTiers?.length ? effectiveTiers.length + 1 : 5));
+    const shelfStart = Math.max(0.16, bodyHeight * 0.14);
+    const shelfYs = Array.from({ length: shelfCount }, (_, i) => shelfStart + (bodyHeight - shelfStart - 0.04) * i / (shelfCount - 1));
+    return {
+      w: Math.max(0.2, w - 0.1),
+      d: Math.max(0.15, d * 0.4),
+      shelfYs,
+      thickness: 0.02,
+      oneSided: true,
+      dividerCount: 0,
+      offsetZ: d * 0.14,
+      tiers: effectiveTiers,
+      cx,
+      cz,
+      yaw,
+    };
+  }
+
+  if (o.fixture === 'locked-cabinet') {
+    const frame = 0.038;
+    const levels = Math.max(2, Math.min(6, effectiveTiers?.length ? effectiveTiers.length + 1 : 5));
+    const baseHeight = Math.min(0.18, h * 0.12);
+    const shelfYs = Array.from({ length: levels }, (_, i) => baseHeight + frame / 2 + (h - baseHeight - frame) * i / (levels - 1));
+    return {
+      w: Math.max(0.2, w - 0.08),
+      d: Math.max(0.15, d - 0.08),
+      shelfYs,
+      thickness: 0.025,
+      oneSided: true,
+      dividerCount: 0,
+      offsetZ: 0,
+      tiers: effectiveTiers,
+      cx,
+      cz,
+      yaw,
+    };
+  }
+
+  if (o.fixture === 'promo-island') {
+    const baseH = Math.min(0.45, h * 0.42);
+    const midH = Math.max(0.25, h * 0.35);
+    return {
+      w: w * 0.72,
+      d: d * 0.72,
+      shelfYs: [baseH, baseH + midH * 0.85, h],
+      thickness: 0.03,
+      oneSided: false,
+      dividerCount: 0,
+      offsetZ: 0,
+      tiers: effectiveTiers,
+      cx,
+      cz,
+      yaw,
+    };
+  }
+
+  // Shelving ('endcap', 'wall-shelf', gondola, etc.)
+  const oneSided = o.fixture === 'endcap' || o.fixture === 'wall-shelf';
+  const levels = Math.max(2, Math.min(6, effectiveTiers?.length ? effectiveTiers.length + 1 : Math.round(h / 0.4) + 1));
+  const baseHeight = Math.min(0.12, h * 0.14);
+  const thickness = Math.min(0.035, h * 0.035);
+  const shelfYs = Array.from({ length: levels }, (_, i) => baseHeight + thickness / 2 + (h - baseHeight - thickness) * i / (levels - 1));
+  const dividerCount = w >= 1.4 ? Math.max(1, Math.min(4, Math.floor(w / 0.9) - 1)) : 0;
+  return {
+    w,
+    d,
+    shelfYs,
+    thickness,
+    oneSided,
+    dividerCount,
+    offsetZ: 0,
+    tiers: effectiveTiers,
+    cx,
+    cz,
+    yaw,
+  };
+}
+
+export const Fixture3D = memo(function Fixture3D({ obstacle: o, selected, onSelect, outline, obstacles, wallHeight, stairDirection = 'up', openBelow = false, hideDownSteps = false, lowerDrop, upRise, productLimit = Number.POSITIVE_INFINITY, showProducts = true, showPriceTags = true, woodTex, shadowTex }: {
+  obstacle: Obstacle; selected: boolean; onSelect: (s: Selection) => void; outline: Pt[]; obstacles?: Obstacle[]; wallHeight?: number; stairDirection?: 'up' | 'down' | 'both'; openBelow?: boolean; hideDownSteps?: boolean; lowerDrop?: number; upRise?: number; productLimit?: number; showProducts?: boolean; showPriceTags?: boolean; woodTex?: THREE.Texture | null; shadowTex?: THREE.Texture | null;
 }) {
   const click = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > 5) return;
     event.stopPropagation(); onSelect({ kind: 'obs', id: o.id });
   };
   const effectiveTiers = useMemo(() => (o.tiers?.length ? o.tiers : analyzeObstacleCraved(o).tiers), [o]);
-  const bodyRot = o.polygon?.length ? 0 : fixtureBodyRotation(o, outline, obstacles);
-  const swapAxes = !o.polygon?.length && o.fixture !== 'column' && o.fixture !== 'partition' && Math.round(Math.abs(bodyRot / (Math.PI / 2))) % 2 === 1;
+  const bodyRot = o.polygon?.length || o.fixture === 'stairs' ? 0 : fixtureBodyRotation(o, outline, obstacles);
+  const swapAxes = !o.polygon?.length && o.fixture !== 'column' && o.fixture !== 'partition' && o.fixture !== 'stairs' && Math.round(Math.abs(bodyRot / (Math.PI / 2))) % 2 === 1;
   const w = swapAxes ? o.h : o.w, d = swapAxes ? o.w : o.h, h = Math.max(0.03, o.elev);
+  const isWaitingBench = o.fixture === 'seating' && (h <= 0.56 || /ghế chờ|waiting|bench/i.test(o.label ?? ''));
+  const isRoundSeatingTable = o.fixture === 'seating' && !isWaitingBench && Math.min(w, d) >= 0.72 && Math.abs(w - d) <= 0.16 && /tròn|round/i.test(o.label ?? '');
+  const isCafeChair = o.fixture === 'chair' && Math.max(w, d) > 0.44;
+  const staticGlbUrl = isCafeChair
+    ? '/models/chair.glb'
+    : isWaitingBench
+      ? '/models/couch.glb'
+      : isRoundSeatingTable
+        ? '/models/table-round.glb'
+        : null;
+  const staticGlb = useStaticGlb(staticGlbUrl);
   const polyGeo = useMemo(() => {
     if (!o.polygon || o.polygon.length < 3) return null;
     const shape = new THREE.Shape();
@@ -642,7 +897,7 @@ export const Fixture3D = memo(function Fixture3D({ obstacle: o, selected, onSele
   </>;
   else if (o.fixture === 'checkout-rack') body = <CheckoutRack w={w} d={d} h={h} productLimit={productLimit} tiers={effectiveTiers} showProducts={showProducts} />;
   else if (o.fixture === 'endcap') body = <>
-    <Shelving w={w} d={d} h={h} oneSided endcap productLimit={productLimit} tiers={effectiveTiers} showProducts={showProducts} />
+    <Shelving w={w} d={d} h={h} oneSided endcap productLimit={productLimit} tiers={effectiveTiers} showProducts={showProducts} showPriceTags={showPriceTags} />
     <Block size={[w + 0.03, 0.11, 0.042]} at={[0, h + 0.055, -d / 2 + 0.03]} color="#bc7343" roughness={0.38} />
     <Block size={[w - 0.04, 0.068, 0.012]} at={[0, h + 0.055, -d / 2 + 0.052]} color="#f6efe0" emissive="#fff0cc" emissiveIntensity={0.35} roughness={0.3} />
   </>;
@@ -656,26 +911,49 @@ export const Fixture3D = memo(function Fixture3D({ obstacle: o, selected, onSele
   else if (o.fixture === 'promo-island') body = <PromoIsland w={w} d={d} h={h} productLimit={productLimit} tiers={effectiveTiers} woodTex={woodTex} showProducts={showProducts} />;
   else if (o.fixture === 'locker') body = <LockerBank w={w} d={d} h={h} />;
   else if (o.fixture === 'seating') {
-    const isBench = h <= 0.56 || /ghế chờ|waiting|bench/i.test(o.label ?? '');
-    const isRoundTable = !isBench && Math.min(w, d) >= 0.72 && Math.abs(w - d) <= 0.16 && /tròn|round/i.test(o.label ?? '');
+    const isBench = isWaitingBench;
+    const isRoundTable = isRoundSeatingTable;
     if (isBench) {
       const seatY = Math.min(0.42, h * 0.78);
-      const backH = Math.max(0.18, h - seatY + 0.12);
-      body = <>
-        <Block size={[w - 0.04, 0.055, d * 0.82]} at={[0, seatY, d * 0.04]} color="#7f9688" roughness={0.68} />
-        <Block size={[w, 0.035, d * 0.86]} at={[0, seatY - 0.042, d * 0.04]} color={woodTex ? '#d8c5a2' : '#baa581'} map={woodTex} roughness={0.55} />
-        <Block size={[w - 0.04, backH, 0.05]} at={[0, seatY + backH / 2 - 0.02, -d * 0.36]} color="#6f8779" roughness={0.68} />
-        {[-1, 1].map(sx => [-1, 1].map(sz => (
-          <Cyl key={`${sx}_${sz}`} rTop={0.018} rBot={0.014} height={Math.max(0.08, seatY - 0.06)} at={[sx * (w * 0.42), (seatY - 0.06) / 2, sz * d * 0.3]} color="#4e5953" roughness={0.34} metalness={0.62} />
-        )))}
-      </>;
+      if (staticGlb) {
+        body = (
+          <StaticGlbModel3D
+            glb={staticGlb}
+            targetSize={[w, Math.max(0.84, seatY / 0.48), d]}
+            materialColors={COUCH_GLB_COLORS}
+            selected={selected}
+          />
+        );
+      } else {
+        const backH = Math.max(0.18, h - seatY + 0.12);
+        body = <>
+          <Block size={[w - 0.04, 0.055, d * 0.82]} at={[0, seatY, d * 0.04]} color="#7f9688" roughness={0.68} />
+          <Block size={[w, 0.035, d * 0.86]} at={[0, seatY - 0.042, d * 0.04]} color={woodTex ? '#d8c5a2' : '#baa581'} map={woodTex} roughness={0.55} />
+          <Block size={[w - 0.04, backH, 0.05]} at={[0, seatY + backH / 2 - 0.02, -d * 0.36]} color="#6f8779" roughness={0.68} />
+          {[-1, 1].map(sx => [-1, 1].map(sz => (
+            <Cyl key={`${sx}_${sz}`} rTop={0.018} rBot={0.014} height={Math.max(0.08, seatY - 0.06)} at={[sx * (w * 0.42), (seatY - 0.06) / 2, sz * d * 0.3]} color="#4e5953" roughness={0.34} metalness={0.62} />
+          )))}
+        </>;
+      }
     } else if (isRoundTable) {
-      const topR = Math.min(w, d) * 0.45;
-      body = <>
-        <Cyl rTop={topR} rBot={topR} height={0.042} at={[0, h - 0.021, 0]} color="#decba8" roughness={0.52} />
-        <Cyl rTop={0.032} rBot={0.038} height={h - 0.042} at={[0, (h - 0.042) / 2, 0]} color="#55625b" roughness={0.32} metalness={0.62} />
-        <Cyl rTop={topR * 0.48} height={0.024} at={[0, 0.012, 0]} color="#49544e" roughness={0.36} metalness={0.58} />
-      </>;
+      if (staticGlb) {
+        const diam = Math.min(w, d) * 0.92;
+        body = (
+          <StaticGlbModel3D
+            glb={staticGlb}
+            targetSize={[diam, h, diam]}
+            materialColors={TABLE_ROUND_GLB_COLORS}
+            selected={selected}
+          />
+        );
+      } else {
+        const topR = Math.min(w, d) * 0.45;
+        body = <>
+          <Cyl rTop={topR} rBot={topR} height={0.042} at={[0, h - 0.021, 0]} color="#decba8" roughness={0.52} />
+          <Cyl rTop={0.032} rBot={0.038} height={h - 0.042} at={[0, (h - 0.042) / 2, 0]} color="#55625b" roughness={0.32} metalness={0.62} />
+          <Cyl rTop={topR * 0.48} height={0.024} at={[0, 0.012, 0]} color="#49544e" roughness={0.36} metalness={0.58} />
+        </>;
+      }
     } else {
       const topH = Math.min(0.052, h * 0.22);
       const tableDepth = d * 0.9;
@@ -691,23 +969,38 @@ export const Fixture3D = memo(function Fixture3D({ obstacle: o, selected, onSele
     }
   }
   else if (o.fixture === 'chair') {
-    const seatY = Math.min(0.44, h * 0.78);
-    const backH = Math.max(0.16, h * 0.45);
-    const isBarStool = Math.max(w, d) <= 0.44;
-    body = isBarStool ? <>
-      <Cyl rTop={w * 0.42} height={0.05} at={[0, seatY, 0]} color="#c9b28a" roughness={0.62} />
-      <Cyl rTop={w * 0.36} height={0.02} at={[0, seatY + 0.032, 0]} color="#7f9688" roughness={0.68} />
-      <Cyl rTop={0.024} height={seatY} at={[0, seatY / 2, 0]} color="#5c6862" roughness={0.34} metalness={0.6} />
-      <Cyl rTop={w * 0.32} rBot={w * 0.32} height={0.012} at={[0, seatY * 0.36, 0]} color="#68756e" roughness={0.3} metalness={0.72} />
-      <Cyl rTop={w * 0.3} height={0.02} at={[0, 0.01, 0]} color="#4c5752" roughness={0.36} metalness={0.6} />
-    </> : <>
-      <Block size={[w * 0.86, 0.048, d * 0.82]} at={[0, seatY, d * 0.04]} color="#c9b28a" roughness={0.58} />
-      <Block size={[w * 0.78, 0.026, d * 0.74]} at={[0, seatY + 0.034, d * 0.04]} color="#7f9688" roughness={0.68} />
-      <Block size={[w * 0.86, backH, 0.048]} at={[0, seatY + backH / 2, -d * 0.35]} color="#9d8562" roughness={0.62} />
-      {[-1, 1].map(sx => [-1, 1].map(sz => (
-        <Cyl key={`${sx}_${sz}`} rTop={0.018} rBot={0.013} height={seatY} at={[sx * w * 0.34, seatY / 2, sz * d * 0.3]} color="#5c6862" roughness={0.35} metalness={0.55} />
-      )))}
-    </>;
+    const isBarStool = !isCafeChair;
+    const seatY = isBarStool ? Math.min(0.44, h * 0.78) : Math.max(0.45, Math.min(0.47, h * 0.84));
+    const backH = Math.max(0.46, h * 0.86);
+    if (!isBarStool && staticGlb) {
+      body = (
+        <StaticGlbModel3D
+          glb={staticGlb}
+          targetSize={[w * 0.92, Math.max(0.86, seatY / 0.517), d * 0.92]}
+          materialColors={CHAIR_GLB_COLORS}
+          selected={selected}
+        />
+      );
+    } else {
+      body = isBarStool ? <>
+        <Cyl rTop={w * 0.42} height={0.05} at={[0, seatY, 0]} color="#c9b28a" roughness={0.62} />
+        <Cyl rTop={w * 0.36} height={0.02} at={[0, seatY + 0.032, 0]} color="#7f9688" roughness={0.68} />
+        <Cyl rTop={0.024} height={seatY} at={[0, seatY / 2, 0]} color="#5c6862" roughness={0.34} metalness={0.6} />
+        <Cyl rTop={w * 0.32} rBot={w * 0.32} height={0.012} at={[0, seatY * 0.36, 0]} color="#68756e" roughness={0.3} metalness={0.72} />
+        <Cyl rTop={w * 0.3} height={0.02} at={[0, 0.01, 0]} color="#4c5752" roughness={0.36} metalness={0.6} />
+      </> : <>
+        <Block size={[w * 0.86, 0.048, d * 0.82]} at={[0, seatY, d * 0.04]} color="#c9b28a" roughness={0.58} />
+        <Block size={[w * 0.78, 0.028, d * 0.74]} at={[0, seatY + 0.035, d * 0.04]} color="#7f9688" roughness={0.68} />
+        {[-1, 1].map((sx) => (
+          <Cyl key={`up-${sx}`} rTop={0.016} rBot={0.016} height={backH} at={[sx * w * 0.35, seatY + backH / 2, -d * 0.34]} color="#535d58" roughness={0.35} metalness={0.58} />
+        ))}
+        <Block size={[w * 0.86, backH * 0.64, 0.044]} at={[0, seatY + backH * 0.66, -d * 0.35]} color="#9d8562" roughness={0.58} />
+        <Block size={[w * 0.74, backH * 0.48, 0.018]} at={[0, seatY + backH * 0.67, -d * 0.322]} color="#7f9688" roughness={0.68} />
+        {[-1, 1].map(sx => [-1, 1].map(sz => (
+          <Cyl key={`${sx}_${sz}`} rTop={0.018} rBot={0.013} height={seatY} at={[sx * w * 0.34, seatY / 2, sz * d * 0.3]} color="#5c6862" roughness={0.35} metalness={0.55} />
+        )))}
+      </>;
+    }
   } else if (o.fixture === 'bakery-case') {
     const baseH = h * 0.42;
     const glassH = Math.max(0.25, h - baseH);
@@ -802,19 +1095,176 @@ export const Fixture3D = memo(function Fixture3D({ obstacle: o, selected, onSele
       </>;
     }
   }
+  else if (o.fixture === 'stairs') {
+    const alongX = w >= d;
+    const runLen = alongX ? w : d;
+    const stairWidth = alongX ? d : w;
+    const stairHeight = upRise && upRise > 0 ? upRise : Math.max(1.2, wallHeight ?? h);
+    const downDrop = Math.min(Math.max(1.8, h + 0.5), wallHeight ?? 3.2);
+    const stepCount = Math.max(6, Math.min(12, Math.round(runLen / 0.28)));
+    const treadLen = runLen / stepCount;
+    const riserUp = stairHeight / stepCount;
+    const riserDown = downDrop / stepCount;
+
+    const renderUpFlight = (zCenter: number, laneW: number) => {
+      const stringerLen = Math.hypot(runLen * 0.96, stairHeight - riserUp);
+      const stringerSlope = Math.atan2(stairHeight - riserUp, runLen * 0.96);
+      return (
+        <group position={[0, 0, zCenter]}>
+          {/* Sloped side stringer beams climbing to full ceiling / upper floor height */}
+          {[-1, 1].map((side) => (
+            <Block
+              key={`up-str-${side}`}
+              size={[stringerLen, 0.11, 0.045]}
+              at={[0, (stairHeight + riserUp) / 2 - 0.06, side * laneW * 0.45]}
+              rotation={[0, 0, stringerSlope]}
+              color="#7a827b"
+              roughness={0.42}
+              metalness={0.48}
+            />
+          ))}
+          {Array.from({ length: stepCount }, (_, si) => {
+            const sh = (si + 1) * riserUp;
+            const stepThick = Math.max(0.06, Math.min(0.14, riserUp * 0.55));
+            const sx = -runLen / 2 + (si + 0.5) * treadLen;
+            return (
+              <group key={si}>
+                <Block size={[treadLen * 0.94, stepThick, laneW * 0.88]} at={[sx, sh - stepThick / 2, 0]} color={si % 2 ? '#dbd6c6' : '#e4dfd0'} roughness={0.74} />
+                <Block size={[treadLen * 1.0, 0.028, laneW * 0.92]} at={[sx, sh + 0.014, 0]} color="#b49770" map={woodTex} roughness={0.5} />
+              </group>
+            );
+          })}
+          {[-1, 1].map((side) => (
+            <group key={side}>
+              <Block size={[0.04, 0.78, 0.04]} at={[-runLen * 0.44, 0.39 + riserUp, side * laneW * 0.46]} color="#535d58" roughness={0.35} metalness={0.6} />
+              <Block size={[0.04, 0.78, 0.04]} at={[runLen * 0.44, 0.39 + stairHeight, side * laneW * 0.46]} color="#535d58" roughness={0.35} metalness={0.6} />
+              <Block
+                size={[Math.hypot(runLen * 0.9, stairHeight - riserUp), 0.04, 0.04]}
+                at={[0, 0.78 + (stairHeight + riserUp) / 2, side * laneW * 0.46]}
+                rotation={[0, 0, Math.atan2(stairHeight - riserUp, runLen * 0.9)]}
+                color="#6f7a74"
+                roughness={0.32}
+                metalness={0.68}
+              />
+            </group>
+          ))}
+        </group>
+      );
+    };
+
+    const renderDownFlight = (zCenter: number, laneW: number, showLeftGuard: boolean, showRightGuard: boolean, showEndGuard = true) => {
+      const effectiveDrop = openBelow && lowerDrop && lowerDrop > 0 ? lowerDrop : downDrop;
+      const effRiser = effectiveDrop / stepCount;
+      const stringerLen = Math.hypot(runLen * 0.94, effectiveDrop - effRiser);
+      const stringerSlope = -Math.atan2(effectiveDrop - effRiser, runLen * 0.94);
+      return (
+        <group position={[0, 0, zCenter]}>
+          {!openBelow && (
+            <>
+              <Block size={[0.03, 0.14, laneW * 0.65]} at={[-runLen / 2 + 0.04, -effectiveDrop * 0.35, 0]} color="#fffef5" emissive="#fff3d6" emissiveIntensity={0.85} roughness={0.25} />
+              {/* Bright tiled downstairs landing & warm architectural plaster stairwell enclosure when lower floor is not open */}
+              <Block size={[runLen - 0.04, 0.04, laneW - 0.04]} at={[0, -effectiveDrop - 0.02, 0]} color="#ede9da" roughness={0.68} />
+              <Block size={[0.04, effectiveDrop, laneW - 0.04]} at={[-runLen / 2 + 0.02, -effectiveDrop / 2, 0]} color="#f2eee0" emissive="#fff3d6" emissiveIntensity={0.28} roughness={0.78} />
+              <Block size={[runLen - 0.04, effectiveDrop, 0.04]} at={[0, -effectiveDrop / 2, -laneW / 2 + 0.02]} color="#e6e2d4" roughness={0.82} />
+              <Block size={[runLen - 0.04, effectiveDrop, 0.04]} at={[0, -effectiveDrop / 2, laneW / 2 - 0.02]} color="#e6e2d4" roughness={0.82} />
+            </>
+          )}
+          {!hideDownSteps && (
+            <>
+              {/* Open stringer beams connecting top landing directly down onto lower floor */}
+              {[-1, 1].map((side) => (
+                <Block
+                  key={`stringer-${side}`}
+                  size={[stringerLen, 0.11, 0.045]}
+                  at={[0, -(effectiveDrop + effRiser) / 2 - 0.05, side * laneW * 0.45]}
+                  rotation={[0, 0, stringerSlope]}
+                  color="#7a827b"
+                  roughness={0.42}
+                  metalness={0.48}
+                />
+              ))}
+              {/* Descending wooden treads + slim risers descending cleanly into lower floor */}
+              {Array.from({ length: stepCount }, (_, si) => {
+                const depthBelow = (si + 1) * effRiser;
+                const topY = -depthBelow;
+                const stepThick = Math.max(0.06, Math.min(0.14, effRiser * 0.55));
+                const sx = runLen / 2 - (si + 0.5) * treadLen;
+                return (
+                  <group key={si}>
+                    <Block size={[treadLen * 0.94, stepThick, laneW * 0.88]} at={[sx, topY - stepThick / 2, 0]} color={si % 2 ? '#dbd6c6' : '#e4dfd0'} roughness={0.74} />
+                    <Block size={[treadLen * 1.0, 0.028, laneW * 0.92]} at={[sx, topY + 0.014, 0]} color="#b49770" map={woodTex} roughness={0.5} />
+                  </group>
+                );
+              })}
+            </>
+          )}
+          {/* Curb and safety guardrails around the open stairwell (leaving +runLen/2 open for entry) */}
+          {showLeftGuard && (
+            <group>
+              <Block size={[runLen - 0.02, 0.04, 0.06]} at={[0, 0.02, -laneW * 0.47]} color="#8d785a" roughness={0.6} />
+              {[-0.46, 0, 0.46].map((t, pi) => (
+                <Block key={pi} size={[0.04, 0.88, 0.04]} at={[t * runLen, 0.44, -laneW * 0.47]} color="#535d58" roughness={0.35} metalness={0.62} />
+              ))}
+              <Block size={[runLen * 0.94, 0.045, 0.045]} at={[0, 0.88, -laneW * 0.47]} color="#6f7a74" roughness={0.3} metalness={0.68} />
+              <Block size={[runLen * 0.94, 0.024, 0.024]} at={[0, 0.46, -laneW * 0.47]} color="#6f7a74" roughness={0.35} metalness={0.62} />
+            </group>
+          )}
+          {showRightGuard && (
+            <group>
+              <Block size={[runLen - 0.02, 0.04, 0.06]} at={[0, 0.02, laneW * 0.47]} color="#8d785a" roughness={0.6} />
+              {[-0.46, 0, 0.46].map((t, pi) => (
+                <Block key={pi} size={[0.04, 0.88, 0.04]} at={[t * runLen, 0.44, laneW * 0.47]} color="#535d58" roughness={0.35} metalness={0.62} />
+              ))}
+              <Block size={[runLen * 0.94, 0.045, 0.045]} at={[0, 0.88, laneW * 0.47]} color="#6f7a74" roughness={0.3} metalness={0.68} />
+              <Block size={[runLen * 0.94, 0.024, 0.024]} at={[0, 0.46, laneW * 0.47]} color="#6f7a74" roughness={0.35} metalness={0.62} />
+            </group>
+          )}
+          {/* Closed far-end guardrail at -runLen/2 (omitted when connected straight through to an upper flight) */}
+          {showEndGuard && (
+            <>
+              <Block size={[0.06, 0.04, laneW * 0.96]} at={[-runLen * 0.47, 0.02, 0]} color="#8d785a" roughness={0.6} />
+              <Block size={[0.045, 0.045, laneW * 0.96]} at={[-runLen * 0.47, 0.88, 0]} color="#6f7a74" roughness={0.3} metalness={0.68} />
+              <Block size={[0.024, 0.024, laneW * 0.96]} at={[-runLen * 0.47, 0.46, 0]} color="#6f7a74" roughness={0.35} metalness={0.62} />
+            </>
+          )}
+        </group>
+      );
+    };
+
+    body = <group rotation={[0, alongX ? 0 : Math.PI / 2, 0]}>
+      {stairDirection === 'down'
+        ? renderDownFlight(0, stairWidth, true, true, true)
+        : stairDirection === 'both'
+          ? <>
+            {renderDownFlight(0, stairWidth, true, true, false)}
+            {renderUpFlight(0, stairWidth)}
+          </>
+          : renderUpFlight(0, stairWidth)}
+    </group>;
+  }
   else if (o.fixture === 'partition' || o.fixture === 'column') body = <>
     <Block size={[w + 0.016, 0.09, d + 0.016]} at={[0, 0.045, 0]} color="#7f857b" roughness={0.52} metalness={0.14} />
     <Block size={[w, Math.max(0.04, h - 0.13), d]} at={[0, (h + 0.05) / 2, 0]} color="#d5d1c5" roughness={0.82} />
     <Block size={[w + 0.012, 0.045, d + 0.012]} at={[0, h - 0.022, 0]} color="#91978c" roughness={0.5} metalness={0.18} />
   </>;
-  else body = <Shelving w={w} d={d} h={h} oneSided={o.fixture === 'wall-shelf'} productLimit={productLimit} tiers={effectiveTiers} showProducts={showProducts} />;
+  else body = <Shelving w={w} d={d} h={h} oneSided={o.fixture === 'wall-shelf'} productLimit={productLimit} tiers={effectiveTiers} showProducts={showProducts} showPriceTags={showPriceTags} />;
 
   return <group position={[o.x + o.w / 2, 0, o.y + o.h / 2]} rotation={[0, -o.angle * Math.PI / 180, 0]} onClick={click}>
     {o.type !== 'entrance' && o.fixture !== 'partition' && (
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]} raycast={() => {}}>
-        <planeGeometry args={[o.w + 0.26, o.h + 0.26]} />
-        <meshBasicMaterial map={shadowTex ?? undefined} color={shadowTex ? '#ffffff' : '#1d241e'} transparent opacity={shadowTex ? 0.88 : 0.18} depthWrite={false} />
-      </mesh>
+      <mesh
+        geometry={UNIT_PLANE}
+        material={getSharedBasicMaterial({
+          map: shadowTex ?? undefined,
+          color: shadowTex ? '#ffffff' : '#1d241e',
+          transparent: true,
+          opacity: shadowTex ? 0.88 : 0.18,
+          depthWrite: false,
+        })}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.004, 0]}
+        scale={[o.w + 0.26, o.h + 0.26, 1]}
+        raycast={() => {}}
+      />
     )}
     <group rotation={[0, bodyRot, 0]}>{body}</group>
     {selected && <>
@@ -828,4 +1278,69 @@ export const Fixture3D = memo(function Fixture3D({ obstacle: o, selected, onSele
       </mesh>
     </>}
   </group>;
+});
+
+export const FixtureProxy3D = memo(function FixtureProxy3D({
+  obstacle: o,
+  selected,
+  onSelect,
+}: {
+  obstacle: Obstacle;
+  selected: boolean;
+  onSelect: (s: Selection) => void;
+}) {
+  const click = (event: ThreeEvent<MouseEvent>) => {
+    if (event.delta > 5) return;
+    event.stopPropagation();
+    onSelect({ kind: 'obs', id: o.id });
+  };
+  const h = Math.max(0.06, o.elev);
+  let body: ReactNode;
+  if (o.fixture === 'fridge') {
+    const capH = Math.min(0.14, h * 0.15);
+    body = (
+      <>
+        <Block size={[o.w, h - capH, o.h]} at={[0, (h - capH) / 2, 0]} color={selected ? '#d8c29e' : '#c9d6d4'} roughness={0.55} />
+        <Block size={[o.w + 0.02, capH, o.h + 0.02]} at={[0, h - capH / 2, 0]} color="#728c88" roughness={0.45} />
+      </>
+    );
+  } else if (o.fixture === 'freezer') {
+    body = (
+      <>
+        <Block size={[o.w, h * 0.86, o.h]} at={[0, h * 0.43, 0]} color={selected ? '#d8c29e' : '#d4dedb'} roughness={0.5} />
+        <Block size={[o.w + 0.02, h * 0.14, o.h + 0.02]} at={[0, h * 0.93, 0]} color="#7b9590" roughness={0.4} />
+      </>
+    );
+  } else if (o.fixture === 'seating') {
+    body = (
+      <>
+        <Block size={[Math.min(o.w * 0.65, 0.24), Math.max(0.1, h - 0.06), Math.min(o.h * 0.65, 0.24)]} at={[0, (h - 0.06) / 2, 0]} color="#4b554e" roughness={0.5} />
+        <Block size={[o.w, 0.06, o.h]} at={[0, h - 0.03, 0]} color={selected ? '#d8c29e' : '#c5a479'} roughness={0.62} />
+      </>
+    );
+  } else if (o.fixture === 'chair') {
+    body = <Block size={[o.w * 0.88, h, o.h * 0.88]} at={[0, h / 2, 0]} color={selected ? '#d8c29e' : '#829a85'} roughness={0.58} />;
+  } else if (o.type === 'pos' || o.fixture === 'food-counter' || o.fixture === 'snack-bar' || o.fixture === 'bakery-case') {
+    body = (
+      <>
+        <Block size={[o.w, h * 0.86, o.h]} at={[0, h * 0.43, 0]} color={selected ? '#d8c29e' : '#b99b72'} roughness={0.65} />
+        <Block size={[o.w + 0.02, h * 0.14, o.h + 0.02]} at={[0, h * 0.93, 0]} color="#e4decb" roughness={0.48} />
+      </>
+    );
+  } else if (o.fixture === 'locked-cabinet' || o.fixture === 'locker' || o.fixture === 'atm') {
+    body = <Block size={[o.w, h, o.h]} at={[0, h / 2, 0]} color={selected ? '#d8c29e' : '#7b8981'} roughness={0.5} metalness={0.22} />;
+  } else {
+    const baseH = Math.min(0.14, h * 0.14);
+    body = (
+      <>
+        <Block size={[o.w, baseH, o.h]} at={[0, baseH / 2, 0]} color="#97a398" roughness={0.6} />
+        <Block size={[o.w * 0.96, h - baseH, o.h * 0.92]} at={[0, baseH + (h - baseH) / 2, 0]} color={selected ? '#d8c29e' : '#ced4ca'} roughness={0.65} />
+      </>
+    );
+  }
+  return (
+    <group position={[o.x + o.w / 2, 0, o.y + o.h / 2]} rotation={[0, (-o.angle * Math.PI) / 180, 0]} onClick={click}>
+      {body}
+    </group>
+  );
 });

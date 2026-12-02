@@ -27,6 +27,15 @@ export const manualFourCorners = (l: Layout): Camera[] => [
 const TARGET = { red: 'Vùng trọng yếu', yellow: 'Vùng ưu tiên', green: 'Lối đi chung' } as const;
 const F = (p: number) => DORI_FACTOR[doriOf(p)];
 
+export type OptTraceStep =
+  | { kind: 'scan'; label: string; candidateCount?: number; k?: number }
+  | { kind: 'probe_k'; k: number; maxK: number; met: boolean; red: number; yellow: number; hand?: number }
+  | { kind: 'place'; index: number; total: number; camera: Camera; cameras: Camera[]; reason: string; red: number; yellow: number; hand?: number }
+  | { kind: 'move'; pass: number; index: number; from: Camera; to: Camera; cameras: Camera[]; moved: boolean; rotated: boolean; red: number; yellow: number; hand?: number };
+
+export const placeBatchSize = (totalCameras: number): number =>
+  Math.floor(Math.max(0, totalCameras) / 25) + 1;
+
 export interface Candidate { cam: Camera; ppm: Float32Array; handPpm?: Float32Array; activeIdx?: Int32Array; poseId?: string }
 type Profile = Pick<Camera, 'fov' | 'res' | 'range' | 'height' | 'model' | 'tilt' | 'vfov' | 'ceilingDrop'>;
 export interface CandOpts {
@@ -43,6 +52,8 @@ export interface CandOpts {
   targetCount?: number;
   startK?: number;
   onProgress?: (progress: { pct: number; label: string }) => void;
+  onStep?: (step: OptTraceStep) => void;
+  recordTrace?: boolean;
   redTarget?: number;
   yellowTarget?: number;
   handTarget?: number;
@@ -443,6 +454,16 @@ export interface SolverParams {
   distBonusW?: number;
 }
 
+export interface SolveTraceOptions {
+  recordTrace?: boolean;
+  onStep?: (step: OptTraceStep) => void;
+  cameraOffset?: number;
+  totalCameras?: number;
+  prefixCameras?: Camera[];
+  kpiTransform?: (local: { redOk: number; redN: number; yelOk: number; yelN: number; handOk: number; handN: number }) => { red: number; yellow: number; hand?: number };
+  onCompleteCounts?: (counts: { redOk: number; redN: number; yelOk: number; yelN: number; handOk: number; handN: number }) => void;
+}
+
 /** Core Greedy + optional 3-pass 1-swap polish shared by fixed-K optimizeCameras and dedicated per-K search. */
 export function solvePrepared(
   free: Zone[],
@@ -456,8 +477,9 @@ export function solvePrepared(
   yellowTarget = 80,
   dualHeight = false,
   dualOverride?: Partial<DualHeightConfig>,
-  solverParams?: SolverParams
-): { cameras: Camera[]; diagnostics: OptimizationDiagnostics } {
+  solverParams?: SolverParams,
+  traceOpts?: SolveTraceOptions
+): { cameras: Camera[]; diagnostics: OptimizationDiagnostics; trace?: OptTraceStep[] } {
   const started = performance.now();
   const isKpi = algorithm === 'kpi_hybrid' && weighted;
   const useDual = Boolean(dualHeight && weighted && groups.some(g => g.some(c => c.handPpm)));
@@ -609,6 +631,40 @@ export function solvePrepared(
     return [adjScore, rawTie + distBonus, crowded];
   };
 
+  const recordTrace = Boolean(traceOpts?.recordTrace);
+  const trace: OptTraceStep[] | undefined = recordTrace ? [] : undefined;
+  const cameraOffset = traceOpts?.cameraOffset ?? 0;
+  const totalCameras = traceOpts?.totalCameras ?? K;
+  const liveCameras: Camera[] = recordTrace ? [...(traceOpts?.prefixCameras ?? [])] : [];
+  const round1 = (a: number, n: number) => (n ? Math.round((a / n) * 1000) / 10 : 100);
+  const buildCameraSnapshot = (candidate: Candidate, idx: number): Camera => {
+    let top = 1, gain = -1;
+    free.forEach((z, j) => {
+      const s = weights[j] * dualEffectiveFactor(weights[j], candidate.ppm[j], candidate.handPpm ? candidate.handPpm[j] : 0, useDual, cfg);
+      if (s > gain) { gain = s; top = z.w; }
+    });
+    return { ...candidate.cam, id: `CAM-${String(idx + 1).padStart(2, '0')}`, target: TARGET[riskBand(top)] };
+  };
+  const computeCounts = (nextState: ReturnType<typeof merge>) => {
+    let rOk = 0, yOk = 0, hOk = 0;
+    const { base, baseHand } = nextState;
+    for (let j = 0; j < base.length; j++) {
+      if (redMask[j] && base[j] >= DORI_MIN.identification) rOk++;
+      if (yelMask[j] && base[j] >= DORI_MIN.recognition) yOk++;
+      if (useDual && handMask[j] && baseHand![j] >= handMinPpm) hOk++;
+    }
+    return { redOk: rOk, redN, yelOk: yOk, yelN, handOk: hOk, handN };
+  };
+  const computeStepKpi = (nextState: ReturnType<typeof merge>) => {
+    const counts = computeCounts(nextState);
+    if (traceOpts?.kpiTransform) return traceOpts.kpiTransform(counts);
+    return {
+      red: round1(counts.redOk, counts.redN),
+      yellow: round1(counts.yelOk, counts.yelN),
+      hand: useDual ? round1(counts.handOk, counts.handN) : undefined,
+    };
+  };
+
   const maxRedSlots = Math.max(1, Math.ceil(stage1Frac * K));
   for (let slot = 0; slot < K; slot++) {
     const state = merge(), used = new Set(selected.map(s => s.candidate.poseId ?? poseKey(s.candidate.cam)));
@@ -629,7 +685,27 @@ export function solvePrepared(
       }
     }
     const chosen = bestSpread ?? bestFallback;
-    if (chosen) selected.push({ candidate: chosen, slot });
+    if (chosen) {
+      selected.push({ candidate: chosen, slot });
+      if (trace) {
+        const globalIdx = cameraOffset + selected.length - 1;
+        const camSnap = buildCameraSnapshot(chosen, globalIdx);
+        liveCameras.push(camSnap);
+        const kpi = computeStepKpi(merge());
+        const reason = stage1Red ? 'Ưu tiên vùng trọng yếu' : (camSnap.target ?? 'Tối ưu độ phủ');
+        const step: OptTraceStep = {
+          kind: 'place',
+          index: globalIdx + 1,
+          total: totalCameras,
+          camera: camSnap,
+          cameras: liveCameras.slice(),
+          reason,
+          ...kpi,
+        };
+        trace.push(step);
+        traceOpts?.onStep?.(step);
+      }
+    }
   }
   const greedyScore = objective(merge().baseFactors);
   let iterations = 0;
@@ -659,19 +735,36 @@ export function solvePrepared(
       }
       if (best !== old.candidate && (bestGain > oldGain + 1e-9 || (oldCrowded && !bestCrowded))) {
         selected[index] = { ...old, candidate: best }; improved = true; iterations++;
+        if (trace) {
+          const globalIdx = cameraOffset + index;
+          const fromCam = liveCameras[globalIdx];
+          const toCam = buildCameraSnapshot(best, globalIdx);
+          liveCameras[globalIdx] = toCam;
+          const kpi = computeStepKpi(merge());
+          const moved = Math.hypot(toCam.x - fromCam.x, toCam.y - fromCam.y) > 0.05 || (toCam.mount ?? 'wall') !== (fromCam.mount ?? 'wall');
+          const panDiff = Math.abs(((toCam.pan - fromCam.pan + 540) % 360) - 180);
+          const rotated = panDiff > 1 || Math.abs((toCam.tilt ?? 20) - (fromCam.tilt ?? 20)) > 1;
+          const step: OptTraceStep = {
+            kind: 'move',
+            pass: pass + 1,
+            index: globalIdx,
+            from: fromCam,
+            to: toCam,
+            cameras: liveCameras.slice(),
+            moved,
+            rotated,
+            ...kpi,
+          };
+          trace.push(step);
+          traceOpts?.onStep?.(step);
+        }
       }
     }
     if (!improved) break;
   }
-  const cameras = selected.map(({ candidate }, i) => {
-    let top = 1, gain = -1;
-    free.forEach((z, j) => {
-      const s = weights[j] * dualEffectiveFactor(weights[j], candidate.ppm[j], candidate.handPpm ? candidate.handPpm[j] : 0, useDual, cfg);
-      if (s > gain) { gain = s; top = z.w; }
-    });
-    return { ...candidate.cam, id: `CAM-${String(i + 1).padStart(2, '0')}`, target: TARGET[riskBand(top)] };
-  });
-  return { cameras, diagnostics: { algorithm, greedyScore, finalScore: objective(merge().baseFactors), iterations, candidateCount, ms: performance.now() - started } };
+  if (traceOpts?.onCompleteCounts) traceOpts.onCompleteCounts(computeCounts(merge()));
+  const cameras = selected.map(({ candidate }, i) => buildCameraSnapshot(candidate, i));
+  return { cameras, diagnostics: { algorithm, greedyScore, finalScore: objective(merge().baseFactors), iterations, candidateCount, ms: performance.now() - started }, ...(trace ? { trace } : {}) };
 }
 
 /** Aggregate dense fine-grid cells (e.g. 0.25 m) into coarser proxy blocks so candidate pools stay rich and fast. */
@@ -713,8 +806,18 @@ function splitAndSolve(
   dualHeight: boolean,
   dualConfig: Partial<DualHeightConfig>,
   solverParams: SolverParams,
-): { cameras: Camera[]; diagnostics: OptimizationDiagnostics } {
+): { cameras: Camera[]; diagnostics: OptimizationDiagnostics; trace?: OptTraceStep[] } {
   const started = performance.now();
+  const recordTrace = Boolean(opts.recordTrace);
+  const trace: OptTraceStep[] | undefined = recordTrace ? [] : undefined;
+  const emitScan = (label: string, candidateCount?: number) => {
+    if (!recordTrace) return;
+    const step: OptTraceStep = { kind: 'scan', label, candidateCount, k: K };
+    trace!.push(step);
+    opts.onStep?.(step);
+  };
+  emitScan('Đang phân khu mặt bằng lớn & quét vị trí khả dụng…');
+
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const z of free) {
     if (z.cx < minX) minX = z.cx;
@@ -760,6 +863,13 @@ function splitAndSolve(
   const order = quotas.map((q, i) => ({ i, rem: q - floors[i] })).sort((a, b) => b.rem - a.rem);
   for (let t = 0; t < left; t++) counts[order[t % order.length].i] += 1;
 
+  const minHandW = dualConfig.minWeightForHandCheck ?? DUAL_HEIGHT_SCORING.minWeightForHandCheck;
+  const globalRedN = recordTrace && weighted ? free.filter(z => z.w >= RISK_RED_THRESHOLD).length : 0;
+  const globalYelN = recordTrace && weighted ? free.filter(z => z.w >= RISK_YELLOW_THRESHOLD && z.w < RISK_RED_THRESHOLD).length : 0;
+  const globalHandN = recordTrace && dualHeight && weighted ? free.filter(z => z.w >= minHandW).length : 0;
+  const round1 = (a: number, n: number) => (n ? Math.round((a / n) * 1000) / 10 : 100);
+  let doneRedOk = 0, doneYelOk = 0, doneHandOk = 0;
+
   const allCams: Camera[] = [];
   let totalCand = 0, totalGreedy = 0, totalFinal = 0, totalIters = 0, profileOffset = 0;
   const halo = 0;
@@ -780,6 +890,10 @@ function splitAndSolve(
       dualConfig,
       bounds: { minX: sec.minX - halo, maxX: sec.maxX + halo, minY: sec.minY - halo, maxY: sec.maxY + halo },
     });
+    const secRedN = recordTrace && weighted ? sec.cells.filter(z => z.w >= RISK_RED_THRESHOLD).length : 0;
+    const secYelN = recordTrace && weighted ? sec.cells.filter(z => z.w >= RISK_YELLOW_THRESHOLD && z.w < RISK_RED_THRESHOLD).length : 0;
+    const secHandN = recordTrace && dualHeight && weighted ? sec.cells.filter(z => z.w >= minHandW).length : 0;
+    let sectorFinalCounts = { redOk: 0, redN: 0, yelOk: 0, yelN: 0, handOk: 0, handN: 0 };
     const res = solvePrepared(
       secFree,
       secWeights,
@@ -793,17 +907,37 @@ function splitAndSolve(
       dualHeight,
       dualConfig,
       solverParams,
+      recordTrace ? {
+        recordTrace: true,
+        onStep: opts.onStep,
+        cameraOffset: allCams.length,
+        totalCameras: K,
+        prefixCameras: allCams.slice(),
+        kpiTransform: (local) => ({
+          red: round1(doneRedOk + (local.redN ? (local.redOk / local.redN) * secRedN : 0), globalRedN),
+          yellow: round1(doneYelOk + (local.yelN ? (local.yelOk / local.yelN) * secYelN : 0), globalYelN),
+          hand: dualHeight ? round1(doneHandOk + (local.handN ? (local.handOk / local.handN) * secHandN : 0), globalHandN) : undefined,
+        }),
+        onCompleteCounts: (countsOut) => { sectorFinalCounts = countsOut; },
+      } : undefined,
     );
+    if (recordTrace) {
+      doneRedOk += sectorFinalCounts.redN ? (sectorFinalCounts.redOk / sectorFinalCounts.redN) * secRedN : 0;
+      doneYelOk += sectorFinalCounts.yelN ? (sectorFinalCounts.yelOk / sectorFinalCounts.yelN) * secYelN : 0;
+      doneHandOk += sectorFinalCounts.handN ? (sectorFinalCounts.handOk / sectorFinalCounts.handN) * secHandN : 0;
+      if (res.trace) trace!.push(...res.trace);
+    }
     totalCand += candidateCount;
     totalGreedy += res.diagnostics.greedyScore;
     totalFinal += res.diagnostics.finalScore;
     totalIters += res.diagnostics.iterations;
-    allCams.push(...res.cameras);
+    const baseOffset = allCams.length;
+    allCams.push(...res.cameras.map((cam, idx) => ({ ...cam, id: `CAM-${String(baseOffset + idx + 1).padStart(2, '0')}` })));
   }
   if (kReserve > 0) {
     // Global residual pass: reserve the last ~15% of cameras to mop up the biggest uncovered Red/Yellow/Hand spots.
     const evalLayout = { ...l, cameras: allCams };
-    const { cells: mainCells } = evaluate(evalLayout, free, dualConfig);
+    const { cells: mainCells, score: preResScore } = evaluate(evalLayout, free, dualConfig);
     const deficitZones: Zone[] = [];
     for (const c of mainCells) {
       if (c.solid) continue;
@@ -830,6 +964,12 @@ function splitAndSolve(
       const spaced = pool.filter((cand) => allCams.every((c) => Math.hypot(cand.cam.x - c.x, cand.cam.y - c.y) >= 1.25));
       return spaced.length >= kReserve ? spaced : pool;
     });
+    const preRedOk = (preResScore.red / 100) * globalRedN;
+    const preYelOk = (preResScore.yellow / 100) * globalYelN;
+    const preHandOk = ((preResScore.handCoverage ?? 100) / 100) * globalHandN;
+    const missRedN = Math.max(0, globalRedN - preRedOk);
+    const missYelN = Math.max(0, globalYelN - preYelOk);
+    const missHandN = Math.max(0, globalHandN - preHandOk);
     const resOut = solvePrepared(
       resFree,
       resWeights,
@@ -843,14 +983,37 @@ function splitAndSolve(
       dualHeight,
       dualConfig,
       solverParams,
+      recordTrace ? {
+        recordTrace: true,
+        onStep: opts.onStep,
+        cameraOffset: allCams.length,
+        totalCameras: K,
+        prefixCameras: allCams.slice(),
+        kpiTransform: (local) => ({
+          red: Math.min(100, round1(preRedOk + (local.redN ? (local.redOk / local.redN) * missRedN : 0), globalRedN)),
+          yellow: Math.min(100, round1(preYelOk + (local.yelN ? (local.yelOk / local.yelN) * missYelN : 0), globalYelN)),
+          hand: dualHeight ? Math.min(100, round1(preHandOk + (local.handN ? (local.handOk / local.handN) * missHandN : 0), globalHandN)) : undefined,
+        }),
+      } : undefined,
     );
+    if (recordTrace && resOut.trace) trace!.push(...resOut.trace);
     totalCand += resCandCount;
     totalGreedy += resOut.diagnostics.greedyScore;
     totalFinal += resOut.diagnostics.finalScore;
     totalIters += resOut.diagnostics.iterations;
-    allCams.push(...resOut.cameras);
+    const baseOffset = allCams.length;
+    allCams.push(...resOut.cameras.map((cam, idx) => ({ ...cam, id: `CAM-${String(baseOffset + idx + 1).padStart(2, '0')}` })));
   }
   const cameras = allCams.map((cam, idx) => ({ ...cam, id: `CAM-${String(idx + 1).padStart(2, '0')}` }));
+  if (trace && trace.length > 0) {
+    const finalScore = evaluate({ ...l, cameras }, free, dualConfig).score;
+    const last = trace[trace.length - 1];
+    if (last.kind === 'place' || last.kind === 'move') {
+      last.red = finalScore.red;
+      last.yellow = finalScore.yellow;
+      last.hand = finalScore.handCoverage;
+    }
+  }
   return {
     cameras,
     diagnostics: {
@@ -861,10 +1024,11 @@ function splitAndSolve(
       candidateCount: totalCand,
       ms: performance.now() - started,
     },
+    ...(trace ? { trace } : {}),
   };
 }
 
-export function optimizeCameras(l: Layout, zones: Zone[], K = 3, weighted = true, opts: CandOpts = {}): { cameras: Camera[]; diagnostics: OptimizationDiagnostics } {
+export function optimizeCameras(l: Layout, zones: Zone[], K = 3, weighted = true, opts: CandOpts = {}): { cameras: Camera[]; diagnostics: OptimizationDiagnostics; trace?: OptTraceStep[] } {
   if (!Number.isInteger(K) || K < 0) throw new Error('Ngân sách camera phải là số nguyên không âm.');
   const started = performance.now(), algorithm = opts.algorithm ?? l.optimization?.algorithm ?? 'kpi_hybrid';
   const dualHeight = opts.dualHeight ?? l.optimization?.dualHeight ?? false;
@@ -885,9 +1049,38 @@ export function optimizeCameras(l: Layout, zones: Zone[], K = 3, weighted = true
   }
   const free = coarsenFreeZones(rawFree, l.gridM, 1200);
   const weights = free.map(z => weighted ? z.w : 1);
+  const recordTrace = Boolean(opts.recordTrace);
+  const scanSteps: OptTraceStep[] = [];
+  if (recordTrace) {
+    const s1: OptTraceStep = { kind: 'scan', label: 'Đang phân tích mặt bằng & góc nhìn khả dụng…', k: K };
+    scanSteps.push(s1);
+    opts.onStep?.(s1);
+  }
   const { groups, candidateCount } = prepareCandidateGroups(l, free, K, { ...opts, dualHeight, dualConfig });
-  const result = solvePrepared(free, weights, groups, K, algorithm, weighted, candidateCount, opts.redTarget ?? 95, opts.yellowTarget ?? 80, dualHeight, dualConfig, solverParams);
-  return { ...result, diagnostics: { ...result.diagnostics, ms: performance.now() - started } };
+  if (recordTrace) {
+    const s2: OptTraceStep = { kind: 'scan', label: `Đã quét ${candidateCount} góc nhìn khả dụng`, candidateCount, k: K };
+    scanSteps.push(s2);
+    opts.onStep?.(s2);
+  }
+  const result = solvePrepared(
+    free, weights, groups, K, algorithm, weighted, candidateCount,
+    opts.redTarget ?? 95, opts.yellowTarget ?? 80, dualHeight, dualConfig, solverParams,
+    recordTrace ? { recordTrace: true, onStep: opts.onStep } : undefined,
+  );
+  if (recordTrace && result.trace?.length) {
+    const last = result.trace[result.trace.length - 1];
+    if (last.kind === 'place' || last.kind === 'move') {
+      const exactScore = evaluate({ ...l, cameras: result.cameras }, zones, dualConfig).score;
+      last.red = exactScore.red;
+      last.yellow = exactScore.yellow;
+      last.hand = exactScore.handCoverage;
+    }
+  }
+  return {
+    ...result,
+    diagnostics: { ...result.diagnostics, ms: performance.now() - started },
+    ...(recordTrace ? { trace: [...scanSteps, ...(result.trace ?? [])] } : {}),
+  };
 }
 
 export interface MinimumCameraSolution {
@@ -897,6 +1090,7 @@ export interface MinimumCameraSolution {
   yellow: number;
   hand?: number;
   diagnostics?: OptimizationDiagnostics;
+  trace?: OptTraceStep[];
 }
 
 /** Dedicated per-K KPI search reusing one shared candidate raycast pass across count = 1..M. */
@@ -917,8 +1111,20 @@ export function minimumCamerasForTargets(l: Layout, zones: Zone[], cameraProfile
     crowdRadiusK: opts.crowdRadiusK,
     distBonusW: opts.distBonusW,
   };
+  const recordTrace = Boolean(opts.recordTrace);
+  const prefixTrace: OptTraceStep[] = [];
   opts.onProgress?.({ pct: 12, label: 'Đang phân tích lưới & góc nhìn ứng viên…' });
+  if (recordTrace) {
+    const s1: OptTraceStep = { kind: 'scan', label: 'Đang phân tích lưới & góc nhìn ứng viên…' };
+    prefixTrace.push(s1);
+    opts.onStep?.(s1);
+  }
   const { groups, candidateCount } = prepareCandidateGroups(l, free, maxK, { ...opts, cameraProfiles, dualHeight, dualConfig });
+  if (recordTrace) {
+    const s2: OptTraceStep = { kind: 'scan', label: `Đã quét ${candidateCount} góc nhìn · Bắt đầu dò số camera tối thiểu`, candidateCount };
+    prefixTrace.push(s2);
+    opts.onStep?.(s2);
+  }
 
   let fallbackResult = solvePrepared(free, weights, groups, 0, minAlg, true, candidateCount, redTarget, yellowTarget, dualHeight, dualConfig, solverParams);
   let fallbackScore = evaluate({ ...l, cameras: fallbackResult.cameras }, zones, dualConfig).score;
@@ -935,7 +1141,41 @@ export function minimumCamerasForTargets(l: Layout, zones: Zone[], cameraProfile
     const score = evaluate({ ...l, cameras: stepResult.cameras }, fullEval ? zones : evalZones, dualConfig).score;
     const handOk = !dualHeight || score.handCoverage === undefined || (score.handPriorityCells ?? 1) === 0 || score.handCoverage >= handTarget;
     const met = score.red >= redTarget && score.yellow >= yellowTarget && handOk;
+    if (recordTrace) {
+      const probeStep: OptTraceStep = {
+        kind: 'probe_k',
+        k: count,
+        maxK,
+        met,
+        red: score.red,
+        yellow: score.yellow,
+        hand: score.handCoverage,
+      };
+      prefixTrace.push(probeStep);
+      opts.onStep?.(probeStep);
+    }
     return { stepResult, score, met };
+  };
+
+  const buildWinningTrace = (winCameras: Camera[], finalScore: { red: number; yellow: number; handCoverage?: number }): OptTraceStep[] | undefined => {
+    if (!recordTrace) return undefined;
+    const winK = winCameras.length;
+    if (winK <= 0) return prefixTrace;
+    const traced = solvePrepared(
+      free, weights, groups.slice(0, winK), winK, minAlg, true, candidateCount,
+      redTarget, yellowTarget, dualHeight, dualConfig, solverParams,
+      { recordTrace: true },
+    );
+    const steps = traced.trace ?? [];
+    if (steps.length > 0) {
+      const last = steps[steps.length - 1];
+      if (last.kind === 'place' || last.kind === 'move') {
+        last.red = finalScore.red;
+        last.yellow = finalScore.yellow;
+        last.hand = finalScore.handCoverage;
+      }
+    }
+    return [...prefixTrace, ...steps];
   };
 
   if (maxK - startK <= 10) {
@@ -950,7 +1190,8 @@ export function minimumCamerasForTargets(l: Layout, zones: Zone[], cameraProfile
           red: score.red,
           yellow: score.yellow,
           hand: score.handCoverage,
-          diagnostics: { ...stepResult.diagnostics, ms: performance.now() - started }
+          diagnostics: { ...stepResult.diagnostics, ms: performance.now() - started },
+          ...(recordTrace ? { trace: buildWinningTrace(stepResult.cameras, score) } : {}),
         };
       }
     }
@@ -1016,7 +1257,8 @@ export function minimumCamerasForTargets(l: Layout, zones: Zone[], cameraProfile
         red: finalScore.red,
         yellow: finalScore.yellow,
         hand: finalScore.handCoverage,
-        diagnostics: { ...best.stepResult.diagnostics, ms: performance.now() - started }
+        diagnostics: { ...best.stepResult.diagnostics, ms: performance.now() - started },
+        ...(recordTrace ? { trace: buildWinningTrace(best.stepResult.cameras, finalScore) } : {}),
       };
     }
     fallbackScore = evaluate({ ...l, cameras: fallbackResult.cameras }, zones, dualConfig).score;
@@ -1027,7 +1269,8 @@ export function minimumCamerasForTargets(l: Layout, zones: Zone[], cameraProfile
     red: fallbackScore.red,
     yellow: fallbackScore.yellow,
     hand: fallbackScore.handCoverage,
-    diagnostics: { ...fallbackResult.diagnostics, ms: performance.now() - started }
+    diagnostics: { ...fallbackResult.diagnostics, ms: performance.now() - started },
+    ...(recordTrace ? { trace: buildWinningTrace(fallbackResult.cameras, fallbackScore) } : {}),
   };
 }
 

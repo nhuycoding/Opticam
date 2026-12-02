@@ -1,5 +1,6 @@
 import { FixtureArt, ShelfItemGlyph } from './FixtureArt';
-import { memo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type Konva from 'konva';
 import { Circle, Group, Line, Rect, Shape, Text } from 'react-konva';
 import type { Obstacle } from '../../types';
 import { clamp, obsPoly, snap } from '../../core/geometry';
@@ -10,19 +11,34 @@ import { OBS_FILL, type Selection } from './shared';
 interface Props {
   floorPolygon?: [number, number][];
   labelScale?: number;
+  stairDirection?: 'up' | 'down' | 'both';
   obs: Obstacle; all: Obstacle[]; ppm: number; roomW: number; roomH: number; grid: number; selected: boolean;
   onSelect: (s: Selection) => void; onObstacle: (o: Obstacle) => void;
   onRotate?: (dir: 1 | -1) => void;
 }
 
 /** Shared floor placement keeps plan dragging consistent with 3D dragging. */
-export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScale = 1, obs: o, all, ppm, roomW, roomH, grid, selected, onSelect, onObstacle, onRotate }: Props) {
+export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScale = 1, stairDirection = 'up', obs: o, all, ppm, roomW, roomH, grid, selected, onSelect, onObstacle, onRotate }: Props) {
   const [conflict, setConflict] = useState(false);
+  const conflictRef = useRef(false);
+  const dragRafRef = useRef<number>(0);
+  const artRef = useRef<Konva.Group>(null);
   const origin = useRef({ x: 0, y: 0 });
   const test = (cx: number, cy: number) => {
     const n = placeMovedObstacle({ widthM: roomW, heightM: roomH, gridM: grid, floorPolygon, obstacles: all }, o, cx, cy);
     return { n, hit: n === null };
   };
+  const setConflictSafe = (next: boolean) => {
+    if (conflictRef.current !== next) {
+      conflictRef.current = next;
+      setConflict(next);
+    }
+  };
+  useEffect(() => () => {
+    if (dragRafRef.current && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(dragRafRef.current);
+    }
+  }, []);
   const wPx = o.w * ppm, hPx = o.h * ppm;
   const isShelf = o.type === 'shelf' && (!o.fixture || o.fixture === 'gondola'), isPos = o.type === 'pos' && !o.fixture, isEntrance = o.type === 'entrance';
   const border = conflict ? '#c74747' : selected ? '#92704b' : '#8b937d';
@@ -44,10 +60,13 @@ export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScal
   const flipText = normAngle > 90 && normAngle <= 270;
   const labelW = wPx - (isPos ? 4 : 0);
   const labelX = isPos ? 2 : 0;
-  const polygon = obsPoly(o);
+  const polygon = useMemo(() => obsPoly(o), [o]);
   const rotateX = Math.max(...polygon.map(point => point[0])) * ppm + 18 * labelScale;
   const rotateY = Math.min(...polygon.map(point => point[1])) * ppm + 13 * labelScale;
-  const cravedGoods = isShelf ? analyzeObstacleCraved(o).tierAnalyses.flatMap(t => t.goods) : [];
+  const cravedGoods = useMemo(
+    () => (isShelf ? analyzeObstacleCraved(o).tierAnalyses.flatMap(t => t.goods) : []),
+    [isShelf, o]
+  );
   const shelfStockColors = cravedGoods.length ? cravedGoods.map(g => g.colors[0]) : ['#c6cdb8', '#d5cbb4', '#b9c2a5'];
   const shelfStockAccents = cravedGoods.length ? cravedGoods.map(g => g.colors[1]) : ['#e2e5d4', '#ede4cb', '#d8e0c9'];
   const shelfStockShapes = cravedGoods.length ? cravedGoods.map(g => g.shape) : (['pouch'] as const);
@@ -60,18 +79,46 @@ export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScal
     const found = resized.obstacles.find(item => item.id === o.id);
     return found && (Math.abs(found.w - o.w) > 1e-4 || Math.abs(found.h - o.h) > 1e-4) ? found : null;
   };
+  useLayoutEffect(() => {
+    const node = artRef.current;
+    if (!node || typeof node.cache !== 'function') return;
+    try {
+      node.clearCache();
+      if (isPoly || wPx <= 0 || hPx <= 0) return;
+      node.cache({ x: -12, y: -14, width: wPx + 24, height: hPx + 28, pixelRatio: 1 });
+    } catch {
+      // Ignore headless/JSDOM canvas cache errors in tests.
+    }
+  }, [isPoly, wPx, hPx, o.type, o.fixture, o.label, o.angle, o.tiers, border, selected, ppm, roomW, roomH]);
+
   return (
     <>
     <Group x={(o.x + o.w / 2) * ppm} y={(o.y + o.h / 2) * ppm} offsetX={wPx / 2} offsetY={hPx / 2} rotation={o.angle} draggable
       onPointerDown={() => onSelect({ kind: 'obs', id: o.id })}
       onDragStart={(e) => { origin.current = { x: e.target.x(), y: e.target.y() }; }}
-      onDragMove={(e) => setConflict(test(e.target.x() / ppm, e.target.y() / ppm).hit)}
+      onDragMove={(e) => {
+        const target = e.target;
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          if (dragRafRef.current) return;
+          dragRafRef.current = window.requestAnimationFrame(() => {
+            dragRafRef.current = 0;
+            setConflictSafe(test(target.x() / ppm, target.y() / ppm).hit);
+          });
+        } else {
+          setConflictSafe(test(target.x() / ppm, target.y() / ppm).hit);
+        }
+      }}
       onDragEnd={(e) => {
+        if (dragRafRef.current && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+          window.cancelAnimationFrame(dragRafRef.current);
+          dragRafRef.current = 0;
+        }
         const { n } = test(e.target.x() / ppm, e.target.y() / ppm);
-        setConflict(false);
+        setConflictSafe(false);
         if (!n) { e.target.position(origin.current); return; }
         onObstacle(n); e.target.position({ x: (n.x + n.w / 2) * ppm, y: (n.y + n.h / 2) * ppm }); e.target.rotation(n.angle);
       }}>
+      <Group ref={artRef} listening={!isPoly}>
       {isEntrance && <Rect x={0} y={-11} width={wPx} height={hPx+22} fill="#fafbf6" listening={false} />}
       {o.polygon && o.polygon.length >= 3 ? (
         <>
@@ -116,7 +163,7 @@ export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScal
       ) : (
         <>
           <Rect width={wPx} height={hPx} fill={OBS_FILL[o.type]} cornerRadius={2} shadowColor="#38412c" shadowBlur={3} shadowOffsetX={2} shadowOffsetY={3} shadowOpacity={.09} stroke={border} strokeWidth={selected ? 2 : 1} />
-          {o.fixture && o.fixture !== 'gondola' && o.type !== 'pos' && <FixtureArt obstacle={o} width={wPx} height={hPx} ppm={ppm} roomW={roomW} roomH={roomH} floorPolygon={floorPolygon} obstacles={all} />}
+          {o.fixture && o.fixture !== 'gondola' && o.type !== 'pos' && <FixtureArt obstacle={o} width={wPx} height={hPx} ppm={ppm} roomW={roomW} roomH={roomH} floorPolygon={floorPolygon} obstacles={all} stairDirection={stairDirection} />}
         </>
       )}
       {!o.polygon?.length && isShelf && wPx > 12 && hPx > 12 && <>
@@ -200,6 +247,14 @@ export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScal
           ctx.stroke();
         }} />
       </>}
+      {verticalLabel && !isEntrance && <Group x={wPx/2} y={hPx/2} rotation={-90} listening={false}>
+        <Rect x={-Math.min(150,hPx-8)/2} y={-11} width={Math.min(150,hPx-8)} height={22} fill="#f7f6ee" opacity={.94} cornerRadius={2}/>
+        <Text x={-Math.min(150,hPx-8)/2} y={-8} width={Math.min(150,hPx-8)} height={18} text={o.label} fontSize={9} fill="#536047" align="center" verticalAlign="middle"/>
+      </Group>}
+      {showLabel && <Rect x={Math.max(1,wPx*.08)} y={labelY} width={wPx*.84} height={labelHeight} fill={isPos ? '#d6c4a5' : '#f7f6ed'} opacity={.96} cornerRadius={2} listening={false} />}
+      {showLabel && <Text x={labelX + (flipText ? labelW / 2 : 0)} y={labelY + (flipText ? labelHeight / 2 : 0)} offsetX={flipText ? labelW / 2 : 0} offsetY={flipText ? labelHeight / 2 : 0} rotation={flipText ? 180 : 0} width={labelW} height={labelHeight}
+        text={o.label} align="center" verticalAlign="middle" fill="#536047" fontSize={labelFontSize} fontStyle="bold" listening={false} />}
+      </Group>
       {selected && (isPoly ? (
         <Line points={o.polygon!.flatMap(([px, py]) => [px * ppm, py * ppm])} closed stroke="#92704b" strokeWidth={1.2} dash={[4, 3]} listening={false} />
       ) : <>
@@ -239,13 +294,6 @@ export const ObstacleNode = memo(function ObstacleNode({ floorPolygon, labelScal
           }}
         />
       </>)}
-      {verticalLabel && !isEntrance && <Group x={wPx/2} y={hPx/2} rotation={-90} listening={false}>
-        <Rect x={-Math.min(150,hPx-8)/2} y={-11} width={Math.min(150,hPx-8)} height={22} fill="#f7f6ee" opacity={.94} cornerRadius={2}/>
-        <Text x={-Math.min(150,hPx-8)/2} y={-8} width={Math.min(150,hPx-8)} height={18} text={o.label} fontSize={9} fill="#536047" align="center" verticalAlign="middle"/>
-      </Group>}
-      {showLabel && <Rect x={Math.max(1,wPx*.08)} y={labelY} width={wPx*.84} height={labelHeight} fill={isPos ? '#d6c4a5' : '#f7f6ed'} opacity={.96} cornerRadius={2} listening={false} />}
-      {showLabel && <Text x={labelX + (flipText ? labelW / 2 : 0)} y={labelY + (flipText ? labelHeight / 2 : 0)} offsetX={flipText ? labelW / 2 : 0} offsetY={flipText ? labelHeight / 2 : 0} rotation={flipText ? 180 : 0} width={labelW} height={labelHeight}
-        text={o.label} align="center" verticalAlign="middle" fill="#536047" fontSize={labelFontSize} fontStyle="bold" listening={false} />}
     </Group>
     {selected && !isEntrance && onRotate && <Group name="obstacle-rotate-control" x={rotateX} y={rotateY} scaleX={labelScale} scaleY={labelScale}
       onPointerDown={event => { event.cancelBubble = true; }}

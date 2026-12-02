@@ -37,8 +37,20 @@ export function normalizeCameras(list: any[], widthM: number, heightM: number, l
   });
 }
 
+export function layoutFloorCount(layout: Pick<Layout, 'floors' | 'floorCount'>): number {
+  if (layout.floors?.length) return Math.max(1, layout.floors.length);
+  if (typeof layout.floorCount === 'number' && Number.isFinite(layout.floorCount)) {
+    return clamp(Math.round(layout.floorCount), 1, 10);
+  }
+  return 1;
+}
+
 /** Chuẩn hoá & kiểm tra toàn vẹn dữ liệu; chấp nhận cả file xuất cũ của bản Pygame (width/height/pan_angle...). */
 export function normalizeLayout(raw: any): Layout {
+  return normalizeLayoutInternal(raw, 0);
+}
+
+function normalizeLayoutInternal(raw: any, depth: number): Layout {
   const L = raw?.layout ?? raw;
   if (!L || typeof L !== 'object' || !Array.isArray(L.obstacles)) throw new Error('File không đúng định dạng layout OptiCam.');
   const widthM = num(L.widthM ?? L.width, 10), heightM = num(L.heightM ?? L.height, 6);
@@ -56,7 +68,7 @@ export function normalizeLayout(raw: any): Layout {
     if (!TYPES.includes(o.type)) throw new Error(`Vật cản #${i + 1}: loại "${o.type}" không hợp lệ.`);
     const defaults = o.type === 'shelf'
       ? { wmax: 3, r0: 1, radius: 2 }
-      : o.type === 'entrance' && /wc|toilet|vệ sinh|restroom|kho|cold|office|văn phòng|nhân viên|staff|break/i.test(String(o.label ?? o.name ?? ''))
+      : o.type === 'entrance' && /wc|toilet|vệ sinh|restroom|kho|cold|office|văn phòng|nhân viên|staff|break|kỹ thuật|rửa|hậu cần|utility|wash|backroom/i.test(String(o.label ?? o.name ?? ''))
         ? { wmax: 1, r0: 0.4, radius: 0.8 }
         : { wmax: 5, r0: 1, radius: 2.5 };
     const categoryValues: ShelfRiskCategory[] = ['high', 'standard', 'bulky', 'custom'];
@@ -122,7 +134,8 @@ export function normalizeLayout(raw: any): Layout {
     const id = String(person.id || `PERSON-${String(index + 1).padStart(2, '0')}`);
     if (personIds.has(id)) throw new Error(`Mã người bị trùng ${id}.`);
     personIds.add(id);
-    return { id, x: person.x, y: person.y };
+    const role = person.role === 'cashier' || person.role === 'shopper' ? person.role : undefined;
+    return role ? { id, x: person.x, y: person.y, role } : { id, x: person.x, y: person.y };
   });
   if (floorPolygon && cameras.some(camera => !pointInFloor([camera.x, camera.y], floorPolygon))) throw new Error('Camera nằm ngoài đường bao cửa hàng.');
   const targetHeight = PERSON_TARGETS.find((target) => target.height === L.targetHeight)?.height ?? 1.6;
@@ -159,10 +172,23 @@ export function normalizeLayout(raw: any): Layout {
         ...(Number.isFinite(r.areaM2) ? { areaM2: Number(r.areaM2) } : {}),
       }))
     : undefined;
+  const normalizedFloors = depth === 0 && Array.isArray(L.floors) && L.floors.length > 0
+    ? L.floors.slice(0, 10).map((floorRaw: any) => normalizeLayoutInternal(floorRaw, depth + 1))
+    : undefined;
+  const parsedFloorCount = typeof L.floorCount === 'number' && Number.isFinite(L.floorCount)
+    ? clamp(Math.round(L.floorCount), 1, 10)
+    : undefined;
+  const derivedFloorCount = normalizedFloors?.length
+    ? clamp(Math.max(normalizedFloors.length, parsedFloorCount ?? 1), 1, 10)
+    : parsedFloorCount && parsedFloorCount > 1
+      ? parsedFloorCount
+      : undefined;
   return {
     floorPolygon,
     ...(rooms?.length ? { rooms } : {}),
     ceilingHeight,
+    ...(derivedFloorCount ? { floorCount: derivedFloorCount } : {}),
+    ...(normalizedFloors?.length ? { floors: normalizedFloors } : {}),
     optimization: {
       algorithm: L.optimization?.algorithm === 'greedy' ? 'greedy' : L.optimization?.algorithm === 'hybrid' ? 'hybrid' : 'kpi_hybrid',
       mounts: ['wall', 'ceiling'].includes(L.optimization?.mounts) ? L.optimization.mounts : 'mixed',

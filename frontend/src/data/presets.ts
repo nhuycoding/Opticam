@@ -33,12 +33,14 @@ import cstore600 from '../../../data_samples/cstore_polygon_600m2.json';
 import cstore780 from '../../../data_samples/cstore_tshape_chamfer_780m2.json';
 import supermarket2000 from '../../../data_samples/supermarket_2000m2_exp.json';
 import hypermarket10000 from '../../../data_samples/hypermarket_10000m2_hm25.json';
+import cstoreChamfer2_182 from '../../../data_samples/cstore_chamfer2_182m2_2floors.json';
+import cstorePolygon12_360_5f from '../../../data_samples/cstore_polygon12_360m2_5floors.json';
 
 export const PRESETS = [
   a, b, c, nhaOng, gocPho, chuL, hinhThang, coNguoi,
   sieuThiMini, cafe24h, nhaThuoc, chuLNgatu, tramXang,
   gocVat2Cot, thucPhamSach, vanPhongPham, matTienXeo, sieuThiChuU,
-  vntMart95, cstore223, cstoreL106, miniMart58, cstore28, cstore36, cstore40, konbini150, cstore350, cstore500, cstore600, cstore780, supermarket2000, hypermarket10000,
+  vntMart95, cstore223, cstoreL106, miniMart58, cstore28, cstore36, cstore40, konbini150, cstore350, cstore500, cstore600, cstore780, supermarket2000, hypermarket10000, cstoreChamfer2_182, cstorePolygon12_360_5f,
 ].map(normalizeLayout);
 /** Keep a supplied installation plan, defaulting legacy samples to the four-wall baseline. */
 export const withManualCams = (l: ReturnType<typeof normalizeLayout>) => ({ ...structuredClone(l), cameras: l.cameras.length ? structuredClone(l.cameras) : manualFourCorners(l) });

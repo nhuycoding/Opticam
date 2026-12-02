@@ -1,0 +1,4651 @@
+{
+  "version": "1.1",
+  "name": "Đa giác vát 2 góc 182 m²",
+  "widthM": 18,
+  "heightM": 13,
+  "gridM": 0.5,
+  "pixelsPerMeter": 52,
+  "targetHeight": 1.6,
+  "ceilingHeight": 3.6,
+  "floorCount": 2,
+  "description": "Cửa hàng tiện lợi & gia dụng 2 tầng mặt bằng đa giác 10 cạnh vát 2 góc (182 m²/tầng): Tầng 1 bán lẻ dày đặc với 5 dãy kệ dọc, tủ mát 8 cánh, 2 quầy thu ngân, khu ăn nhanh-café và 4 phòng hậu cần khép kín; Tầng 2 bố trí kệ ngang gia dụng-sách, boutique mỹ phẩm vát 45°, khu café đọc sách và cụm văn phòng/WC/kho.",
+  "designNotes": [
+    "Đa giác 10 cạnh đúng 182.0 m² mỗi tầng, có góc vát 45° Tây Nam (cửa chính Tầng 1 / boutique mỹ phẩm Tầng 2) và góc vát 45° Đông Nam (bàn café vát góc).",
+    "Tầng 1 gồm 8 phân khu (4 phòng hậu cần khép kín 30 m² + 4 khu bán hàng 152 m², mật độ kệ 32.9%, 26 người, 9 camera).",
+    "Tầng 2 gồm 6 phân khu (3 phòng văn phòng/WC/kho khép kín 32 m² + 3 khu bán hàng & lounge 150 m², mật độ kệ 32.2%, 22 người, 8 camera).",
+    "Cầu thang liên tầng và 2 cột kết cấu đồng trục tuyệt đối giữa 2 tầng, chừa chiếu nghỉ ≥ 1.2 m thông thoáng.",
+    "Hệ kệ trung tâm xoay dọc ở Tầng 1 và xoay ngang ở Tầng 2 (đồng bước 1.95 m, cao ≤ 1.5 m) đảm bảo tầm nhìn camera xuyên suốt."
+  ],
+  "optimization": {
+    "algorithm": "kpi_hybrid",
+    "mounts": "mixed",
+    "dualHeight": true,
+    "handTarget": 80
+  },
+  "floorPolygon": [
+    [
+      3,
+      0
+    ],
+    [
+      13,
+      0
+    ],
+    [
+      13,
+      6
+    ],
+    [
+      18,
+      6
+    ],
+    [
+      18,
+      11
+    ],
+    [
+      16,
+      13
+    ],
+    [
+      4,
+      13
+    ],
+    [
+      0,
+      9
+    ],
+    [
+      0,
+      4
+    ],
+    [
+      3,
+      4
+    ]
+  ],
+  "rooms": [
+    {
+      "id": "F1-ROOM-WC",
+      "name": "Nhà vệ sinh Tầng 1",
+      "kind": "restroom",
+      "polygon": [
+        [
+          3,
+          0
+        ],
+        [
+          5.2,
+          0
+        ],
+        [
+          5.2,
+          3
+        ],
+        [
+          3,
+          3
+        ]
+      ],
+      "monitor": false,
+      "riskWeight": 1,
+      "doriTarget": "none"
+    },
+    {
+      "id": "F1-ROOM-BOH",
+      "name": "Hành lang nội bộ",
+      "kind": "corridor",
+      "polygon": [
+        [
+          5.2,
+          0
+        ],
+        [
+          6.6,
+          0
+        ],
+        [
+          6.6,
+          3
+        ],
+        [
+          5.2,
+          3
+        ]
+      ],
+      "monitor": false,
+      "riskWeight": 1,
+      "doriTarget": "none"
+    },
+    {
+      "id": "F1-ROOM-STORAGE",
+      "name": "Kho hàng khô",
+      "kind": "storage",
+      "polygon": [
+        [
+          6.6,
+          0
+        ],
+        [
+          9.6,
+          0
+        ],
+        [
+          9.6,
+          3
+        ],
+        [
+          6.6,
+          3
+        ]
+      ],
+      "monitor": false,
+      "riskWeight": 1,
+      "doriTarget": "none"
+    },
+    {
+      "id": "F1-ROOM-COLD",
+      "name": "Kho lạnh đồ uống",
+      "kind": "storage",
+      "polygon": [
+        [
+          9.6,
+          0
+        ],
+        [
+          13,
+          0
+        ],
+        [
+          13,
+          3
+        ],
+        [
+          9.6,
+          3
+        ]
+      ],
+      "monitor": false,
+      "riskWeight": 1,
+      "doriTarget": "none"
+    },
+    {
+      "id": "F1-ROOM-LOBBY",
+      "name": "Sảnh cửa chính",
+      "kind": "lobby",
+      "polygon": [
+        [
+          0,
+          7.5
+        ],
+        [
+          4.2,
+          7.5
+        ],
+        [
+          4.2,
+          13
+        ],
+        [
+          4,
+          13
+        ],
+        [
+          0,
+          9
+        ]
+      ],
+      "monitor": true,
+      "riskWeight": 1,
+      "doriTarget": "observe"
+    },
+    {
+      "id": "F1-ROOM-CASHIER",
+      "name": "Khu thu ngân",
+      "kind": "cashier",
+      "polygon": [
+        [
+          4.2,
+          9.2
+        ],
+        [
+          9.4,
+          9.2
+        ],
+        [
+          9.4,
+          13
+        ],
+        [
+          4.2,
+          13
+        ]
+      ],
+      "monitor": true,
+      "riskWeight": 1,
+      "doriTarget": "identify"
+    },
+    {
+      "id": "F1-ROOM-RETAIL",
+      "name": "Khu trưng bày chính",
+      "kind": "retail",
+      "polygon": [
+        [
+          3,
+          3
+        ],
+        [
+          13,
+          3
+        ],
+        [
+          13,
+          13
+        ],
+        [
+          9.4,
+          13
+        ],
+        [
+          9.4,
+          9.2
+        ],
+        [
+          4.2,
+          9.2
+        ],
+        [
+          4.2,
+          7.5
+        ],
+        [
+          0,
+          7.5
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "monitor": true,
+      "riskWeight": 1,
+      "doriTarget": "recognize"
+    },
+    {
+      "id": "F1-ROOM-FOOD",
+      "name": "Khu đồ ăn nóng & Ngồi nghỉ",
+      "kind": "retail",
+      "polygon": [
+        [
+          13,
+          6
+        ],
+        [
+          18,
+          6
+        ],
+        [
+          18,
+          11
+        ],
+        [
+          16,
+          13
+        ],
+        [
+          13,
+          13
+        ]
+      ],
+      "monitor": true,
+      "riskWeight": 1,
+      "doriTarget": "observe"
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "f1-p-wc-s1",
+      "type": "shelf",
+      "label": "Vách ngăn WC",
+      "x": 3,
+      "y": 2.84,
+      "w": 0.6,
+      "h": 0.16,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "partition",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-d-wc",
+      "type": "entrance",
+      "label": "Cửa WC",
+      "x": 3.6,
+      "y": 2.84,
+      "w": 0.9,
+      "h": 0.16,
+      "elev": 2.2,
+      "angle": 0,
+      "riskWmax": 1,
+      "riskR0": 0.4,
+      "riskR": 0.8
+    },
+    {
+      "id": "f1-p-wc-s2",
+      "type": "shelf",
+      "label": "Vách ngăn WC",
+      "x": 4.5,
+      "y": 2.84,
+      "w": 0.7,
+      "h": 0.16,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "partition",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-p-wc-e",
+      "type": "shelf",
+      "label": "Vách ngăn WC",
+      "x": 5.04,
+      "y": 0,
+      "w": 0.16,
+      "h": 2.84,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "partition",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-wc-toilet",
+      "type": "shelf",
+      "label": "Toilet",
+      "x": 3.7,
+      "y": 0.06,
+      "w": 0.65,
+      "h": 0.68,
+      "elev": 0.85,
+      "angle": 0,
+      "fixture": "food-counter",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-wc-sink",
+      "type": "shelf",
+      "label": "Bồn rửa WC",
+      "x": 3.06,
+      "y": 1.05,
+      "w": 0.52,
+      "h": 0.9,
+      "elev": 0.88,
+      "angle": 0,
+      "fixture": "food-counter",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-p-boh-s1",
+      "type": "shelf",
+      "label": "Vách ngăn kho",
+      "x": 5.2,
+      "y": 2.84,
+      "w": 0.25,
+      "h": 0.16,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "partition",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-d-staff",
+      "type": "entrance",
+      "label": "Cửa phòng nhân viên",
+      "x": 5.45,
+      "y": 2.84,
+      "w": 0.9,
+      "h": 0.16,
+      "elev": 2.2,
+      "angle": 0,
+      "riskWmax": 1,
+      "riskR0": 0.4,
+      "riskR": 0.8
+    },
+    {
+      "id": "f1-p-boh-s2",
+      "type": "shelf",
+      "label": "Vách ngăn kho",
+      "x": 6.35,
+      "y": 2.84,
+      "w": 0.25,
+      "h": 0.16,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "partition",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-p-sto-w1",
+      "type": "shelf",
+      "label": "Vách ngăn kho",
+      "x": 6.44,
+      "y": 0,
+      "w": 0.16,
+      "h": 0.85,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "partition",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-d-sto",
+      "type": "entrance",
+      "label": "Cửa kho hàng",
+      "x": 6.44,
+      "y": 0.85,
+      "w": 0.16,
+      "h": 0.95,
+      "elev": 2.2,
+      "angle": 0,
+      "riskWmax": 1,
+      "riskR0": 0.4,
+      "riskR": 0.8
+    },
+    {
+      "id": "f1-p-sto-w2",
+      "type": "shelf",
+      "label": "Vách ngăn kho",
+      "x": 6.44,
+      "y": 1.8,
+      "w": 0.16,
+      "h": 1.04,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "partition",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-p-sto-s",
+      "type": "shelf",
+      "label": "Vách ngăn kho",
+      "x": 6.6,
+      "y": 2.84,
+      "w": 3,
+      "h": 0.16,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "partition",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-p-cold-w1",
+      "type": "shelf",
+      "label": "Vách kho lạnh",
+      "x": 9.44,
+      "y": 0,
+      "w": 0.16,
+      "h": 0.85,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "partition",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-d-cold",
+      "type": "entrance",
+      "label": "Cửa kho lạnh",
+      "x": 9.44,
+      "y": 0.85,
+      "w": 0.16,
+      "h": 0.95,
+      "elev": 2.2,
+      "angle": 0,
+      "riskWmax": 1,
+      "riskR0": 0.4,
+      "riskR": 0.8
+    },
+    {
+      "id": "f1-p-cold-w2",
+      "type": "shelf",
+      "label": "Vách kho lạnh",
+      "x": 9.44,
+      "y": 1.8,
+      "w": 0.16,
+      "h": 1.04,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "partition",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-sto-rack1",
+      "type": "shelf",
+      "label": "Kệ dự trữ hàng khô",
+      "x": 6.9,
+      "y": 0.06,
+      "w": 2.3,
+      "h": 0.5,
+      "elev": 2,
+      "angle": 0,
+      "fixture": "wall-shelf",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-sto-rack2",
+      "type": "shelf",
+      "label": "Kệ vật tư đóng gói",
+      "x": 6.9,
+      "y": 2.28,
+      "w": 2.3,
+      "h": 0.5,
+      "elev": 2,
+      "angle": 0,
+      "fixture": "wall-shelf",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-p-cold-s1",
+      "type": "shelf",
+      "label": "Vách kho lạnh",
+      "x": 9.6,
+      "y": 2.84,
+      "w": 0.2,
+      "h": 0.16,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "partition",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-cooler-8d",
+      "type": "shelf",
+      "label": "8 Door Cooler — Nước giải khát & bia",
+      "x": 9.8,
+      "y": 2.3,
+      "w": 3,
+      "h": 0.7,
+      "elev": 2.15,
+      "angle": 0,
+      "fixture": "fridge",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-p-cold-s2",
+      "type": "shelf",
+      "label": "Vách kho lạnh",
+      "x": 12.8,
+      "y": 2.84,
+      "w": 0.2,
+      "h": 0.16,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "partition",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-cold-rack",
+      "type": "shelf",
+      "label": "Kệ thùng đồ uống lạnh",
+      "x": 9.9,
+      "y": 0.06,
+      "w": 2.8,
+      "h": 0.55,
+      "elev": 2,
+      "angle": 0,
+      "fixture": "wall-shelf",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-col-1",
+      "type": "shelf",
+      "label": "Cột kết cấu",
+      "x": 12.56,
+      "y": 5.56,
+      "w": 0.4,
+      "h": 0.4,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "column",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-col-2",
+      "type": "shelf",
+      "label": "Cột kết cấu",
+      "x": 2.98,
+      "y": 4.04,
+      "w": 0.36,
+      "h": 0.36,
+      "elev": 3.6,
+      "angle": 0,
+      "fixture": "column",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-entry-main",
+      "type": "entrance",
+      "label": "Main Entrance",
+      "x": 1,
+      "y": 10.81,
+      "w": 2.2,
+      "h": 0.18,
+      "elev": 2.4,
+      "angle": 45
+    },
+    {
+      "id": "f1-basket",
+      "type": "shelf",
+      "label": "Giá giỏ xách mua sắm",
+      "x": 0.08,
+      "y": 8.05,
+      "w": 0.65,
+      "h": 0.55,
+      "elev": 0.85,
+      "angle": 0,
+      "fixture": "basket-stand",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-atm",
+      "type": "shelf",
+      "label": "Máy ATM & nạp tiền",
+      "x": 0.08,
+      "y": 7.15,
+      "w": 0.65,
+      "h": 0.7,
+      "elev": 1.55,
+      "angle": 0,
+      "fixture": "atm",
+      "riskCategory": "high",
+      "riskWmax": 5
+    },
+    {
+      "id": "f1-pos-1",
+      "type": "pos",
+      "label": "Quầy thu ngân 1",
+      "x": 4.35,
+      "y": 11.05,
+      "w": 2.15,
+      "h": 1,
+      "elev": 1.1,
+      "angle": 0,
+      "riskWmax": 5
+    },
+    {
+      "id": "f1-pos-2",
+      "type": "pos",
+      "label": "Quầy thu ngân 2",
+      "x": 6.75,
+      "y": 11.05,
+      "w": 2.15,
+      "h": 1,
+      "elev": 1.1,
+      "angle": 0,
+      "riskWmax": 5
+    },
+    {
+      "id": "f1-ckrack-1",
+      "type": "shelf",
+      "label": "Kẹo cao su & pin tiểu",
+      "x": 4.45,
+      "y": 9.4,
+      "w": 1.95,
+      "h": 0.38,
+      "elev": 1.15,
+      "angle": 0,
+      "fixture": "checkout-rack",
+      "riskCategory": "high"
+    },
+    {
+      "id": "f1-ckrack-2",
+      "type": "shelf",
+      "label": "Sô-cô-la & bánh mini",
+      "x": 6.85,
+      "y": 9.4,
+      "w": 1.95,
+      "h": 0.38,
+      "elev": 1.15,
+      "angle": 0,
+      "fixture": "checkout-rack",
+      "riskCategory": "high"
+    },
+    {
+      "id": "f1-fridge-dairy",
+      "type": "shelf",
+      "label": "Sữa tươi & sữa chua",
+      "x": 6.65,
+      "y": 3.04,
+      "w": 2.85,
+      "h": 0.74,
+      "elev": 2.1,
+      "angle": 0,
+      "fixture": "fridge",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-ws-nw",
+      "type": "shelf",
+      "label": "Hóa phẩm & giấy vệ sinh",
+      "x": 0.06,
+      "y": 4.04,
+      "w": 2.75,
+      "h": 0.5,
+      "elev": 1.85,
+      "angle": 0,
+      "fixture": "wall-shelf",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-ws-w1",
+      "type": "shelf",
+      "label": "Chăm sóc cá nhân",
+      "x": 0.05,
+      "y": 4.65,
+      "w": 0.5,
+      "h": 2.35,
+      "elev": 1.85,
+      "angle": 0,
+      "fixture": "wall-shelf",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-fridge-fresh",
+      "type": "shelf",
+      "label": "Trái cây & salad đóng hộp",
+      "x": 12.2,
+      "y": 3.15,
+      "w": 0.76,
+      "h": 2.3,
+      "elev": 2.1,
+      "angle": 0,
+      "fixture": "fridge",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-lock-spirits",
+      "type": "shelf",
+      "label": "Rượu ngoại & thuốc lá",
+      "x": 9.45,
+      "y": 12.44,
+      "w": 1.8,
+      "h": 0.52,
+      "elev": 2,
+      "angle": 0,
+      "fixture": "locked-cabinet",
+      "riskCategory": "high"
+    },
+    {
+      "id": "f1-ws-s1",
+      "type": "shelf",
+      "label": "Gia vị & dầu ăn",
+      "x": 11.35,
+      "y": 12.46,
+      "w": 1.8,
+      "h": 0.5,
+      "elev": 1.85,
+      "angle": 0,
+      "fixture": "wall-shelf",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-gon-b1",
+      "type": "shelf",
+      "label": "Bột giặt & tẩy rửa",
+      "x": 1.65,
+      "y": 5.55,
+      "w": 0.95,
+      "h": 2.32,
+      "elev": 1.5,
+      "angle": 0,
+      "fixture": "gondola",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-ec-b1s",
+      "type": "shelf",
+      "label": "Khuyến mãi khăn giấy",
+      "x": 1.65,
+      "y": 7.9,
+      "w": 0.95,
+      "h": 0.45,
+      "elev": 1.45,
+      "angle": 0,
+      "fixture": "endcap",
+      "riskCategory": "high"
+    },
+    {
+      "id": "f1-ec-b2n",
+      "type": "shelf",
+      "label": "Mì ly bán chạy",
+      "x": 3.6,
+      "y": 4.82,
+      "w": 0.95,
+      "h": 0.45,
+      "elev": 1.45,
+      "angle": 0,
+      "fixture": "endcap",
+      "riskCategory": "high"
+    },
+    {
+      "id": "f1-gon-b2",
+      "type": "shelf",
+      "label": "Mì gói & phở ăn liền",
+      "x": 3.6,
+      "y": 5.3,
+      "w": 0.95,
+      "h": 2.57,
+      "elev": 1.5,
+      "angle": 0,
+      "fixture": "gondola",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-ec-b2s",
+      "type": "shelf",
+      "label": "Nước chấm & tương ớt",
+      "x": 3.6,
+      "y": 7.9,
+      "w": 0.95,
+      "h": 0.45,
+      "elev": 1.45,
+      "angle": 0,
+      "fixture": "endcap",
+      "riskCategory": "high"
+    },
+    {
+      "id": "f1-ec-b3n",
+      "type": "shelf",
+      "label": "Snack vị mới",
+      "x": 5.55,
+      "y": 4.82,
+      "w": 0.95,
+      "h": 0.45,
+      "elev": 1.45,
+      "angle": 0,
+      "fixture": "endcap",
+      "riskCategory": "high"
+    },
+    {
+      "id": "f1-gon-b3",
+      "type": "shelf",
+      "label": "Snack & khoai tây chiên",
+      "x": 5.55,
+      "y": 5.3,
+      "w": 0.95,
+      "h": 2.57,
+      "elev": 1.5,
+      "angle": 0,
+      "fixture": "gondola",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-ec-b3s",
+      "type": "shelf",
+      "label": "Hạt dinh dưỡng & khô bò",
+      "x": 5.55,
+      "y": 7.9,
+      "w": 0.95,
+      "h": 0.45,
+      "elev": 1.45,
+      "angle": 0,
+      "fixture": "endcap",
+      "riskCategory": "high"
+    },
+    {
+      "id": "f1-ec-b4n",
+      "type": "shelf",
+      "label": "Cà phê hòa tan",
+      "x": 7.5,
+      "y": 4.82,
+      "w": 0.95,
+      "h": 0.45,
+      "elev": 1.45,
+      "angle": 0,
+      "fixture": "endcap",
+      "riskCategory": "high"
+    },
+    {
+      "id": "f1-gon-b4",
+      "type": "shelf",
+      "label": "Bánh quy & ngũ cốc",
+      "x": 7.5,
+      "y": 5.3,
+      "w": 0.95,
+      "h": 2.57,
+      "elev": 1.5,
+      "angle": 0,
+      "fixture": "gondola",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-ec-b4s",
+      "type": "shelf",
+      "label": "Trà đóng chai & sữa hộp",
+      "x": 7.5,
+      "y": 7.9,
+      "w": 0.95,
+      "h": 0.45,
+      "elev": 1.45,
+      "angle": 0,
+      "fixture": "endcap",
+      "riskCategory": "high"
+    },
+    {
+      "id": "f1-ec-b5n",
+      "type": "shelf",
+      "label": "Nước tăng lực",
+      "x": 9.45,
+      "y": 4.82,
+      "w": 0.95,
+      "h": 0.45,
+      "elev": 1.45,
+      "angle": 0,
+      "fixture": "endcap",
+      "riskCategory": "high"
+    },
+    {
+      "id": "f1-gon-b5",
+      "type": "shelf",
+      "label": "Đồ hộp & thực phẩm khô",
+      "x": 9.45,
+      "y": 5.3,
+      "w": 0.95,
+      "h": 2.57,
+      "elev": 1.5,
+      "angle": 0,
+      "fixture": "gondola",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-ec-b5s",
+      "type": "shelf",
+      "label": "Đồ ăn vặt nhập khẩu",
+      "x": 9.45,
+      "y": 7.9,
+      "w": 0.95,
+      "h": 0.45,
+      "elev": 1.45,
+      "angle": 0,
+      "fixture": "endcap",
+      "riskCategory": "high"
+    },
+    {
+      "id": "f1-frz-1",
+      "type": "shelf",
+      "label": "Kem hộp & kem que",
+      "x": 9.45,
+      "y": 9.4,
+      "w": 1.7,
+      "h": 0.9,
+      "elev": 0.9,
+      "angle": 0,
+      "fixture": "freezer",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-frz-2",
+      "type": "shelf",
+      "label": "Thực phẩm đông lạnh",
+      "x": 11.25,
+      "y": 9.4,
+      "w": 1.7,
+      "h": 0.9,
+      "elev": 0.9,
+      "angle": 0,
+      "fixture": "freezer",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-promo-se1",
+      "type": "shelf",
+      "label": "Đảo ưu đãi theo mùa",
+      "x": 9.65,
+      "y": 11.25,
+      "w": 1.45,
+      "h": 0.9,
+      "elev": 1.15,
+      "angle": 0,
+      "fixture": "promo-island",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-promo-se2",
+      "type": "shelf",
+      "label": "Bánh kẹo hộp quà",
+      "x": 11.35,
+      "y": 11.25,
+      "w": 1.45,
+      "h": 0.9,
+      "elev": 1.15,
+      "angle": 0,
+      "fixture": "promo-island",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-stairs",
+      "type": "shelf",
+      "label": "Cầu thang lên Tầng 2",
+      "x": 13.08,
+      "y": 6.08,
+      "w": 3,
+      "h": 1.5,
+      "elev": 2.5,
+      "angle": 0,
+      "fixture": "stairs",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-food-prep",
+      "type": "shelf",
+      "label": "Quầy đồ uống & đá viên",
+      "x": 17.2,
+      "y": 6.15,
+      "w": 0.74,
+      "h": 1.55,
+      "elev": 1.05,
+      "angle": 0,
+      "fixture": "food-counter",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-snack",
+      "type": "shelf",
+      "label": "Quầy mì nóng & cà phê",
+      "x": 17.2,
+      "y": 7.8,
+      "w": 0.74,
+      "h": 1.75,
+      "elev": 1.05,
+      "angle": 0,
+      "fixture": "snack-bar",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-bakery",
+      "type": "shelf",
+      "label": "Tủ bánh tươi & sandwich",
+      "x": 17.26,
+      "y": 9.65,
+      "w": 0.68,
+      "h": 1.25,
+      "elev": 1.35,
+      "angle": 0,
+      "fixture": "bakery-case",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "f1-bench",
+      "type": "shelf",
+      "label": "Ghế chờ giao đồ ăn",
+      "x": 13.45,
+      "y": 7.72,
+      "w": 1.6,
+      "h": 0.48,
+      "elev": 0.5,
+      "angle": 0,
+      "fixture": "seating",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-seat1-tbl",
+      "type": "shelf",
+      "label": "Bàn ăn nhanh",
+      "x": 13.65,
+      "y": 9.49,
+      "w": 1.4,
+      "h": 0.72,
+      "elev": 0.78,
+      "angle": 0,
+      "fixture": "seating",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-seat1-ch1",
+      "type": "shelf",
+      "label": "Ghế ngồi",
+      "x": 13.77,
+      "y": 8.95,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 0,
+      "fixture": "chair",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-seat1-ch2",
+      "type": "shelf",
+      "label": "Ghế ngồi",
+      "x": 14.47,
+      "y": 8.95,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 0,
+      "fixture": "chair",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-seat1-ch3",
+      "type": "shelf",
+      "label": "Ghế ngồi",
+      "x": 13.77,
+      "y": 10.29,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "fixture": "chair",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-seat1-ch4",
+      "type": "shelf",
+      "label": "Ghế ngồi",
+      "x": 14.47,
+      "y": 10.29,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "fixture": "chair",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-seat2-tbl",
+      "type": "shelf",
+      "label": "Bàn ăn nhanh",
+      "x": 13.65,
+      "y": 11.79,
+      "w": 1.4,
+      "h": 0.72,
+      "elev": 0.78,
+      "angle": 0,
+      "fixture": "seating",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-seat2-ch1",
+      "type": "shelf",
+      "label": "Ghế ngồi",
+      "x": 13.77,
+      "y": 11.25,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 0,
+      "fixture": "chair",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-seat2-ch2",
+      "type": "shelf",
+      "label": "Ghế ngồi",
+      "x": 14.47,
+      "y": 11.25,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 0,
+      "fixture": "chair",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-seat2-ch3",
+      "type": "shelf",
+      "label": "Ghế ngồi",
+      "x": 13.11,
+      "y": 11.92,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 270,
+      "fixture": "chair",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-seat3-tbl",
+      "type": "shelf",
+      "label": "Bàn góc cửa kính",
+      "x": 15.575,
+      "y": 11.11,
+      "w": 1.35,
+      "h": 0.68,
+      "elev": 0.78,
+      "angle": 315,
+      "fixture": "seating",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-seat3-ch1",
+      "type": "shelf",
+      "label": "Ghế ngồi",
+      "x": 15.32,
+      "y": 11.001,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 315,
+      "fixture": "chair",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "f1-seat3-ch2",
+      "type": "shelf",
+      "label": "Ghế ngồi",
+      "x": 15.801,
+      "y": 10.52,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 315,
+      "fixture": "chair",
+      "riskCategory": "bulky"
+    }
+  ],
+  "cameras": [
+    {
+      "id": "F1-CAM-01",
+      "x": 0.2,
+      "y": 8.95,
+      "pan": 15,
+      "fov": 95,
+      "res": 3840,
+      "range": 14,
+      "height": 2.7,
+      "tilt": 22,
+      "mount": "wall",
+      "model": "Dome IP 8MP (3840px)",
+      "target": "Cửa chính vát góc & Sảnh vào"
+    },
+    {
+      "id": "F1-CAM-02",
+      "x": 6.6,
+      "y": 10.35,
+      "pan": 90,
+      "fov": 95,
+      "res": 3840,
+      "range": 10,
+      "height": 3.4,
+      "tilt": 45,
+      "mount": "ceiling",
+      "model": "Dome IP 8MP (3840px)",
+      "target": "Quầy thu ngân 1 & 2"
+    },
+    {
+      "id": "F1-CAM-03",
+      "x": 0.2,
+      "y": 4.2,
+      "pan": 45,
+      "fov": 95,
+      "res": 2560,
+      "range": 14,
+      "height": 2.8,
+      "tilt": 22,
+      "mount": "wall",
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Kệ phía Tây & Lối đi đầu kệ"
+    },
+    {
+      "id": "F1-CAM-04",
+      "x": 3.2,
+      "y": 3.2,
+      "pan": 15,
+      "fov": 95,
+      "res": 2560,
+      "range": 14,
+      "height": 2.8,
+      "tilt": 20,
+      "mount": "wall",
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Hành lang tủ mát & Cửa WC/Kho"
+    },
+    {
+      "id": "F1-CAM-05",
+      "x": 7,
+      "y": 8.85,
+      "pan": 270,
+      "fov": 105,
+      "res": 2560,
+      "range": 12,
+      "height": 3.4,
+      "tilt": 42,
+      "mount": "ceiling",
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Hệ kệ dọc trung tâm & Tủ mát"
+    },
+    {
+      "id": "F1-CAM-06",
+      "x": 12.8,
+      "y": 3.2,
+      "pan": 135,
+      "fov": 95,
+      "res": 2560,
+      "range": 14,
+      "height": 2.8,
+      "tilt": 22,
+      "mount": "wall",
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Tủ mát 8 cánh & Tủ trái cây"
+    },
+    {
+      "id": "F1-CAM-07",
+      "x": 11.75,
+      "y": 6.85,
+      "pan": 0,
+      "fov": 95,
+      "res": 2560,
+      "range": 12,
+      "height": 3.4,
+      "tilt": 40,
+      "mount": "ceiling",
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Chân cầu thang & Lối Đông"
+    },
+    {
+      "id": "F1-CAM-08",
+      "x": 17.8,
+      "y": 6.15,
+      "pan": 135,
+      "fov": 95,
+      "res": 2560,
+      "range": 12,
+      "height": 2.7,
+      "tilt": 24,
+      "mount": "wall",
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Quầy đồ ăn nóng, Cầu thang & Bàn ăn"
+    },
+    {
+      "id": "F1-CAM-09",
+      "x": 15.85,
+      "y": 12.8,
+      "pan": 225,
+      "fov": 95,
+      "res": 2560,
+      "range": 14,
+      "height": 2.7,
+      "tilt": 22,
+      "mount": "wall",
+      "model": "Dome IP 4MP (2560px)",
+      "target": "Khu ngồi nghỉ, Tủ đông & Tủ rượu"
+    }
+  ],
+  "walkways": [
+    {
+      "label": "Cửa chính → Trục ngang → Tủ mát 8 cánh",
+      "points": [
+        [
+          2.55,
+          10.45
+        ],
+        [
+          3.35,
+          8.85
+        ],
+        [
+          11.35,
+          8.85
+        ],
+        [
+          11.35,
+          4.3
+        ],
+        [
+          7.2,
+          4.3
+        ]
+      ]
+    },
+    {
+      "label": "Vòng mua sắm kệ dọc → Quầy thu ngân",
+      "points": [
+        [
+          1.1,
+          8.85
+        ],
+        [
+          1.1,
+          5.05
+        ],
+        [
+          3.1,
+          5.05
+        ],
+        [
+          3.1,
+          8.85
+        ],
+        [
+          3.8,
+          10.4
+        ],
+        [
+          7.8,
+          10.4
+        ]
+      ]
+    },
+    {
+      "label": "Lối sang cầu thang Tầng 2",
+      "points": [
+        [
+          11.35,
+          8.85
+        ],
+        [
+          11.35,
+          6.85
+        ],
+        [
+          12.6,
+          6.85
+        ]
+      ]
+    },
+    {
+      "label": "Lối sang khu đồ ăn nóng & café",
+      "points": [
+        [
+          11.35,
+          8.6
+        ],
+        [
+          16.35,
+          8.6
+        ],
+        [
+          16.45,
+          10.1
+        ]
+      ]
+    }
+  ],
+  "people": [
+    {
+      "id": "F1-PERSON-01",
+      "x": 5.4,
+      "y": 12.52
+    },
+    {
+      "id": "F1-PERSON-02",
+      "x": 7.8,
+      "y": 12.52
+    },
+    {
+      "id": "F1-PERSON-03",
+      "x": 5.35,
+      "y": 10.42
+    },
+    {
+      "id": "F1-PERSON-04",
+      "x": 7.75,
+      "y": 10.42
+    },
+    {
+      "id": "F1-PERSON-05",
+      "x": 4,
+      "y": 10.25
+    },
+    {
+      "id": "F1-PERSON-06",
+      "x": 2.65,
+      "y": 10.25
+    },
+    {
+      "id": "F1-PERSON-07",
+      "x": 1.35,
+      "y": 8.45
+    },
+    {
+      "id": "F1-PERSON-08",
+      "x": 1.25,
+      "y": 7.4
+    },
+    {
+      "id": "F1-PERSON-09",
+      "x": 1.1,
+      "y": 5.75
+    },
+    {
+      "id": "F1-PERSON-10",
+      "x": 2.25,
+      "y": 5.05
+    },
+    {
+      "id": "F1-PERSON-11",
+      "x": 3.1,
+      "y": 6.75
+    },
+    {
+      "id": "F1-PERSON-12",
+      "x": 5.05,
+      "y": 6.1
+    },
+    {
+      "id": "F1-PERSON-13",
+      "x": 5.05,
+      "y": 7.65
+    },
+    {
+      "id": "F1-PERSON-14",
+      "x": 7,
+      "y": 6.85
+    },
+    {
+      "id": "F1-PERSON-15",
+      "x": 8.95,
+      "y": 6.3
+    },
+    {
+      "id": "F1-PERSON-16",
+      "x": 7.85,
+      "y": 4.3
+    },
+    {
+      "id": "F1-PERSON-17",
+      "x": 10.55,
+      "y": 4.25
+    },
+    {
+      "id": "F1-PERSON-18",
+      "x": 11.65,
+      "y": 4.35
+    },
+    {
+      "id": "F1-PERSON-19",
+      "x": 10.35,
+      "y": 10.75
+    },
+    {
+      "id": "F1-PERSON-20",
+      "x": 12.25,
+      "y": 10.75
+    },
+    {
+      "id": "F1-PERSON-21",
+      "x": 11.45,
+      "y": 8.85
+    },
+    {
+      "id": "F1-PERSON-22",
+      "x": 12.2,
+      "y": 6.85
+    },
+    {
+      "id": "F1-PERSON-23",
+      "x": 16.55,
+      "y": 7.2
+    },
+    {
+      "id": "F1-PERSON-24",
+      "x": 16.55,
+      "y": 8.7
+    },
+    {
+      "id": "F1-PERSON-25",
+      "x": 16.65,
+      "y": 10.15
+    },
+    {
+      "id": "F1-PERSON-26",
+      "x": 15.5,
+      "y": 10.35
+    }
+  ],
+  "risk": {},
+  "riskStrokes": [],
+  "floors": [
+    {
+      "version": "1.1",
+      "name": "Tầng 1 — Khu bán hàng & Ẩm thực nhanh",
+      "widthM": 18,
+      "heightM": 13,
+      "gridM": 0.5,
+      "pixelsPerMeter": 52,
+      "targetHeight": 1.6,
+      "ceilingHeight": 3.6,
+      "description": "Tầng 1 (182 m²): Mặt bằng đa giác vát 2 góc với cửa chính vát 45°, 2 quầy thu ngân, 5 dãy kệ dọc trung tâm, tủ mát 8 cánh, tủ đông đảo, khu đồ ăn nóng-café và cụm 4 phòng WC/kho lạnh khép kín.",
+      "designNotes": [
+        "Đa giác 10 cạnh đúng 182 m² gồm góc vát 45° Tây Nam đón khách và góc vát Đông Nam làm khu ngồi café.",
+        "Cụm 4 phòng hậu cần (WC, hành lang nhân viên, kho khô, kho lạnh = 30 m²) bọc vách 0.16 m khép kín kèm cửa riêng tư (riskWmax = 1).",
+        "5 dãy kệ dọc đồng bước 1.95 m (cao ≤ 1.5 m) cùng tủ mát 8 cánh và 2 quầy POS cho mật độ trưng bày dày và tầm nhìn camera thông suốt."
+      ],
+      "optimization": {
+        "algorithm": "kpi_hybrid",
+        "mounts": "mixed",
+        "dualHeight": true,
+        "handTarget": 80
+      },
+      "floorPolygon": [
+        [
+          3,
+          0
+        ],
+        [
+          13,
+          0
+        ],
+        [
+          13,
+          6
+        ],
+        [
+          18,
+          6
+        ],
+        [
+          18,
+          11
+        ],
+        [
+          16,
+          13
+        ],
+        [
+          4,
+          13
+        ],
+        [
+          0,
+          9
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "rooms": [
+        {
+          "id": "F1-ROOM-WC",
+          "name": "Nhà vệ sinh Tầng 1",
+          "kind": "restroom",
+          "polygon": [
+            [
+              3,
+              0
+            ],
+            [
+              5.2,
+              0
+            ],
+            [
+              5.2,
+              3
+            ],
+            [
+              3,
+              3
+            ]
+          ],
+          "monitor": false,
+          "riskWeight": 1,
+          "doriTarget": "none"
+        },
+        {
+          "id": "F1-ROOM-BOH",
+          "name": "Hành lang nội bộ",
+          "kind": "corridor",
+          "polygon": [
+            [
+              5.2,
+              0
+            ],
+            [
+              6.6,
+              0
+            ],
+            [
+              6.6,
+              3
+            ],
+            [
+              5.2,
+              3
+            ]
+          ],
+          "monitor": false,
+          "riskWeight": 1,
+          "doriTarget": "none"
+        },
+        {
+          "id": "F1-ROOM-STORAGE",
+          "name": "Kho hàng khô",
+          "kind": "storage",
+          "polygon": [
+            [
+              6.6,
+              0
+            ],
+            [
+              9.6,
+              0
+            ],
+            [
+              9.6,
+              3
+            ],
+            [
+              6.6,
+              3
+            ]
+          ],
+          "monitor": false,
+          "riskWeight": 1,
+          "doriTarget": "none"
+        },
+        {
+          "id": "F1-ROOM-COLD",
+          "name": "Kho lạnh đồ uống",
+          "kind": "storage",
+          "polygon": [
+            [
+              9.6,
+              0
+            ],
+            [
+              13,
+              0
+            ],
+            [
+              13,
+              3
+            ],
+            [
+              9.6,
+              3
+            ]
+          ],
+          "monitor": false,
+          "riskWeight": 1,
+          "doriTarget": "none"
+        },
+        {
+          "id": "F1-ROOM-LOBBY",
+          "name": "Sảnh cửa chính",
+          "kind": "lobby",
+          "polygon": [
+            [
+              0,
+              7.5
+            ],
+            [
+              4.2,
+              7.5
+            ],
+            [
+              4.2,
+              13
+            ],
+            [
+              4,
+              13
+            ],
+            [
+              0,
+              9
+            ]
+          ],
+          "monitor": true,
+          "riskWeight": 1,
+          "doriTarget": "observe"
+        },
+        {
+          "id": "F1-ROOM-CASHIER",
+          "name": "Khu thu ngân",
+          "kind": "cashier",
+          "polygon": [
+            [
+              4.2,
+              9.2
+            ],
+            [
+              9.4,
+              9.2
+            ],
+            [
+              9.4,
+              13
+            ],
+            [
+              4.2,
+              13
+            ]
+          ],
+          "monitor": true,
+          "riskWeight": 1,
+          "doriTarget": "identify"
+        },
+        {
+          "id": "F1-ROOM-RETAIL",
+          "name": "Khu trưng bày chính",
+          "kind": "retail",
+          "polygon": [
+            [
+              3,
+              3
+            ],
+            [
+              13,
+              3
+            ],
+            [
+              13,
+              13
+            ],
+            [
+              9.4,
+              13
+            ],
+            [
+              9.4,
+              9.2
+            ],
+            [
+              4.2,
+              9.2
+            ],
+            [
+              4.2,
+              7.5
+            ],
+            [
+              0,
+              7.5
+            ],
+            [
+              0,
+              4
+            ],
+            [
+              3,
+              4
+            ]
+          ],
+          "monitor": true,
+          "riskWeight": 1,
+          "doriTarget": "recognize"
+        },
+        {
+          "id": "F1-ROOM-FOOD",
+          "name": "Khu đồ ăn nóng & Ngồi nghỉ",
+          "kind": "retail",
+          "polygon": [
+            [
+              13,
+              6
+            ],
+            [
+              18,
+              6
+            ],
+            [
+              18,
+              11
+            ],
+            [
+              16,
+              13
+            ],
+            [
+              13,
+              13
+            ]
+          ],
+          "monitor": true,
+          "riskWeight": 1,
+          "doriTarget": "observe"
+        }
+      ],
+      "obstacles": [
+        {
+          "id": "f1-p-wc-s1",
+          "type": "shelf",
+          "label": "Vách ngăn WC",
+          "x": 3,
+          "y": 2.84,
+          "w": 0.6,
+          "h": 0.16,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-d-wc",
+          "type": "entrance",
+          "label": "Cửa WC",
+          "x": 3.6,
+          "y": 2.84,
+          "w": 0.9,
+          "h": 0.16,
+          "elev": 2.2,
+          "angle": 0,
+          "riskWmax": 1,
+          "riskR0": 0.4,
+          "riskR": 0.8
+        },
+        {
+          "id": "f1-p-wc-s2",
+          "type": "shelf",
+          "label": "Vách ngăn WC",
+          "x": 4.5,
+          "y": 2.84,
+          "w": 0.7,
+          "h": 0.16,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-p-wc-e",
+          "type": "shelf",
+          "label": "Vách ngăn WC",
+          "x": 5.04,
+          "y": 0,
+          "w": 0.16,
+          "h": 2.84,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-wc-toilet",
+          "type": "shelf",
+          "label": "Toilet",
+          "x": 3.7,
+          "y": 0.06,
+          "w": 0.65,
+          "h": 0.68,
+          "elev": 0.85,
+          "angle": 0,
+          "fixture": "food-counter",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-wc-sink",
+          "type": "shelf",
+          "label": "Bồn rửa WC",
+          "x": 3.06,
+          "y": 1.05,
+          "w": 0.52,
+          "h": 0.9,
+          "elev": 0.88,
+          "angle": 0,
+          "fixture": "food-counter",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-p-boh-s1",
+          "type": "shelf",
+          "label": "Vách ngăn kho",
+          "x": 5.2,
+          "y": 2.84,
+          "w": 0.25,
+          "h": 0.16,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-d-staff",
+          "type": "entrance",
+          "label": "Cửa phòng nhân viên",
+          "x": 5.45,
+          "y": 2.84,
+          "w": 0.9,
+          "h": 0.16,
+          "elev": 2.2,
+          "angle": 0,
+          "riskWmax": 1,
+          "riskR0": 0.4,
+          "riskR": 0.8
+        },
+        {
+          "id": "f1-p-boh-s2",
+          "type": "shelf",
+          "label": "Vách ngăn kho",
+          "x": 6.35,
+          "y": 2.84,
+          "w": 0.25,
+          "h": 0.16,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-p-sto-w1",
+          "type": "shelf",
+          "label": "Vách ngăn kho",
+          "x": 6.44,
+          "y": 0,
+          "w": 0.16,
+          "h": 0.85,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-d-sto",
+          "type": "entrance",
+          "label": "Cửa kho hàng",
+          "x": 6.44,
+          "y": 0.85,
+          "w": 0.16,
+          "h": 0.95,
+          "elev": 2.2,
+          "angle": 0,
+          "riskWmax": 1,
+          "riskR0": 0.4,
+          "riskR": 0.8
+        },
+        {
+          "id": "f1-p-sto-w2",
+          "type": "shelf",
+          "label": "Vách ngăn kho",
+          "x": 6.44,
+          "y": 1.8,
+          "w": 0.16,
+          "h": 1.04,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-p-sto-s",
+          "type": "shelf",
+          "label": "Vách ngăn kho",
+          "x": 6.6,
+          "y": 2.84,
+          "w": 3,
+          "h": 0.16,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-p-cold-w1",
+          "type": "shelf",
+          "label": "Vách kho lạnh",
+          "x": 9.44,
+          "y": 0,
+          "w": 0.16,
+          "h": 0.85,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-d-cold",
+          "type": "entrance",
+          "label": "Cửa kho lạnh",
+          "x": 9.44,
+          "y": 0.85,
+          "w": 0.16,
+          "h": 0.95,
+          "elev": 2.2,
+          "angle": 0,
+          "riskWmax": 1,
+          "riskR0": 0.4,
+          "riskR": 0.8
+        },
+        {
+          "id": "f1-p-cold-w2",
+          "type": "shelf",
+          "label": "Vách kho lạnh",
+          "x": 9.44,
+          "y": 1.8,
+          "w": 0.16,
+          "h": 1.04,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-sto-rack1",
+          "type": "shelf",
+          "label": "Kệ dự trữ hàng khô",
+          "x": 6.9,
+          "y": 0.06,
+          "w": 2.3,
+          "h": 0.5,
+          "elev": 2,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-sto-rack2",
+          "type": "shelf",
+          "label": "Kệ vật tư đóng gói",
+          "x": 6.9,
+          "y": 2.28,
+          "w": 2.3,
+          "h": 0.5,
+          "elev": 2,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-p-cold-s1",
+          "type": "shelf",
+          "label": "Vách kho lạnh",
+          "x": 9.6,
+          "y": 2.84,
+          "w": 0.2,
+          "h": 0.16,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-cooler-8d",
+          "type": "shelf",
+          "label": "8 Door Cooler — Nước giải khát & bia",
+          "x": 9.8,
+          "y": 2.3,
+          "w": 3,
+          "h": 0.7,
+          "elev": 2.15,
+          "angle": 0,
+          "fixture": "fridge",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-p-cold-s2",
+          "type": "shelf",
+          "label": "Vách kho lạnh",
+          "x": 12.8,
+          "y": 2.84,
+          "w": 0.2,
+          "h": 0.16,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-cold-rack",
+          "type": "shelf",
+          "label": "Kệ thùng đồ uống lạnh",
+          "x": 9.9,
+          "y": 0.06,
+          "w": 2.8,
+          "h": 0.55,
+          "elev": 2,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-col-1",
+          "type": "shelf",
+          "label": "Cột kết cấu",
+          "x": 12.56,
+          "y": 5.56,
+          "w": 0.4,
+          "h": 0.4,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "column",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-col-2",
+          "type": "shelf",
+          "label": "Cột kết cấu",
+          "x": 2.98,
+          "y": 4.04,
+          "w": 0.36,
+          "h": 0.36,
+          "elev": 3.6,
+          "angle": 0,
+          "fixture": "column",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-entry-main",
+          "type": "entrance",
+          "label": "Main Entrance",
+          "x": 1,
+          "y": 10.81,
+          "w": 2.2,
+          "h": 0.18,
+          "elev": 2.4,
+          "angle": 45
+        },
+        {
+          "id": "f1-basket",
+          "type": "shelf",
+          "label": "Giá giỏ xách mua sắm",
+          "x": 0.08,
+          "y": 8.05,
+          "w": 0.65,
+          "h": 0.55,
+          "elev": 0.85,
+          "angle": 0,
+          "fixture": "basket-stand",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-atm",
+          "type": "shelf",
+          "label": "Máy ATM & nạp tiền",
+          "x": 0.08,
+          "y": 7.15,
+          "w": 0.65,
+          "h": 0.7,
+          "elev": 1.55,
+          "angle": 0,
+          "fixture": "atm",
+          "riskCategory": "high",
+          "riskWmax": 5
+        },
+        {
+          "id": "f1-pos-1",
+          "type": "pos",
+          "label": "Quầy thu ngân 1",
+          "x": 4.35,
+          "y": 11.05,
+          "w": 2.15,
+          "h": 1,
+          "elev": 1.1,
+          "angle": 0,
+          "riskWmax": 5
+        },
+        {
+          "id": "f1-pos-2",
+          "type": "pos",
+          "label": "Quầy thu ngân 2",
+          "x": 6.75,
+          "y": 11.05,
+          "w": 2.15,
+          "h": 1,
+          "elev": 1.1,
+          "angle": 0,
+          "riskWmax": 5
+        },
+        {
+          "id": "f1-ckrack-1",
+          "type": "shelf",
+          "label": "Kẹo cao su & pin tiểu",
+          "x": 4.45,
+          "y": 9.4,
+          "w": 1.95,
+          "h": 0.38,
+          "elev": 1.15,
+          "angle": 0,
+          "fixture": "checkout-rack",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f1-ckrack-2",
+          "type": "shelf",
+          "label": "Sô-cô-la & bánh mini",
+          "x": 6.85,
+          "y": 9.4,
+          "w": 1.95,
+          "h": 0.38,
+          "elev": 1.15,
+          "angle": 0,
+          "fixture": "checkout-rack",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f1-fridge-dairy",
+          "type": "shelf",
+          "label": "Sữa tươi & sữa chua",
+          "x": 6.65,
+          "y": 3.04,
+          "w": 2.85,
+          "h": 0.74,
+          "elev": 2.1,
+          "angle": 0,
+          "fixture": "fridge",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-ws-nw",
+          "type": "shelf",
+          "label": "Hóa phẩm & giấy vệ sinh",
+          "x": 0.06,
+          "y": 4.04,
+          "w": 2.75,
+          "h": 0.5,
+          "elev": 1.85,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-ws-w1",
+          "type": "shelf",
+          "label": "Chăm sóc cá nhân",
+          "x": 0.05,
+          "y": 4.65,
+          "w": 0.5,
+          "h": 2.35,
+          "elev": 1.85,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-fridge-fresh",
+          "type": "shelf",
+          "label": "Trái cây & salad đóng hộp",
+          "x": 12.2,
+          "y": 3.15,
+          "w": 0.76,
+          "h": 2.3,
+          "elev": 2.1,
+          "angle": 0,
+          "fixture": "fridge",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-lock-spirits",
+          "type": "shelf",
+          "label": "Rượu ngoại & thuốc lá",
+          "x": 9.45,
+          "y": 12.44,
+          "w": 1.8,
+          "h": 0.52,
+          "elev": 2,
+          "angle": 0,
+          "fixture": "locked-cabinet",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f1-ws-s1",
+          "type": "shelf",
+          "label": "Gia vị & dầu ăn",
+          "x": 11.35,
+          "y": 12.46,
+          "w": 1.8,
+          "h": 0.5,
+          "elev": 1.85,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-gon-b1",
+          "type": "shelf",
+          "label": "Bột giặt & tẩy rửa",
+          "x": 1.65,
+          "y": 5.55,
+          "w": 0.95,
+          "h": 2.32,
+          "elev": 1.5,
+          "angle": 0,
+          "fixture": "gondola",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-ec-b1s",
+          "type": "shelf",
+          "label": "Khuyến mãi khăn giấy",
+          "x": 1.65,
+          "y": 7.9,
+          "w": 0.95,
+          "h": 0.45,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f1-ec-b2n",
+          "type": "shelf",
+          "label": "Mì ly bán chạy",
+          "x": 3.6,
+          "y": 4.82,
+          "w": 0.95,
+          "h": 0.45,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f1-gon-b2",
+          "type": "shelf",
+          "label": "Mì gói & phở ăn liền",
+          "x": 3.6,
+          "y": 5.3,
+          "w": 0.95,
+          "h": 2.57,
+          "elev": 1.5,
+          "angle": 0,
+          "fixture": "gondola",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-ec-b2s",
+          "type": "shelf",
+          "label": "Nước chấm & tương ớt",
+          "x": 3.6,
+          "y": 7.9,
+          "w": 0.95,
+          "h": 0.45,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f1-ec-b3n",
+          "type": "shelf",
+          "label": "Snack vị mới",
+          "x": 5.55,
+          "y": 4.82,
+          "w": 0.95,
+          "h": 0.45,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f1-gon-b3",
+          "type": "shelf",
+          "label": "Snack & khoai tây chiên",
+          "x": 5.55,
+          "y": 5.3,
+          "w": 0.95,
+          "h": 2.57,
+          "elev": 1.5,
+          "angle": 0,
+          "fixture": "gondola",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-ec-b3s",
+          "type": "shelf",
+          "label": "Hạt dinh dưỡng & khô bò",
+          "x": 5.55,
+          "y": 7.9,
+          "w": 0.95,
+          "h": 0.45,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f1-ec-b4n",
+          "type": "shelf",
+          "label": "Cà phê hòa tan",
+          "x": 7.5,
+          "y": 4.82,
+          "w": 0.95,
+          "h": 0.45,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f1-gon-b4",
+          "type": "shelf",
+          "label": "Bánh quy & ngũ cốc",
+          "x": 7.5,
+          "y": 5.3,
+          "w": 0.95,
+          "h": 2.57,
+          "elev": 1.5,
+          "angle": 0,
+          "fixture": "gondola",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-ec-b4s",
+          "type": "shelf",
+          "label": "Trà đóng chai & sữa hộp",
+          "x": 7.5,
+          "y": 7.9,
+          "w": 0.95,
+          "h": 0.45,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f1-ec-b5n",
+          "type": "shelf",
+          "label": "Nước tăng lực",
+          "x": 9.45,
+          "y": 4.82,
+          "w": 0.95,
+          "h": 0.45,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f1-gon-b5",
+          "type": "shelf",
+          "label": "Đồ hộp & thực phẩm khô",
+          "x": 9.45,
+          "y": 5.3,
+          "w": 0.95,
+          "h": 2.57,
+          "elev": 1.5,
+          "angle": 0,
+          "fixture": "gondola",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-ec-b5s",
+          "type": "shelf",
+          "label": "Đồ ăn vặt nhập khẩu",
+          "x": 9.45,
+          "y": 7.9,
+          "w": 0.95,
+          "h": 0.45,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f1-frz-1",
+          "type": "shelf",
+          "label": "Kem hộp & kem que",
+          "x": 9.45,
+          "y": 9.4,
+          "w": 1.7,
+          "h": 0.9,
+          "elev": 0.9,
+          "angle": 0,
+          "fixture": "freezer",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-frz-2",
+          "type": "shelf",
+          "label": "Thực phẩm đông lạnh",
+          "x": 11.25,
+          "y": 9.4,
+          "w": 1.7,
+          "h": 0.9,
+          "elev": 0.9,
+          "angle": 0,
+          "fixture": "freezer",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-promo-se1",
+          "type": "shelf",
+          "label": "Đảo ưu đãi theo mùa",
+          "x": 9.65,
+          "y": 11.25,
+          "w": 1.45,
+          "h": 0.9,
+          "elev": 1.15,
+          "angle": 0,
+          "fixture": "promo-island",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-promo-se2",
+          "type": "shelf",
+          "label": "Bánh kẹo hộp quà",
+          "x": 11.35,
+          "y": 11.25,
+          "w": 1.45,
+          "h": 0.9,
+          "elev": 1.15,
+          "angle": 0,
+          "fixture": "promo-island",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-stairs",
+          "type": "shelf",
+          "label": "Cầu thang lên Tầng 2",
+          "x": 13.08,
+          "y": 6.08,
+          "w": 3,
+          "h": 1.5,
+          "elev": 2.5,
+          "angle": 0,
+          "fixture": "stairs",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-food-prep",
+          "type": "shelf",
+          "label": "Quầy đồ uống & đá viên",
+          "x": 17.2,
+          "y": 6.15,
+          "w": 0.74,
+          "h": 1.55,
+          "elev": 1.05,
+          "angle": 0,
+          "fixture": "food-counter",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-snack",
+          "type": "shelf",
+          "label": "Quầy mì nóng & cà phê",
+          "x": 17.2,
+          "y": 7.8,
+          "w": 0.74,
+          "h": 1.75,
+          "elev": 1.05,
+          "angle": 0,
+          "fixture": "snack-bar",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-bakery",
+          "type": "shelf",
+          "label": "Tủ bánh tươi & sandwich",
+          "x": 17.26,
+          "y": 9.65,
+          "w": 0.68,
+          "h": 1.25,
+          "elev": 1.35,
+          "angle": 0,
+          "fixture": "bakery-case",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f1-bench",
+          "type": "shelf",
+          "label": "Ghế chờ giao đồ ăn",
+          "x": 13.45,
+          "y": 7.72,
+          "w": 1.6,
+          "h": 0.48,
+          "elev": 0.5,
+          "angle": 0,
+          "fixture": "seating",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-seat1-tbl",
+          "type": "shelf",
+          "label": "Bàn ăn nhanh",
+          "x": 13.65,
+          "y": 9.49,
+          "w": 1.4,
+          "h": 0.72,
+          "elev": 0.78,
+          "angle": 0,
+          "fixture": "seating",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-seat1-ch1",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 13.77,
+          "y": 8.95,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 0,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-seat1-ch2",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 14.47,
+          "y": 8.95,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 0,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-seat1-ch3",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 13.77,
+          "y": 10.29,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 180,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-seat1-ch4",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 14.47,
+          "y": 10.29,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 180,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-seat2-tbl",
+          "type": "shelf",
+          "label": "Bàn ăn nhanh",
+          "x": 13.65,
+          "y": 11.79,
+          "w": 1.4,
+          "h": 0.72,
+          "elev": 0.78,
+          "angle": 0,
+          "fixture": "seating",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-seat2-ch1",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 13.77,
+          "y": 11.25,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 0,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-seat2-ch2",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 14.47,
+          "y": 11.25,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 0,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-seat2-ch3",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 13.11,
+          "y": 11.92,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 270,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-seat3-tbl",
+          "type": "shelf",
+          "label": "Bàn góc cửa kính",
+          "x": 15.575,
+          "y": 11.11,
+          "w": 1.35,
+          "h": 0.68,
+          "elev": 0.78,
+          "angle": 315,
+          "fixture": "seating",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-seat3-ch1",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 15.32,
+          "y": 11.001,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 315,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f1-seat3-ch2",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 15.801,
+          "y": 10.52,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 315,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        }
+      ],
+      "cameras": [
+        {
+          "id": "F1-CAM-01",
+          "x": 0.2,
+          "y": 8.95,
+          "pan": 15,
+          "fov": 95,
+          "res": 3840,
+          "range": 14,
+          "height": 2.7,
+          "tilt": 22,
+          "mount": "wall",
+          "model": "Dome IP 8MP (3840px)",
+          "target": "Cửa chính vát góc & Sảnh vào"
+        },
+        {
+          "id": "F1-CAM-02",
+          "x": 6.6,
+          "y": 10.35,
+          "pan": 90,
+          "fov": 95,
+          "res": 3840,
+          "range": 10,
+          "height": 3.4,
+          "tilt": 45,
+          "mount": "ceiling",
+          "model": "Dome IP 8MP (3840px)",
+          "target": "Quầy thu ngân 1 & 2"
+        },
+        {
+          "id": "F1-CAM-03",
+          "x": 0.2,
+          "y": 4.2,
+          "pan": 45,
+          "fov": 95,
+          "res": 2560,
+          "range": 14,
+          "height": 2.8,
+          "tilt": 22,
+          "mount": "wall",
+          "model": "Dome IP 4MP (2560px)",
+          "target": "Kệ phía Tây & Lối đi đầu kệ"
+        },
+        {
+          "id": "F1-CAM-04",
+          "x": 3.2,
+          "y": 3.2,
+          "pan": 15,
+          "fov": 95,
+          "res": 2560,
+          "range": 14,
+          "height": 2.8,
+          "tilt": 20,
+          "mount": "wall",
+          "model": "Dome IP 4MP (2560px)",
+          "target": "Hành lang tủ mát & Cửa WC/Kho"
+        },
+        {
+          "id": "F1-CAM-05",
+          "x": 7,
+          "y": 8.85,
+          "pan": 270,
+          "fov": 105,
+          "res": 2560,
+          "range": 12,
+          "height": 3.4,
+          "tilt": 42,
+          "mount": "ceiling",
+          "model": "Dome IP 4MP (2560px)",
+          "target": "Hệ kệ dọc trung tâm & Tủ mát"
+        },
+        {
+          "id": "F1-CAM-06",
+          "x": 12.8,
+          "y": 3.2,
+          "pan": 135,
+          "fov": 95,
+          "res": 2560,
+          "range": 14,
+          "height": 2.8,
+          "tilt": 22,
+          "mount": "wall",
+          "model": "Dome IP 4MP (2560px)",
+          "target": "Tủ mát 8 cánh & Tủ trái cây"
+        },
+        {
+          "id": "F1-CAM-07",
+          "x": 11.75,
+          "y": 6.85,
+          "pan": 0,
+          "fov": 95,
+          "res": 2560,
+          "range": 12,
+          "height": 3.4,
+          "tilt": 40,
+          "mount": "ceiling",
+          "model": "Dome IP 4MP (2560px)",
+          "target": "Chân cầu thang & Lối Đông"
+        },
+        {
+          "id": "F1-CAM-08",
+          "x": 17.8,
+          "y": 6.15,
+          "pan": 135,
+          "fov": 95,
+          "res": 2560,
+          "range": 12,
+          "height": 2.7,
+          "tilt": 24,
+          "mount": "wall",
+          "model": "Dome IP 4MP (2560px)",
+          "target": "Quầy đồ ăn nóng, Cầu thang & Bàn ăn"
+        },
+        {
+          "id": "F1-CAM-09",
+          "x": 15.85,
+          "y": 12.8,
+          "pan": 225,
+          "fov": 95,
+          "res": 2560,
+          "range": 14,
+          "height": 2.7,
+          "tilt": 22,
+          "mount": "wall",
+          "model": "Dome IP 4MP (2560px)",
+          "target": "Khu ngồi nghỉ, Tủ đông & Tủ rượu"
+        }
+      ],
+      "walkways": [
+        {
+          "label": "Cửa chính → Trục ngang → Tủ mát 8 cánh",
+          "points": [
+            [
+              2.55,
+              10.45
+            ],
+            [
+              3.35,
+              8.85
+            ],
+            [
+              11.35,
+              8.85
+            ],
+            [
+              11.35,
+              4.3
+            ],
+            [
+              7.2,
+              4.3
+            ]
+          ]
+        },
+        {
+          "label": "Vòng mua sắm kệ dọc → Quầy thu ngân",
+          "points": [
+            [
+              1.1,
+              8.85
+            ],
+            [
+              1.1,
+              5.05
+            ],
+            [
+              3.1,
+              5.05
+            ],
+            [
+              3.1,
+              8.85
+            ],
+            [
+              3.8,
+              10.4
+            ],
+            [
+              7.8,
+              10.4
+            ]
+          ]
+        },
+        {
+          "label": "Lối sang cầu thang Tầng 2",
+          "points": [
+            [
+              11.35,
+              8.85
+            ],
+            [
+              11.35,
+              6.85
+            ],
+            [
+              12.6,
+              6.85
+            ]
+          ]
+        },
+        {
+          "label": "Lối sang khu đồ ăn nóng & café",
+          "points": [
+            [
+              11.35,
+              8.6
+            ],
+            [
+              16.35,
+              8.6
+            ],
+            [
+              16.45,
+              10.1
+            ]
+          ]
+        }
+      ],
+      "people": [
+        {
+          "id": "F1-PERSON-01",
+          "x": 5.4,
+          "y": 12.52
+        },
+        {
+          "id": "F1-PERSON-02",
+          "x": 7.8,
+          "y": 12.52
+        },
+        {
+          "id": "F1-PERSON-03",
+          "x": 5.35,
+          "y": 10.42
+        },
+        {
+          "id": "F1-PERSON-04",
+          "x": 7.75,
+          "y": 10.42
+        },
+        {
+          "id": "F1-PERSON-05",
+          "x": 4,
+          "y": 10.25
+        },
+        {
+          "id": "F1-PERSON-06",
+          "x": 2.65,
+          "y": 10.25
+        },
+        {
+          "id": "F1-PERSON-07",
+          "x": 1.35,
+          "y": 8.45
+        },
+        {
+          "id": "F1-PERSON-08",
+          "x": 1.25,
+          "y": 7.4
+        },
+        {
+          "id": "F1-PERSON-09",
+          "x": 1.1,
+          "y": 5.75
+        },
+        {
+          "id": "F1-PERSON-10",
+          "x": 2.25,
+          "y": 5.05
+        },
+        {
+          "id": "F1-PERSON-11",
+          "x": 3.1,
+          "y": 6.75
+        },
+        {
+          "id": "F1-PERSON-12",
+          "x": 5.05,
+          "y": 6.1
+        },
+        {
+          "id": "F1-PERSON-13",
+          "x": 5.05,
+          "y": 7.65
+        },
+        {
+          "id": "F1-PERSON-14",
+          "x": 7,
+          "y": 6.85
+        },
+        {
+          "id": "F1-PERSON-15",
+          "x": 8.95,
+          "y": 6.3
+        },
+        {
+          "id": "F1-PERSON-16",
+          "x": 7.85,
+          "y": 4.3
+        },
+        {
+          "id": "F1-PERSON-17",
+          "x": 10.55,
+          "y": 4.25
+        },
+        {
+          "id": "F1-PERSON-18",
+          "x": 11.65,
+          "y": 4.35
+        },
+        {
+          "id": "F1-PERSON-19",
+          "x": 10.35,
+          "y": 10.75
+        },
+        {
+          "id": "F1-PERSON-20",
+          "x": 12.25,
+          "y": 10.75
+        },
+        {
+          "id": "F1-PERSON-21",
+          "x": 11.45,
+          "y": 8.85
+        },
+        {
+          "id": "F1-PERSON-22",
+          "x": 12.2,
+          "y": 6.85
+        },
+        {
+          "id": "F1-PERSON-23",
+          "x": 16.55,
+          "y": 7.2
+        },
+        {
+          "id": "F1-PERSON-24",
+          "x": 16.55,
+          "y": 8.7
+        },
+        {
+          "id": "F1-PERSON-25",
+          "x": 16.65,
+          "y": 10.15
+        },
+        {
+          "id": "F1-PERSON-26",
+          "x": 15.5,
+          "y": 10.35
+        }
+      ],
+      "risk": {},
+      "riskStrokes": []
+    },
+    {
+      "version": "1.1",
+      "name": "Tầng 2 — Gia dụng, Mỹ phẩm & Khu Café-Sách",
+      "widthM": 18,
+      "heightM": 13,
+      "gridM": 0.5,
+      "pixelsPerMeter": 52,
+      "targetHeight": 1.6,
+      "ceilingHeight": 3.4,
+      "description": "Tầng 2 (182 m²): Hệ kệ ngang đồng bước cho gia dụng-sách-văn phòng phẩm, góc mỹ phẩm vát 45° có quầy thanh toán nhanh, khu café đọc sách và cụm văn phòng/WC/kho phía Bắc.",
+      "designNotes": [
+        "Cầu thang và 2 cột kết cấu đồng trục tuyệt đối với Tầng 1, chừa chiếu nghỉ ≥ 1.2 m.",
+        "Tầng 2 không bố trí cửa mặt đường; góc vát Tây Nam thành boutique mỹ phẩm với 2 tủ khóa vát 45° và đảo dùng thử xoay 45°.",
+        "Hệ kệ giữa xoay ngang Đông–Tây (bước 1.95 m, cao ≤ 1.5 m) tạo trải nghiệm khác biệt rõ rệt với Tầng 1."
+      ],
+      "optimization": {
+        "algorithm": "kpi_hybrid",
+        "mounts": "mixed",
+        "dualHeight": true,
+        "handTarget": 80
+      },
+      "floorPolygon": [
+        [
+          3,
+          0
+        ],
+        [
+          13,
+          0
+        ],
+        [
+          13,
+          6
+        ],
+        [
+          18,
+          6
+        ],
+        [
+          18,
+          11
+        ],
+        [
+          16,
+          13
+        ],
+        [
+          4,
+          13
+        ],
+        [
+          0,
+          9
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "rooms": [
+        {
+          "id": "F2-ROOM-OFFICE",
+          "name": "Văn phòng quản lý",
+          "kind": "office",
+          "polygon": [
+            [
+              3,
+              0
+            ],
+            [
+              6.8,
+              0
+            ],
+            [
+              6.8,
+              3.2
+            ],
+            [
+              3,
+              3.2
+            ]
+          ],
+          "monitor": false,
+          "riskWeight": 1,
+          "doriTarget": "none"
+        },
+        {
+          "id": "F2-ROOM-WC",
+          "name": "Nhà vệ sinh Tầng 2",
+          "kind": "restroom",
+          "polygon": [
+            [
+              6.8,
+              0
+            ],
+            [
+              9.2,
+              0
+            ],
+            [
+              9.2,
+              3.2
+            ],
+            [
+              6.8,
+              3.2
+            ]
+          ],
+          "monitor": false,
+          "riskWeight": 1,
+          "doriTarget": "none"
+        },
+        {
+          "id": "F2-ROOM-STORAGE",
+          "name": "Kho gia dụng & dự trữ",
+          "kind": "storage",
+          "polygon": [
+            [
+              9.2,
+              0
+            ],
+            [
+              13,
+              0
+            ],
+            [
+              13,
+              3.2
+            ],
+            [
+              9.2,
+              3.2
+            ]
+          ],
+          "monitor": false,
+          "riskWeight": 1,
+          "doriTarget": "none"
+        },
+        {
+          "id": "F2-ROOM-COSMETICS",
+          "name": "Khu Mỹ phẩm & Thanh toán nhanh",
+          "kind": "retail",
+          "polygon": [
+            [
+              0,
+              7.5
+            ],
+            [
+              6.4,
+              7.5
+            ],
+            [
+              6.4,
+              13
+            ],
+            [
+              4,
+              13
+            ],
+            [
+              0,
+              9
+            ]
+          ],
+          "monitor": true,
+          "riskWeight": 1,
+          "doriTarget": "identify"
+        },
+        {
+          "id": "F2-ROOM-RETAIL",
+          "name": "Khu Gia dụng, Văn phòng phẩm & Sách",
+          "kind": "retail",
+          "polygon": [
+            [
+              3,
+              3.2
+            ],
+            [
+              13,
+              3.2
+            ],
+            [
+              13,
+              13
+            ],
+            [
+              6.4,
+              13
+            ],
+            [
+              6.4,
+              7.5
+            ],
+            [
+              0,
+              7.5
+            ],
+            [
+              0,
+              4
+            ],
+            [
+              3,
+              4
+            ]
+          ],
+          "monitor": true,
+          "riskWeight": 1,
+          "doriTarget": "recognize"
+        },
+        {
+          "id": "F2-ROOM-LOUNGE",
+          "name": "Khu Café & Đọc sách Tầng 2",
+          "kind": "lobby",
+          "polygon": [
+            [
+              13,
+              6
+            ],
+            [
+              18,
+              6
+            ],
+            [
+              18,
+              11
+            ],
+            [
+              16,
+              13
+            ],
+            [
+              13,
+              13
+            ]
+          ],
+          "monitor": true,
+          "riskWeight": 1,
+          "doriTarget": "observe"
+        }
+      ],
+      "obstacles": [
+        {
+          "id": "f2-p-off-s1",
+          "type": "shelf",
+          "label": "Vách văn phòng",
+          "x": 3,
+          "y": 3.04,
+          "w": 1.3,
+          "h": 0.16,
+          "elev": 3.4,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-d-off",
+          "type": "entrance",
+          "label": "Cửa văn phòng",
+          "x": 4.3,
+          "y": 3.04,
+          "w": 0.9,
+          "h": 0.16,
+          "elev": 2.2,
+          "angle": 0,
+          "riskWmax": 1,
+          "riskR0": 0.4,
+          "riskR": 0.8
+        },
+        {
+          "id": "f2-p-off-s2",
+          "type": "shelf",
+          "label": "Vách văn phòng",
+          "x": 5.2,
+          "y": 3.04,
+          "w": 1.6,
+          "h": 0.16,
+          "elev": 3.4,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-p-off-e",
+          "type": "shelf",
+          "label": "Vách văn phòng",
+          "x": 6.64,
+          "y": 0,
+          "w": 0.16,
+          "h": 3.04,
+          "elev": 3.4,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-off-desk-tbl",
+          "type": "shelf",
+          "label": "Bàn làm việc quản lý",
+          "x": 3.95,
+          "y": 0.775,
+          "w": 1.6,
+          "h": 0.75,
+          "elev": 0.78,
+          "angle": 0,
+          "fixture": "seating",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-off-desk-ch1",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 4.52,
+          "y": 0.235,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 0,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-off-desk-ch2",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 4.17,
+          "y": 1.605,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 180,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-off-lock",
+          "type": "shelf",
+          "label": "Tủ hồ sơ văn phòng",
+          "x": 3.06,
+          "y": 0.1,
+          "w": 0.45,
+          "h": 1.4,
+          "elev": 1.8,
+          "angle": 0,
+          "fixture": "locker",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-p-wc-s1",
+          "type": "shelf",
+          "label": "Vách ngăn WC",
+          "x": 6.8,
+          "y": 3.04,
+          "w": 0.75,
+          "h": 0.16,
+          "elev": 3.4,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-d-wc",
+          "type": "entrance",
+          "label": "Cửa WC tầng 2",
+          "x": 7.55,
+          "y": 3.04,
+          "w": 0.9,
+          "h": 0.16,
+          "elev": 2.2,
+          "angle": 0,
+          "riskWmax": 1,
+          "riskR0": 0.4,
+          "riskR": 0.8
+        },
+        {
+          "id": "f2-p-wc-s2",
+          "type": "shelf",
+          "label": "Vách ngăn WC",
+          "x": 8.45,
+          "y": 3.04,
+          "w": 0.75,
+          "h": 0.16,
+          "elev": 3.4,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-p-wc-e",
+          "type": "shelf",
+          "label": "Vách ngăn WC",
+          "x": 9.04,
+          "y": 0,
+          "w": 0.16,
+          "h": 3.04,
+          "elev": 3.4,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-wc-toilet",
+          "type": "shelf",
+          "label": "Toilet",
+          "x": 7.65,
+          "y": 0.06,
+          "w": 0.65,
+          "h": 0.68,
+          "elev": 0.85,
+          "angle": 0,
+          "fixture": "food-counter",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-wc-sink",
+          "type": "shelf",
+          "label": "Bồn rửa WC",
+          "x": 6.86,
+          "y": 1.1,
+          "w": 0.52,
+          "h": 0.9,
+          "elev": 0.88,
+          "angle": 0,
+          "fixture": "food-counter",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-p-sto-s1",
+          "type": "shelf",
+          "label": "Vách ngăn kho",
+          "x": 9.2,
+          "y": 3.04,
+          "w": 1.35,
+          "h": 0.16,
+          "elev": 3.4,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-d-sto",
+          "type": "entrance",
+          "label": "Cửa kho tầng 2",
+          "x": 10.55,
+          "y": 3.04,
+          "w": 0.9,
+          "h": 0.16,
+          "elev": 2.2,
+          "angle": 0,
+          "riskWmax": 1,
+          "riskR0": 0.4,
+          "riskR": 0.8
+        },
+        {
+          "id": "f2-p-sto-s2",
+          "type": "shelf",
+          "label": "Vách ngăn kho",
+          "x": 11.45,
+          "y": 3.04,
+          "w": 1.55,
+          "h": 0.16,
+          "elev": 3.4,
+          "angle": 0,
+          "fixture": "partition",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-sto-r1",
+          "type": "shelf",
+          "label": "Kệ dự trữ gia dụng",
+          "x": 9.55,
+          "y": 0.06,
+          "w": 3,
+          "h": 0.5,
+          "elev": 2,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-sto-r2",
+          "type": "shelf",
+          "label": "Kệ hàng văn phòng phẩm",
+          "x": 12.42,
+          "y": 0.8,
+          "w": 0.5,
+          "h": 2,
+          "elev": 2,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-col-1",
+          "type": "shelf",
+          "label": "Cột kết cấu",
+          "x": 12.56,
+          "y": 5.56,
+          "w": 0.4,
+          "h": 0.4,
+          "elev": 3.4,
+          "angle": 0,
+          "fixture": "column",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-col-2",
+          "type": "shelf",
+          "label": "Cột kết cấu",
+          "x": 2.98,
+          "y": 4.04,
+          "w": 0.36,
+          "h": 0.36,
+          "elev": 3.4,
+          "angle": 0,
+          "fixture": "column",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-stairs",
+          "type": "shelf",
+          "label": "Cầu thang xuống Tầng 1",
+          "x": 13.08,
+          "y": 6.08,
+          "w": 3,
+          "h": 1.5,
+          "elev": 2.5,
+          "angle": 0,
+          "fixture": "stairs",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-lock-sw1",
+          "type": "shelf",
+          "label": "Nước hoa & đồng hồ",
+          "x": 0.565,
+          "y": 9.71,
+          "w": 1.75,
+          "h": 0.5,
+          "elev": 2,
+          "angle": 45,
+          "fixture": "locked-cabinet",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-lock-sw2",
+          "type": "shelf",
+          "label": "Mỹ phẩm cao cấp",
+          "x": 2.165,
+          "y": 11.31,
+          "w": 1.75,
+          "h": 0.5,
+          "elev": 2,
+          "angle": 45,
+          "fixture": "locked-cabinet",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-promo-sw",
+          "type": "shelf",
+          "label": "Kệ dùng thử mỹ phẩm",
+          "x": 2.325,
+          "y": 9.3,
+          "w": 1.25,
+          "h": 0.9,
+          "elev": 1.1,
+          "angle": 45,
+          "fixture": "promo-island",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-pos-1",
+          "type": "pos",
+          "label": "Quầy thanh toán Tầng 2",
+          "x": 4.4,
+          "y": 11.05,
+          "w": 1.95,
+          "h": 0.95,
+          "elev": 1.1,
+          "angle": 0,
+          "riskWmax": 5
+        },
+        {
+          "id": "f2-ckrack-1",
+          "type": "shelf",
+          "label": "Son dưỡng & phụ kiện tóc",
+          "x": 4.5,
+          "y": 9.45,
+          "w": 1.75,
+          "h": 0.38,
+          "elev": 1.15,
+          "angle": 0,
+          "fixture": "checkout-rack",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-ws-n1",
+          "type": "shelf",
+          "label": "Đồ lưu niệm & quà tặng",
+          "x": 5.35,
+          "y": 3.24,
+          "w": 2.05,
+          "h": 0.48,
+          "elev": 1.85,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-ws-n2",
+          "type": "shelf",
+          "label": "Văn phòng phẩm cao cấp",
+          "x": 8.6,
+          "y": 3.24,
+          "w": 1.8,
+          "h": 0.48,
+          "elev": 1.85,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-ws-n3",
+          "type": "shelf",
+          "label": "Bình giữ nhiệt & ly tách",
+          "x": 11.55,
+          "y": 3.24,
+          "w": 1.38,
+          "h": 0.48,
+          "elev": 1.85,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-ws-nw",
+          "type": "shelf",
+          "label": "Chăn ga & gối trang trí",
+          "x": 0.06,
+          "y": 4.04,
+          "w": 2.75,
+          "h": 0.48,
+          "elev": 1.85,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-ws-w1",
+          "type": "shelf",
+          "label": "Chăm sóc da & mặt nạ",
+          "x": 0.05,
+          "y": 4.65,
+          "w": 0.5,
+          "h": 3.85,
+          "elev": 1.85,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-locker-1",
+          "type": "shelf",
+          "label": "Tủ gửi đồ khách hàng",
+          "x": 12.44,
+          "y": 3.8,
+          "w": 0.5,
+          "h": 1.65,
+          "elev": 1.8,
+          "angle": 0,
+          "fixture": "locker",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-lock-tech",
+          "type": "shelf",
+          "label": "Tai nghe & phụ kiện điện tử",
+          "x": 6.8,
+          "y": 12.44,
+          "w": 2.2,
+          "h": 0.52,
+          "elev": 2,
+          "angle": 0,
+          "fixture": "locked-cabinet",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-ws-s1",
+          "type": "shelf",
+          "label": "Đồ chơi trẻ em & lắp ráp",
+          "x": 9.1,
+          "y": 12.46,
+          "w": 3.85,
+          "h": 0.5,
+          "elev": 1.85,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-ec-w1l",
+          "type": "shelf",
+          "label": "Văn phòng phẩm mới",
+          "x": 3.45,
+          "y": 4.95,
+          "w": 0.45,
+          "h": 0.85,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-gon-w1",
+          "type": "shelf",
+          "label": "Sổ tay & bút viết",
+          "x": 3.93,
+          "y": 4.95,
+          "w": 1.5,
+          "h": 0.85,
+          "elev": 1.5,
+          "angle": 0,
+          "fixture": "gondola",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-ec-w1r",
+          "type": "shelf",
+          "label": "Balo & túi vải",
+          "x": 5.46,
+          "y": 4.95,
+          "w": 0.45,
+          "h": 0.85,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-ec-e1l",
+          "type": "shelf",
+          "label": "Nến thơm & tinh dầu",
+          "x": 7.1,
+          "y": 4.95,
+          "w": 0.45,
+          "h": 0.85,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-gon-e1",
+          "type": "shelf",
+          "label": "Đồ gia dụng & hộp bảo quản",
+          "x": 7.58,
+          "y": 4.95,
+          "w": 3.24,
+          "h": 0.85,
+          "elev": 1.5,
+          "angle": 0,
+          "fixture": "gondola",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-ec-e1r",
+          "type": "shelf",
+          "label": "Bình nước thể thao",
+          "x": 10.85,
+          "y": 4.95,
+          "w": 0.45,
+          "h": 0.85,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-ec-w2l",
+          "type": "shelf",
+          "label": "Dụng cụ trang điểm",
+          "x": 1.75,
+          "y": 6.9,
+          "w": 0.45,
+          "h": 0.85,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-gon-w2",
+          "type": "shelf",
+          "label": "Đồ dùng học tập & mỹ thuật",
+          "x": 2.23,
+          "y": 6.9,
+          "w": 3.2,
+          "h": 0.85,
+          "elev": 1.5,
+          "angle": 0,
+          "fixture": "gondola",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-ec-w2r",
+          "type": "shelf",
+          "label": "Bộ màu vẽ",
+          "x": 5.46,
+          "y": 6.9,
+          "w": 0.45,
+          "h": 0.85,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-ec-e2l",
+          "type": "shelf",
+          "label": "Sách bán chạy",
+          "x": 7.1,
+          "y": 6.9,
+          "w": 0.45,
+          "h": 0.85,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-gon-e2",
+          "type": "shelf",
+          "label": "Đèn học & phụ kiện bàn làm việc",
+          "x": 7.58,
+          "y": 6.9,
+          "w": 3.24,
+          "h": 0.85,
+          "elev": 1.5,
+          "angle": 0,
+          "fixture": "gondola",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-ec-e2r",
+          "type": "shelf",
+          "label": "Khuyến mãi cuối tuần",
+          "x": 10.85,
+          "y": 6.9,
+          "w": 0.45,
+          "h": 0.85,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-ec-e3l",
+          "type": "shelf",
+          "label": "Sách thiếu nhi nổi bật",
+          "x": 7.1,
+          "y": 8.85,
+          "w": 0.45,
+          "h": 0.85,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-gon-e3",
+          "type": "shelf",
+          "label": "Sách văn học & truyện tranh",
+          "x": 7.58,
+          "y": 8.85,
+          "w": 3.24,
+          "h": 0.85,
+          "elev": 1.5,
+          "angle": 0,
+          "fixture": "gondola",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-ec-e3r",
+          "type": "shelf",
+          "label": "Đồ trang trí để bàn",
+          "x": 10.85,
+          "y": 8.85,
+          "w": 0.45,
+          "h": 0.85,
+          "elev": 1.45,
+          "angle": 0,
+          "fixture": "endcap",
+          "riskCategory": "high"
+        },
+        {
+          "id": "f2-promo-1",
+          "type": "shelf",
+          "label": "Đảo combo quà tặng",
+          "x": 7.35,
+          "y": 10.75,
+          "w": 1.8,
+          "h": 0.8,
+          "elev": 1.1,
+          "angle": 0,
+          "fixture": "promo-island",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-promo-2",
+          "type": "shelf",
+          "label": "Đảo phụ kiện công nghệ",
+          "x": 9.95,
+          "y": 10.75,
+          "w": 1.8,
+          "h": 0.8,
+          "elev": 1.1,
+          "angle": 0,
+          "fixture": "promo-island",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-food-prep",
+          "type": "shelf",
+          "label": "Quầy pha trà & nước lọc",
+          "x": 17.22,
+          "y": 6.15,
+          "w": 0.72,
+          "h": 1.5,
+          "elev": 1.05,
+          "angle": 0,
+          "fixture": "food-counter",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-snack",
+          "type": "shelf",
+          "label": "Quầy tự phục vụ cà phê & bánh",
+          "x": 17.22,
+          "y": 7.75,
+          "w": 0.72,
+          "h": 1.75,
+          "elev": 1.05,
+          "angle": 0,
+          "fixture": "snack-bar",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-ws-books",
+          "type": "shelf",
+          "label": "Kệ sách & tạp chí đọc tại chỗ",
+          "x": 17.44,
+          "y": 9.6,
+          "w": 0.5,
+          "h": 1.35,
+          "elev": 1.8,
+          "angle": 0,
+          "fixture": "wall-shelf",
+          "riskCategory": "standard"
+        },
+        {
+          "id": "f2-bench",
+          "type": "shelf",
+          "label": "Ghế chờ hành lang",
+          "x": 13.45,
+          "y": 7.72,
+          "w": 1.6,
+          "h": 0.48,
+          "elev": 0.5,
+          "angle": 0,
+          "fixture": "seating",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-seat1-tbl",
+          "type": "shelf",
+          "label": "Bàn đọc sách",
+          "x": 13.675,
+          "y": 9.5,
+          "w": 1.35,
+          "h": 0.7,
+          "elev": 0.78,
+          "angle": 0,
+          "fixture": "seating",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-seat1-ch1",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 13.77,
+          "y": 8.96,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 0,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-seat1-ch2",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 14.47,
+          "y": 8.96,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 0,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-seat1-ch3",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 13.77,
+          "y": 10.28,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 180,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-seat1-ch4",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 14.47,
+          "y": 10.28,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 180,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-seat2-tbl",
+          "type": "shelf",
+          "label": "Bàn đọc sách",
+          "x": 13.675,
+          "y": 11.8,
+          "w": 1.35,
+          "h": 0.7,
+          "elev": 0.78,
+          "angle": 0,
+          "fixture": "seating",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-seat2-ch1",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 13.77,
+          "y": 11.26,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 0,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-seat2-ch2",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 14.47,
+          "y": 11.26,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 0,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-seat2-ch3",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 13.135,
+          "y": 11.92,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 270,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-seat3-tbl",
+          "type": "shelf",
+          "label": "Bàn café cửa kính",
+          "x": 15.6,
+          "y": 11.125,
+          "w": 1.3,
+          "h": 0.65,
+          "elev": 0.78,
+          "angle": 315,
+          "fixture": "seating",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-seat3-ch1",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 15.338,
+          "y": 11.004,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 315,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-seat3-ch2",
+          "type": "shelf",
+          "label": "Ghế ngồi",
+          "x": 15.804,
+          "y": 10.538,
+          "w": 0.46,
+          "h": 0.46,
+          "elev": 0.55,
+          "angle": 315,
+          "fixture": "chair",
+          "riskCategory": "bulky"
+        },
+        {
+          "id": "f2-promo-nw",
+          "type": "shelf",
+          "label": "Đảo hàng mới & quà lưu niệm",
+          "x": 1.425,
+          "y": 5.175,
+          "w": 1.05,
+          "h": 1.05,
+          "elev": 1.1,
+          "angle": 45,
+          "fixture": "promo-island",
+          "riskCategory": "standard"
+        }
+      ],
+      "cameras": [
+        {
+          "id": "F2-CAM-01",
+          "x": 0.22,
+          "y": 8.85,
+          "pan": 15,
+          "fov": 95,
+          "res": 3840,
+          "range": 12,
+          "height": 2.6,
+          "tilt": 22,
+          "mount": "wall",
+          "model": "Dome IP 8MP (3840px)",
+          "target": "Khu mỹ phẩm & Tủ khóa vát góc"
+        },
+        {
+          "id": "F2-CAM-02",
+          "x": 5.35,
+          "y": 10.35,
+          "pan": 90,
+          "fov": 95,
+          "res": 3840,
+          "range": 10,
+          "height": 3.2,
+          "tilt": 45,
+          "mount": "ceiling",
+          "model": "Dome IP 8MP (3840px)",
+          "target": "Quầy thanh toán Tầng 2"
+        },
+        {
+          "id": "F2-CAM-03",
+          "x": 0.2,
+          "y": 4.2,
+          "pan": 45,
+          "fov": 95,
+          "res": 2560,
+          "range": 14,
+          "height": 2.6,
+          "tilt": 22,
+          "mount": "wall",
+          "model": "Dome IP 4MP (2560px)",
+          "target": "Lối đi Tây & Kệ chăm sóc da"
+        },
+        {
+          "id": "F2-CAM-04",
+          "x": 3.2,
+          "y": 3.4,
+          "pan": 15,
+          "fov": 95,
+          "res": 2560,
+          "range": 14,
+          "height": 2.6,
+          "tilt": 20,
+          "mount": "wall",
+          "model": "Dome IP 4MP (2560px)",
+          "target": "Hành lang Bắc & Cửa văn phòng/WC/Kho"
+        },
+        {
+          "id": "F2-CAM-05",
+          "x": 6.5,
+          "y": 6.35,
+          "pan": 0,
+          "fov": 105,
+          "res": 2560,
+          "range": 12,
+          "height": 3.2,
+          "tilt": 42,
+          "mount": "ceiling",
+          "model": "Dome IP 4MP (2560px)",
+          "target": "Trục giữa kệ gia dụng & sách"
+        },
+        {
+          "id": "F2-CAM-06",
+          "x": 11.9,
+          "y": 6.85,
+          "pan": 0,
+          "fov": 95,
+          "res": 2560,
+          "range": 12,
+          "height": 3.2,
+          "tilt": 40,
+          "mount": "ceiling",
+          "model": "Dome IP 4MP (2560px)",
+          "target": "Chiếu nghỉ cầu thang & Tủ gửi đồ"
+        },
+        {
+          "id": "F2-CAM-07",
+          "x": 17.8,
+          "y": 6.15,
+          "pan": 135,
+          "fov": 95,
+          "res": 2560,
+          "range": 12,
+          "height": 2.6,
+          "tilt": 24,
+          "mount": "wall",
+          "model": "Dome IP 4MP (2560px)",
+          "target": "Cầu thang & Khu café đọc sách"
+        },
+        {
+          "id": "F2-CAM-08",
+          "x": 15.85,
+          "y": 12.8,
+          "pan": 225,
+          "fov": 95,
+          "res": 2560,
+          "range": 14,
+          "height": 2.6,
+          "tilt": 22,
+          "mount": "wall",
+          "model": "Dome IP 4MP (2560px)",
+          "target": "Bàn đọc sách & Tủ phụ kiện điện tử"
+        }
+      ],
+      "walkways": [
+        {
+          "label": "Cầu thang → Trục giữa → Khu mỹ phẩm",
+          "points": [
+            [
+              12.35,
+              6.85
+            ],
+            [
+              11.9,
+              6.35
+            ],
+            [
+              6.5,
+              6.35
+            ],
+            [
+              6.5,
+              8.35
+            ],
+            [
+              4.15,
+              8.35
+            ],
+            [
+              2.2,
+              8.55
+            ]
+          ]
+        },
+        {
+          "label": "Vòng dạo kệ gia dụng & sách",
+          "points": [
+            [
+              11.9,
+              6.35
+            ],
+            [
+              11.9,
+              4.3
+            ],
+            [
+              6.5,
+              4.3
+            ],
+            [
+              6.5,
+              10.25
+            ],
+            [
+              11.9,
+              10.25
+            ]
+          ]
+        },
+        {
+          "label": "Lối sang khu café & đọc sách",
+          "points": [
+            [
+              12.35,
+              6.85
+            ],
+            [
+              12.35,
+              8.55
+            ],
+            [
+              16.35,
+              8.55
+            ],
+            [
+              16.5,
+              10.1
+            ]
+          ]
+        }
+      ],
+      "people": [
+        {
+          "id": "F2-PERSON-01",
+          "x": 5.35,
+          "y": 12.5
+        },
+        {
+          "id": "F2-PERSON-02",
+          "x": 5.35,
+          "y": 10.42
+        },
+        {
+          "id": "F2-PERSON-03",
+          "x": 1.8,
+          "y": 9.1
+        },
+        {
+          "id": "F2-PERSON-04",
+          "x": 3.55,
+          "y": 11.1
+        },
+        {
+          "id": "F2-PERSON-05",
+          "x": 1.15,
+          "y": 8.05
+        },
+        {
+          "id": "F2-PERSON-06",
+          "x": 0.9,
+          "y": 5.75
+        },
+        {
+          "id": "F2-PERSON-07",
+          "x": 3.05,
+          "y": 5.95
+        },
+        {
+          "id": "F2-PERSON-08",
+          "x": 4.75,
+          "y": 6.35
+        },
+        {
+          "id": "F2-PERSON-09",
+          "x": 6.5,
+          "y": 7.3
+        },
+        {
+          "id": "F2-PERSON-10",
+          "x": 8.65,
+          "y": 6.35
+        },
+        {
+          "id": "F2-PERSON-11",
+          "x": 9.85,
+          "y": 8.3
+        },
+        {
+          "id": "F2-PERSON-12",
+          "x": 6.35,
+          "y": 4.3
+        },
+        {
+          "id": "F2-PERSON-13",
+          "x": 9.55,
+          "y": 4.3
+        },
+        {
+          "id": "F2-PERSON-14",
+          "x": 8.2,
+          "y": 10.22
+        },
+        {
+          "id": "F2-PERSON-15",
+          "x": 9.45,
+          "y": 11.95
+        },
+        {
+          "id": "F2-PERSON-16",
+          "x": 11.65,
+          "y": 11.95
+        },
+        {
+          "id": "F2-PERSON-17",
+          "x": 11.8,
+          "y": 4.65
+        },
+        {
+          "id": "F2-PERSON-18",
+          "x": 12.25,
+          "y": 6.85
+        },
+        {
+          "id": "F2-PERSON-19",
+          "x": 16.55,
+          "y": 7.05
+        },
+        {
+          "id": "F2-PERSON-20",
+          "x": 16.55,
+          "y": 8.65
+        },
+        {
+          "id": "F2-PERSON-21",
+          "x": 16.6,
+          "y": 10.15
+        },
+        {
+          "id": "F2-PERSON-22",
+          "x": 15.5,
+          "y": 10.35
+        }
+      ],
+      "risk": {},
+      "riskStrokes": []
+    }
+  ]
+}

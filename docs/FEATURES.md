@@ -10,8 +10,8 @@ The workspace follows a synchronized two-step workflow (**`Mặt bằng`** → *
 
 | Control / Button | Usage & Behavior |
 |---|---|
-| **`DỰ ÁN HIỆN TẠI` (`StudioSelect`)** | Opens a searchable/scrollable dropdown of **24 built-in retail presets** (`50–2,000 m²`, from compact convenience stores to large supermarkets) showing width × length and floor area. Selecting a preset loads its layout and initial cameras. |
-| **`Tạo layout`** | Opens **`CustomLayoutModal`** to build a new rectangular or custom polygon store perimeter (`3–80 m`), define room zones (`retail`, `cashier`, `storage`, etc.), and auto-generate starter fixtures. |
+| **`DỰ ÁN HIỆN TẠI` (`PresetPickerModal`)** | Opens **`PresetPickerModal`** featuring **34 built-in retail presets** (`28–10,000 m²`, including 2-floor and 5-floor stores) with size filters, keyword search, and color-coded SVG thumbnails. Selecting a preset loads its layout, floors, and initial cameras. |
+| **`Tạo layout`** | Opens **`CustomLayoutModal`** to build a new rectangular or custom polygon store perimeter (`3–150 m`, `1–10` floors), define room zones (`retail`, `cashier`, `storage`, etc.), and auto-generate starter fixtures. |
 | **`Mặt bằng` / `Kết quả` (Workflow Tabs)** | Switches between **Step 1 (`Mặt bằng`)** for editing geometry, fixtures, risk, and cameras, and **Step 2 (`Kết quả`)** for reviewing KPI scorecards, before/after comparisons, and uncovered high-risk zones. |
 | **`Hoàn tác` (`Ctrl+Z`) / `Làm lại` (`Ctrl+Y`)** | Multi-step undo and redo across layout resizing, fixture placement/rotation, wall drawing, priority brush strokes, camera edits, and optimization runs. |
 | **`Hướng dẫn nhanh` (`?`)** | Opens **`TutorialModal`** and launches the 6-step interactive **`SpotlightOverlay`** guided tour. |
@@ -93,7 +93,7 @@ Available in **2.5D** mode during **Step 1 (`Mặt bằng`)**:
 | **`Xoay 90° (R↔D)`** | Swaps store width and length and rotates all fixtures, doors, and cameras by 90°. |
 | **`Tạo mới`** | Opens `CustomLayoutModal`. |
 | **Room Preset Chips (`5×12 m`, `8×8 m`, `10×6 m`, `12×8 m`)** | One-click presets for common retail footprints. |
-| **`Rộng (m)` / `Dài (m)`** | Numeric steppers (`3–80 m`, step `0.5 m`) for room dimensions. |
+| **`Rộng (m)` / `Dài (m)`** | Numeric steppers (`3–150 m`, step `0.5 m`) for room dimensions. |
 | **`Chiều cao trần (m)` + Presets (`2.8 m`, `3.2 m`, `4.0 m`)** | Sets ceiling height (`2.4–6.0 m`, step `0.1 m`). |
 | **Grid Presets (`Chi tiết 0.25 m`, `Chuẩn 0.5 m`, `Nhanh 1.0 m`)** | Adjusts analysis grid resolution (displays total cell count warning above `9,000` / `12,000` cells). |
 
@@ -102,7 +102,7 @@ Available in **2.5D** mode during **Step 1 (`Mặt bằng`)**:
 |---|---|
 | **Selection `Inspector`** | Edits selected fixture/room name, `(X, Y)` position, width/depth, rotation, elevation, and **CRAVED shelf tiers (`ShelfTierFolders`)** across **16 goods categories** (highlighting `≤ 1.0 m` low-tier occlusion cautions). |
 | **`Vẽ tường / Vách phòng (mọi góc)`** | Activates the `W` arbitrary-angle wall-drawing tool. |
-| **Catalog Filter Tabs (`Tất cả`, `Kệ bày`, `Lạnh/Khóa`, `Quầy`, `Kết cấu`)** | Filters the **18-item** furniture catalog (`wall-shelf`, `gondola`, `endcap`, `promo-island`, `checkout-rack`, `fridge`, `freezer`, `locked-cabinet`, `food-counter`, `snack-bar`, `bakery-case`, `seating`, `chair`, `atm`, `basket-stand`, `locker`, `partition`, `column`). |
+| **Catalog Filter Tabs (`Tất cả`, `Kệ trưng bày`, `Tủ lạnh & Tủ khóa`, `Quầy & Dịch vụ`, `Kiến trúc & Kho`)** | Filters the **21-item** obstacle catalog (`pos`, `entrance`, plus all **19** `Fixture` subtypes: `gondola`, `wall-shelf`, `endcap`, `promo-island`, `checkout-rack`, `fridge`, `freezer`, `locked-cabinet`, `food-counter`, `snack-bar`, `bakery-case`, `seating`, `chair`, `atm`, `basket-stand`, `locker`, `partition`, `column`, `stairs`). |
 | **Fixture Catalog Cards** | Click any card to enter placement mode with its default dimensions and CRAVED risk badge. |
 
 ### C. `Vùng ưu tiên` (`Cọ vùng ưu tiên`)
@@ -172,29 +172,27 @@ Available in **2.5D** mode during **Step 1 (`Mặt bằng`)**:
 
 ---
 
-## 9. Recent Studio, 3D, Optimizer & Preset Upgrades
+## 9. Recent Studio, 2.5D/3D Performance, Multi-Floor & Preset Upgrades
 
-### 9.1 Dedicated Preset Picker (`PresetPickerModal.tsx`)
-- Replaced the legacy dropdown with a full modal featuring **30 retail/store presets** (`28 m²` to `10.000 m²`), sorted ascending by floor area.
-- **Size Filters & Search**: `Tất cả`, `Nhỏ (≤80 m²)`, `Vừa (81–999 m²)`, and `Đại siêu thị (≥1.000 m²)`, plus keyword search.
-- **Color-Coded SVG Previews**: Visualizes each preset's `floorPolygon` and color-coded fixtures (`entrance`, `pos`, `snack-bar`, `fridge`, `locked-cabinet`, `gondola`, `wall-shelf`, `seating`, `partition`, etc.) with clean `<Structure> <Area> m²` naming.
+### 9.1 Dedicated Preset Picker & Large/Multi-Floor Stores (`PresetPickerModal.tsx`, `floors.ts`)
+- **34 Built-In Retail Presets (`28 m²` to `10,000 m²`)**: Sorted ascending by floor area across `Nhỏ (≤80 m²)`, `Vừa (81–999 m²)`, and `Đại siêu thị (≥1.000 m²)`, including multi-floor templates (**2 floors** `182 m²`, **5 floors** `360 m²`; badge `N tầng`) and a **10,000 m² rush-hour hypermarket** (`hypermarket_10000m2_hm25.json`: `292` obstacles, `81` cameras, **`200` people** across `31` cashiers + `169` shoppers).
+- **Color-Coded SVG Previews & Rush-Hour People Limit (`person.ts`, `io.ts`)**: Visualizes `floorPolygon` and color-coded fixtures; supports up to **`250` people per floor (`MAX_PEOPLE = 250`)** with optional explicit `role: 'cashier' | 'shopper'` preserved across normalize/export/import and chair-seating placement (`isSeatableFixture`).
 
-### 9.2 Performance & 60fps UI Responsiveness
-- **Decoupled 60fps Loading Overlay (`SmoothLoadingOverlay.tsx`)**: External pub-sub progress store (`opt`, `switch`, `eval`, `canvas25d`) with `requestAnimationFrame` interpolation and GPU-composited `transform: scaleX(...)` — progress ticks never re-render `App` or `OptiCamCanvas`.
-- **Off-Thread Evaluation & Optimization (`eval.worker.ts`, `optimizer.worker.ts`, `asyncEval.ts`)**: Heavy DORI evaluation and KPI solving run in Web Workers; 2.5D canvas mounts heavy layouts in `rAF`-scheduled stages (`stage25d`).
-- **2.5D Canvas Fixes (`OptiCamCanvas.tsx`, `HeatmapLayer.tsx`)**: Fixed stale DORI cache bug, decoupled hover tooltip from `HeatmapLayer` with `rAF` throttling, fixed 2.5D minimap overlap, and counter-scaled room labels (`rmScale = Math.min(1.2, labelScale)`) bounded to `90%` of room width.
+### 9.2 2.5D Canvas & UI Responsiveness (`OptiCamCanvas.tsx`, `HeatmapLayer.tsx`, `CameraNode.tsx`, `SmoothLoadingOverlay.tsx`)
+- **Zero Full-Stage Hover Re-Renders (`createHoverBus`)**: Pointer hover updates route through an external `HoverBus` (`useSyncExternalStore`) to `HoverCanvasLayer` and `HoverTooltipOverlay`, eliminating full-`<Stage>` React re-renders during mouse movement across all Konva layers.
+- **Reduced Canvas Backing Memory & Memoized Geometry**: Capped `<Stage>` overscan buffers (`bufX <= 220`, `bufY <= 180`), cached `floorPolygon` pixel coordinates in `CameraNode.tsx` (`polyCacheRef`) to preserve `FovCone` memoization, and pre-computed `boundarySubCells` (with AABB pruning) in `HeatmapLayer.tsx` outside `sceneFunc`.
+- **Decoupled 60fps Loading Overlay & Web Workers**: External pub-sub progress (`SmoothLoadingOverlay.tsx` with `rAF` + GPU `scaleX`), plus off-thread DORI & KPI computation (`eval.worker.ts`, `optimizer.worker.ts`, `asyncEval.ts`).
 
 ### 9.3 Optimization & Risk Scoring (`optimizer.ts`, `optics.ts`, `io.ts`)
-- **KPI Bottom-Up Search (`minimumCamerasForTargets`)**: Primary CTA **`Tối ưu phương án`** with always-on `dualHeight` (`Tầm tay 1.0 m`) and expanded full-grid top-up probing (`bestK + 8` and `maxK` fallback) to push red coverage past `94–95+%`.
-- **Walkable Space Filtering (`optics.ts`)**: Automatically excludes `< 0.56 m` unwalkable crevices and `< 4 m²` trapped pockets from grading.
-- **Furniture-Driven Weights**: Room zones use `riskWeight: 1` (hiding redundant `· W...` labels in `Inspector.tsx`, `CustomLayoutModal.tsx`, and `OptiCamCanvas.tsx`); privacy/interior doors (`WC`, `kho`, `văn phòng`, `nhân viên`) default to `riskWmax = 1` (`r0: 0.4, r: 0.8`); merchandisable shelves use **CRAVED** (`ShelfTierFolders`) as the single source of truth for `W` without duplicate `Nhóm hàng (CRAVED)` / `W đỉnh` inputs.
+- **KPI Bottom-Up Search (`minimumCamerasForTargets`) & `v2` Dual-Height**: Primary CTA **`Tối ưu phương án`** with always-on `dualHeight` (`1.6 m` face + `1.0 m` hand, `0.65 / 0.65` face shares, `λ_Hand = 0.85`, `λ_HO = 0.35`, `aisleAnchors`, `K >= 4` pool scaling up to `100+` cameras) and expanded top-up probing to satisfy Red `≥ 95%`, Yellow `≥ 80%`, and Hand `≥ 80%`.
+- **Walkable Space & Furniture-Driven Weights**: Excludes `< 0.56 m` unwalkable crevices and `< 4 m²` trapped pockets; room zones use `riskWeight: 1`, privacy doors (`WC`, `kho`, `văn phòng`, `nhân viên`) default to `riskWmax = 1`, and shelves derive `W` from **CRAVED** (`ShelfTierFolders`).
 
-### 9.4 3D Scene & Fixture Rendering (`Store3D.tsx`, `StoreScene.tsx`, `Fixtures3D.tsx`, `FixtureArt.tsx`)
-- **3D Shelf Draw Distance (`Tầm nhìn kệ`)**: Configurable slider in 3D view controlling shelf/product render distance.
-- **Privacy Doors & Automatic Wall Headers**: Restroom, storage, office, and staff doors render solid opaque leaves (no glass) with lever handles, kickplates, and automatic `#d5d1c5` wall headers up to `ceilingHeight`; built-in walk-in coolers (`8 Door Cooler`) render flush `0.16 m` wall bulkheads up to `ceilingHeight`.
-- **POS vs `snack-bar` & Separate Rotated Chairs**: `snack-bar` / `food-counter` never render as POS registers; `seating` tables render without built-in small stools in 2D and 3D, paired with separate `chair` obstacles rotated (`0° / 90° / 180° / 270°`) to face into the table.
+### 9.4 3D Models, Floor-Level Instanced Batching & Postprocessing (`Store3D.tsx`, `StoreScene.tsx`, `Fixtures3D.tsx`, `ShelfProducts3D.tsx`, `PersonGlbModel3D.tsx`, `StaticGlbModel3D.tsx`, `visibilityEngine.ts`)
+- **CC0 Quaternius `.glb` Characters & Furniture**: Rigged animated characters (`cashier.glb`, `shopper-1..3.glb` in `frontend/public/models/`) with quaternion skeletal poses, finger curling, palm-aligned stylized props (`PersonProps3D.tsx`), and procedural fallbacks; cafe chairs, waiting benches, and round tables load lightweight static `.glb` models (`chair.glb`, `couch.glb`, `table-round.glb`).
+- **Person Animation & Scene Optimization**: Reuses `tmpEuler`, caches hand/finger grip state (`handCacheRef`), and throttles seated/selected/far (`> 14 m`) character bone updates to every 2nd frame.
+- **Instanced Shelf Products & Price Tags**: `FloorShelfProducts3D` merges an entire floor's non-selected shelf stock into **5 shared instanced draw calls** (with back-row detail culling and shared 6×7 lathe bottle geometry via `renderPool.ts`), while `FloorShelfPriceTags3D` batches an entire floor's shelving price tags into **1 shadowless instanced draw call** alongside tightened `castShadow` thresholds on `Block`/`Cyl`.
+- **Lighting, Shadows & Quality Profiles**: `visibilityEngine.ts` handles frustum/distance/occlusion culling (`high.maxAisleLights = 2`); `StoreEffects` runs `<N8AO halfRes aoSamples={4} denoiseSamples={2} />` and `<Bloom levels={3} />`; multi-floor presets load as a unified 3D building with aligned `stairs` and slab openings, privacy doors with wall headers, and configurable `Tầm nhìn kệ`.
 
 ### 9.5 Streamlined Inspector, Tutorial & AI Preset Spec
-- **UI Cleanup (`Inspector.tsx`, `CameraCountOptimizer.tsx`, `BatchCameraSettings.tsx`, `BomModal.tsx`)**: Inline **`Tối ưu theo số cam`**, **`Cài đặt camera`**, editable **`Tên nội thất`**, and cleaner **`BomModal`** schedule without the `Mục tiêu` column.
-- **Updated 6-Step Tutorial (`TutorialModal.tsx`)**: Synced with 30 presets, 20 furniture types + CRAVED tiers, `Tối ưu phương án`, and 3D POV / `Tầm nhìn kệ`.
-- **External AI Preset Spec (`PRESET_JSON_SPEC.md`)**: Complete schema, 20-fixture catalog, rotation rules, and OBB/SAT + polygon validation checklist for generating new presets.
+- **UI Cleanup (`Inspector.tsx`, `CameraCountOptimizer.tsx`, `BatchCameraSettings.tsx`, `BomModal.tsx`)**: Inline **`Tối ưu theo số cam`** (`K = 1..999`), **`Cài đặt camera`**, editable **`Tên nội thất`**, and cleaner **`BomModal`** schedule without the `Mục tiêu` column.
+- **Updated 6-Step Tutorial (`TutorialModal.tsx`)** & **AI Preset Spec (`PRESET_JSON_SPEC.md`)**: Documented across all `34` presets, `21` obstacle catalog entries (`19` `Fixture` subtypes), `250` max people per floor, multi-floor schema, and OBB/SAT + polygon validation checklist.

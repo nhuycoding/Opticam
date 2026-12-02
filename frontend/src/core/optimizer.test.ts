@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { withManualCams, PRESETS } from '../data/presets';
 import { pointInFloor } from './footprint';
 import { buildZones, DUAL_HEIGHT_SCORING, dualEffectiveFactor, evaluate } from './optics';
-import { buildCandidates, greedyPlace, minimumCamerasForTargets, optimizeCameras } from './optimizer';
+import { buildCandidates, greedyPlace, minimumCamerasForTargets, optimizeCameras, placeBatchSize } from './optimizer';
+import { redKpiColor, redKpiLabel } from './kpiColor';
 
 const base = () => ({ ...withManualCams(PRESETS[0]), widthM: 4, heightM: 3, gridM: 1, obstacles: [], cameras: [] });
 
@@ -150,4 +151,61 @@ describe('Wall and ceiling placement search', () => {
     expect(eval100.score.weighted).toBeGreaterThan(eval40.score.weighted);
     expect(eval100.score.red).toBeGreaterThan(eval40.score.red);
   }, 15_000);
+
+  it('records scan, place, and move trace steps deterministically without altering final cameras', () => {
+    const l = withManualCams(PRESETS[2]), zones = buildZones(l);
+    const untraced = optimizeCameras(l, zones, 3, true, { algorithm: 'hybrid' });
+    const streamed: string[] = [];
+    const traced = optimizeCameras(l, zones, 3, true, {
+      algorithm: 'hybrid',
+      recordTrace: true,
+      onStep: (s) => streamed.push(s.kind),
+    });
+
+    expect(traced.cameras).toEqual(untraced.cameras);
+    expect(traced.trace).toBeDefined();
+    expect(streamed.length).toBe(traced.trace!.length);
+    expect(traced.trace!.some((s) => s.kind === 'scan')).toBe(true);
+    const places = traced.trace!.filter((s) => s.kind === 'place');
+    const moves = traced.trace!.filter((s) => s.kind === 'move');
+    expect(places).toHaveLength(3);
+    expect(moves.length).toBe(traced.diagnostics.iterations);
+    expect(traced.trace!.at(-1)).toMatchObject({ cameras: traced.cameras });
+  });
+
+  it('records probe_k and winning placement trace in minimumCamerasForTargets', () => {
+    const mini = withManualCams(PRESETS[2]), zM = buildZones(mini);
+    const profiles = Array.from({ length: 5 }, (_, i) => mini.cameras[i] ?? { ...mini.cameras[0], id: `CAM-0${i + 1}` });
+    const baseline = minimumCamerasForTargets(mini, zM, profiles);
+    const traced = minimumCamerasForTargets(mini, zM, profiles, 95, 80, { recordTrace: true });
+
+    expect(traced.cameras).toEqual(baseline.cameras);
+    expect(traced.trace).toBeDefined();
+    expect(traced.trace!.some((s) => s.kind === 'probe_k' && s.met)).toBe(true);
+    const places = traced.trace!.filter((s) => s.kind === 'place');
+    expect(places).toHaveLength(traced.cameras.length);
+  });
+
+  it('transitions Red KPI smoothly from light green at 90% to pass green at 95%+', () => {
+    expect(redKpiColor(89.9)).toBeNull();
+    expect(redKpiLabel(89.9)).toBe('CẦN CẢI THIỆN');
+    expect(redKpiColor(90)).toBe('#7cb88a');
+    expect(redKpiLabel(92.5)).toBe('GẦN ĐẠT');
+    expect(redKpiColor(92.5)).toBe('#558e69');
+    expect(redKpiColor(95)).toBe('#2e6448');
+    expect(redKpiColor(99.2)).toBe('#2e6448');
+    expect(redKpiLabel(95)).toBe('ĐẠT');
+  });
+
+  it('scales placement animation batch size by camera count (<25 -> 1, <50 -> 2, <75 -> 3, etc.)', () => {
+    expect(placeBatchSize(1)).toBe(1);
+    expect(placeBatchSize(24)).toBe(1);
+    expect(placeBatchSize(25)).toBe(2);
+    expect(placeBatchSize(49)).toBe(2);
+    expect(placeBatchSize(50)).toBe(3);
+    expect(placeBatchSize(74)).toBe(3);
+    expect(placeBatchSize(75)).toBe(4);
+    expect(placeBatchSize(99)).toBe(4);
+    expect(placeBatchSize(112)).toBe(5);
+  });
 });

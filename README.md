@@ -8,10 +8,10 @@ Instead of guessing where to mount cameras, OptiCam checks what each camera can 
 
 ## Key Features
 
-- **24 Ready-to-Use Store Templates + Custom Builder:** Start from 24 built-in retail templates (`50 m²` mini-marts up to `2,000 m²` supermarkets) or draw your own rectangular or custom polygon store (`3–80 m`) with interior walls.
-- **2.5D & 3D Synchronized Editing:** Arrange shelves, coolers, locked cabinets, checkout counters, doors, and test people in 2.5D or directly inside the live 3D view.
-- **Walk, Freecam & Camera POV in 3D:** Walk through your store at eye level (`1.65 m`), fly freely in 6-DoF freecam, or preview the exact view from any camera lens.
-- **Smart Camera Optimization:** Automatically place a custom number of cameras (`1–100+`) or click **Minimize Cameras** to find the smallest camera count that meets coverage targets for checkout counters, entrances, and aisles.
+- **34 Ready-to-Use Store Templates + Custom Builder:** Start from 34 built-in retail templates (`28 m²` mini-marts up to `10,000 m²` hypermarkets, including 2-floor and 5-floor stores) via `PresetPickerModal`, or draw your own rectangular or custom polygon store (`3–150 m`, up to `10` floors) with interior walls.
+- **2.5D & 3D Synchronized Editing:** Arrange 21 obstacle/fixture types (19 interior fixture subtypes plus POS counters and doors), rigged `.glb` shoppers/cashiers (up to `250` people per floor) and furniture directly in 2.5D or live 3D.
+- **Walk, Freecam & Camera POV in 3D:** Walk through your store at eye level (`1.65 m`), fly freely in 6-DoF freecam, or preview the exact view from any camera lens across floors.
+- **Smart Camera Optimization:** Automatically place a custom number of cameras (`1–100+`, up to `999`) or click **Minimize Cameras** to find the smallest camera count that meets coverage targets for checkout counters, entrances, and aisles.
 - **Live Coverage Heatmaps:** See image-clarity zones (Identification, Recognition, Observation, Detection) in both 2.5D and 3D, plus diagonal hatch warnings where shelves block low-height (`1.0 m`) visibility.
 - **Risk & Merchandise Prioritization:** Assign product categories to shelf tiers or paint priority zones on the floor plan so high-value items get the sharpest camera coverage.
 - **Technical Camera Schedule & Exports:** Export a complete camera installation schedule (ID, model, wall/ceiling mount, `(X, Y, Z)` coordinates, `Pan°`/`Tilt°`, `FOV°`, resolution, range, and KPI summary) to **CSV / Excel**, save **PNG** snapshots, or export/import **JSON** project files.
@@ -68,9 +68,9 @@ Set-Location ..
 ## Project Structure
 
 ```text
-frontend/                   React 18, Konva 2.5D editor, Three.js 3D viewer, Web Worker optimizer
+frontend/                   React 18, Konva 2.5D editor, Three.js 3D viewer (.glb models), Web Worker optimizer
 backend/                    FastAPI server, Python optimizer, CSV/XLSX schedule export
-data_samples/               24 built-in store layout templates (50 m² to 2,000 m²)
+data_samples/               34 built-in store layout templates (28 m² to 10,000 m², single- & multi-floor)
 docs/                       Feature reference, user guide, architecture, formulas, and API docs
 paper_evaluation_2026-11-26/ Benchmark datasets and validation scripts
 results/                    Generated experiment outputs

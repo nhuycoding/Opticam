@@ -5320,254 +5320,1204 @@
   ],
   "people": [
     {
-      "id": "PERSON-01",
-      "x": 17.55,
-      "y": 80.45
+      "id": "PERSON-001",
+      "x": 12.72,
+      "y": 80.23,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-02",
-      "x": 28.75,
-      "y": 80.45
+      "id": "PERSON-002",
+      "x": 15.52,
+      "y": 80.45,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-03",
-      "x": 39.95,
-      "y": 80.45
+      "id": "PERSON-003",
+      "x": 18.32,
+      "y": 80.67,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-04",
-      "x": 51.15,
-      "y": 80.45
+      "id": "PERSON-004",
+      "x": 21.12,
+      "y": 80.23,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-05",
-      "x": 62.35,
-      "y": 80.45
+      "id": "PERSON-005",
+      "x": 23.92,
+      "y": 80.45,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-06",
-      "x": 73.55,
-      "y": 80.45
+      "id": "PERSON-006",
+      "x": 26.72,
+      "y": 80.67,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-07",
-      "x": 16.4,
-      "y": 78.4
+      "id": "PERSON-007",
+      "x": 29.52,
+      "y": 80.23,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-08",
-      "x": 27.6,
-      "y": 78.2
+      "id": "PERSON-008",
+      "x": 32.32,
+      "y": 80.45,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-09",
-      "x": 38.8,
-      "y": 78.5
+      "id": "PERSON-009",
+      "x": 35.12,
+      "y": 80.67,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-10",
-      "x": 50,
-      "y": 78.3
+      "id": "PERSON-010",
+      "x": 37.92,
+      "y": 80.23,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-11",
-      "x": 61.2,
-      "y": 78.4
+      "id": "PERSON-011",
+      "x": 40.72,
+      "y": 80.45,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-12",
-      "x": 72.4,
-      "y": 78.2
+      "id": "PERSON-012",
+      "x": 43.52,
+      "y": 80.67,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-13",
-      "x": 93.5,
-      "y": 20.9
+      "id": "PERSON-013",
+      "x": 46.32,
+      "y": 80.23,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-14",
-      "x": 100.5,
-      "y": 20.9
+      "id": "PERSON-014",
+      "x": 49.12,
+      "y": 80.45,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-15",
-      "x": 38.2,
-      "y": 93.4
+      "id": "PERSON-015",
+      "x": 51.92,
+      "y": 80.67,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-16",
-      "x": 53.2,
-      "y": 93.4
+      "id": "PERSON-016",
+      "x": 54.72,
+      "y": 80.23,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-17",
-      "x": 6.8,
-      "y": 93.9
+      "id": "PERSON-017",
+      "x": 57.52,
+      "y": 80.45,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-18",
-      "x": 14.6,
-      "y": 93.2
+      "id": "PERSON-018",
+      "x": 60.32,
+      "y": 80.67,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-19",
-      "x": 45.6,
-      "y": 93.2
+      "id": "PERSON-019",
+      "x": 63.12,
+      "y": 80.23,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-20",
-      "x": 64.5,
-      "y": 94.3
+      "id": "PERSON-020",
+      "x": 65.92,
+      "y": 80.45,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-21",
-      "x": 35,
-      "y": 21.4
+      "id": "PERSON-021",
+      "x": 68.72,
+      "y": 80.67,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-22",
-      "x": 48.5,
-      "y": 26.2
+      "id": "PERSON-022",
+      "x": 71.52,
+      "y": 80.23,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-23",
-      "x": 64,
-      "y": 21.6
+      "id": "PERSON-023",
+      "x": 74.32,
+      "y": 80.45,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-24",
-      "x": 108,
-      "y": 25.2
+      "id": "PERSON-024",
+      "x": 77.12,
+      "y": 80.67,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-25",
-      "x": 48.9,
-      "y": 35
+      "id": "PERSON-025",
+      "x": 91.75,
+      "y": 20.75,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-26",
-      "x": 54.5,
-      "y": 41.5
+      "id": "PERSON-026",
+      "x": 95.04,
+      "y": 20.75,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-27",
-      "x": 60.1,
-      "y": 37.5
+      "id": "PERSON-027",
+      "x": 99.38,
+      "y": 20.75,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-28",
-      "x": 65.7,
-      "y": 43
+      "id": "PERSON-028",
+      "x": 36.38,
+      "y": 93.25,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-29",
-      "x": 71.3,
-      "y": 34
+      "id": "PERSON-029",
+      "x": 39.9,
+      "y": 93.25,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-30",
-      "x": 76.9,
-      "y": 39.5
+      "id": "PERSON-030",
+      "x": 51.63,
+      "y": 93.25,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-31",
-      "x": 82.5,
-      "y": 36
+      "id": "PERSON-031",
+      "x": 54.68,
+      "y": 93.25,
+      "role": "cashier"
     },
     {
-      "id": "PERSON-32",
-      "x": 88.1,
-      "y": 42.5
+      "id": "PERSON-032",
+      "x": 14.53,
+      "y": 80.83,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-33",
+      "id": "PERSON-033",
+      "x": 14.5,
+      "y": 79.51,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-034",
+      "x": 17.22,
+      "y": 80.57,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-035",
+      "x": 17.3,
+      "y": 79.42,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-036",
+      "x": 20.14,
+      "y": 80.76,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-037",
+      "x": 20.17,
+      "y": 79.31,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-038",
+      "x": 22.88,
+      "y": 80.57,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-039",
+      "x": 22.93,
+      "y": 79.55,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-040",
+      "x": 25.74,
+      "y": 80.86,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-041",
+      "x": 28.5,
+      "y": 80.8,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-042",
+      "x": 28.54,
+      "y": 79.45,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-043",
+      "x": 31.3,
+      "y": 80.65,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-044",
+      "x": 31.29,
+      "y": 79.31,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-045",
+      "x": 34.15,
+      "y": 80.85,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-046",
+      "x": 34.19,
+      "y": 79.41,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-047",
+      "x": 36.94,
+      "y": 80.59,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-048",
+      "x": 36.97,
+      "y": 79.46,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-049",
+      "x": 39.61,
+      "y": 80.58,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-050",
+      "x": 42.54,
+      "y": 80.82,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-051",
+      "x": 42.62,
+      "y": 79.53,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-052",
+      "x": 45.31,
+      "y": 80.67,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-053",
+      "x": 45.34,
+      "y": 79.51,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-054",
+      "x": 48.07,
+      "y": 80.74,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-055",
+      "x": 48.11,
+      "y": 79.41,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-056",
+      "x": 50.84,
+      "y": 80.85,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-057",
+      "x": 50.83,
+      "y": 79.39,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-058",
+      "x": 53.72,
+      "y": 80.57,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-059",
+      "x": 56.5,
+      "y": 80.68,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-060",
+      "x": 56.43,
+      "y": 79.3,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-061",
+      "x": 59.3,
+      "y": 80.84,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-062",
+      "x": 59.26,
+      "y": 79.27,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-063",
+      "x": 62.03,
+      "y": 80.61,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-064",
+      "x": 62.02,
+      "y": 79.51,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-065",
+      "x": 64.82,
+      "y": 80.57,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-066",
+      "x": 64.89,
+      "y": 79.37,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-067",
+      "x": 67.7,
+      "y": 80.81,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-068",
+      "x": 70.46,
+      "y": 80.62,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-069",
+      "x": 70.37,
+      "y": 79.55,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-070",
+      "x": 73.3,
+      "y": 80.62,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-071",
+      "x": 73.28,
+      "y": 79.26,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-072",
+      "x": 76.07,
+      "y": 80.59,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-073",
+      "x": 76.05,
+      "y": 79.27,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-074",
+      "x": 78.9,
+      "y": 80.74,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-075",
+      "x": 78.98,
+      "y": 79.5,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-076",
+      "x": 37.55,
+      "y": 93.5,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-077",
+      "x": 52.95,
+      "y": 93.35,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-078",
       "x": 93.7,
-      "y": 38
+      "y": 21,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-34",
-      "x": 51.7,
-      "y": 55
+      "id": "PERSON-079",
+      "x": 100.95,
+      "y": 21.18,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-35",
-      "x": 57.3,
-      "y": 60.5
+      "id": "PERSON-080",
+      "x": 102.55,
+      "y": 20.99,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-36",
-      "x": 62.9,
-      "y": 53.5
+      "id": "PERSON-081",
+      "x": 63.06,
+      "y": 91.19,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-37",
-      "x": 68.5,
-      "y": 58
+      "id": "PERSON-082",
+      "x": 65.31,
+      "y": 91.19,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-38",
-      "x": 74.1,
-      "y": 63
+      "id": "PERSON-083",
+      "x": 63.06,
+      "y": 93.81,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-39",
+      "id": "PERSON-084",
+      "x": 65.31,
+      "y": 93.81,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-085",
+      "x": 62.19,
+      "y": 91.83,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-086",
+      "x": 62.19,
+      "y": 93.17,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-087",
+      "x": 99.13,
+      "y": 33.25,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-088",
+      "x": 54.91,
+      "y": 44.02,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-089",
+      "x": 80.05,
+      "y": 55.17,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-090",
+      "x": 51.28,
+      "y": 41.7,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-091",
+      "x": 79.02,
+      "y": 46.56,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-092",
+      "x": 62.98,
+      "y": 31.92,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-093",
+      "x": 88.36,
+      "y": 46.39,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-094",
+      "x": 62.69,
+      "y": 49.65,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-095",
+      "x": 68.53,
+      "y": 62.46,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-096",
+      "x": 65.73,
+      "y": 44.55,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-097",
+      "x": 99.26,
+      "y": 40.51,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-098",
+      "x": 73.68,
+      "y": 38.82,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-099",
+      "x": 79.85,
+      "y": 36.95,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-100",
+      "x": 85.17,
+      "y": 60.52,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-101",
+      "x": 96.13,
+      "y": 49.04,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-102",
+      "x": 77.08,
+      "y": 64.93,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-103",
+      "x": 46.16,
+      "y": 49.81,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-104",
+      "x": 46.15,
+      "y": 36.15,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-105",
       "x": 79.7,
-      "y": 56.5
+      "y": 58.98,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-40",
-      "x": 85.3,
-      "y": 61.5
+      "id": "PERSON-106",
+      "x": 88.08,
+      "y": 42.36,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-41",
-      "x": 90.9,
-      "y": 54.5
+      "id": "PERSON-107",
+      "x": 83.37,
+      "y": 65.96,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-42",
-      "x": 96.5,
-      "y": 59
+      "id": "PERSON-108",
+      "x": 64.66,
+      "y": 67.54,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-43",
-      "x": 56,
-      "y": 48.7
+      "id": "PERSON-109",
+      "x": 54.82,
+      "y": 37.64,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-44",
-      "x": 74,
-      "y": 48.7
+      "id": "PERSON-110",
+      "x": 89.23,
+      "y": 66.21,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-45",
-      "x": 22,
-      "y": 51.2
+      "id": "PERSON-111",
+      "x": 100.69,
+      "y": 57.92,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-46",
-      "x": 22,
-      "y": 66.8
+      "id": "PERSON-112",
+      "x": 68.18,
+      "y": 32.33,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-47",
-      "x": 110.2,
-      "y": 30
+      "id": "PERSON-113",
+      "x": 96.02,
+      "y": 37.96,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-48",
-      "x": 110.2,
-      "y": 42.5
+      "id": "PERSON-114",
+      "x": 97.68,
+      "y": 67.03,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-49",
-      "x": 106.3,
-      "y": 52
+      "id": "PERSON-115",
+      "x": 96.47,
+      "y": 53.65,
+      "role": "shopper"
     },
     {
-      "id": "PERSON-50",
-      "x": 92,
-      "y": 74
+      "id": "PERSON-116",
+      "x": 57.86,
+      "y": 45.37,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-117",
+      "x": 59.43,
+      "y": 65.62,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-118",
+      "x": 69.73,
+      "y": 49.71,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-119",
+      "x": 82.06,
+      "y": 49.46,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-120",
+      "x": 76.95,
+      "y": 38.38,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-121",
+      "x": 65.68,
+      "y": 55.4,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-122",
+      "x": 85.77,
+      "y": 61.67,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-123",
+      "x": 62.99,
+      "y": 26.2,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-124",
+      "x": 45.56,
+      "y": 26.44,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-125",
+      "x": 75.2,
+      "y": 22.31,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-126",
+      "x": 41.23,
+      "y": 20.18,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-127",
+      "x": 57.94,
+      "y": 21.63,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-128",
+      "x": 82.67,
+      "y": 20.15,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-129",
+      "x": 52.28,
+      "y": 20.93,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-130",
+      "x": 59.48,
+      "y": 20.82,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-131",
+      "x": 65.97,
+      "y": 26.4,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-132",
+      "x": 51.49,
+      "y": 25.76,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-133",
+      "x": 53.24,
+      "y": 23.67,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-134",
+      "x": 45.96,
+      "y": 22.45,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-135",
+      "x": 55.67,
+      "y": 26.31,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-136",
+      "x": 34.03,
+      "y": 22.49,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-137",
+      "x": 40.61,
+      "y": 25.87,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-138",
+      "x": 71.43,
+      "y": 25.07,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-139",
+      "x": 56.54,
+      "y": 20.2,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-140",
+      "x": 85.15,
+      "y": 22.63,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-141",
+      "x": 84.81,
+      "y": 82.33,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-142",
+      "x": 109.43,
+      "y": 58.4,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-143",
+      "x": 94.14,
+      "y": 73.37,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-144",
+      "x": 101.51,
+      "y": 72.36,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-145",
+      "x": 106.56,
+      "y": 60.26,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-146",
+      "x": 112.99,
+      "y": 57.59,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-147",
+      "x": 88.32,
+      "y": 74.69,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-148",
+      "x": 104.44,
+      "y": 57.01,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-149",
+      "x": 115.18,
+      "y": 47.11,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-150",
+      "x": 94.64,
+      "y": 75.68,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-151",
+      "x": 109.29,
+      "y": 55.88,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-152",
+      "x": 91.94,
+      "y": 81.43,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-153",
+      "x": 100.29,
+      "y": 74.05,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-154",
+      "x": 92.51,
+      "y": 70.07,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-155",
+      "x": 86.35,
+      "y": 73.24,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-156",
+      "x": 23.22,
+      "y": 53.42,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-157",
+      "x": 31.46,
+      "y": 41.26,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-158",
+      "x": 34.3,
+      "y": 56.64,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-159",
+      "x": 33.57,
+      "y": 53.21,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-160",
+      "x": 26.74,
+      "y": 47.37,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-161",
+      "x": 41.31,
+      "y": 47.04,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-162",
+      "x": 19.72,
+      "y": 41.16,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-163",
+      "x": 17.67,
+      "y": 54.68,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-164",
+      "x": 20.42,
+      "y": 53.09,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-165",
+      "x": 39.43,
+      "y": 47.43,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-166",
+      "x": 17.82,
+      "y": 46.99,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-167",
+      "x": 22.61,
+      "y": 44.37,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-168",
+      "x": 41.82,
+      "y": 55.2,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-169",
+      "x": 20.01,
+      "y": 73.37,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-170",
+      "x": 39.73,
+      "y": 71.66,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-171",
+      "x": 25.74,
+      "y": 75.26,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-172",
+      "x": 41.89,
+      "y": 66.45,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-173",
+      "x": 32.67,
+      "y": 74.1,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-174",
+      "x": 23,
+      "y": 69.41,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-175",
+      "x": 33.15,
+      "y": 69.56,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-176",
+      "x": 33.7,
+      "y": 64.18,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-177",
+      "x": 26.12,
+      "y": 71.04,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-178",
+      "x": 17.1,
+      "y": 66.18,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-179",
+      "x": 105.38,
+      "y": 38.25,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-180",
+      "x": 107.04,
+      "y": 24.64,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-181",
+      "x": 107.06,
+      "y": 35.21,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-182",
+      "x": 110.34,
+      "y": 40.41,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-183",
+      "x": 117.86,
+      "y": 29.05,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-184",
+      "x": 117.45,
+      "y": 35.24,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-185",
+      "x": 107.78,
+      "y": 29.84,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-186",
+      "x": 114.3,
+      "y": 39.4,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-187",
+      "x": 110.74,
+      "y": 24.89,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-188",
+      "x": 115.41,
+      "y": 27.29,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-189",
+      "x": 103.57,
+      "y": 30.06,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-190",
+      "x": 115.34,
+      "y": 30.64,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-191",
+      "x": 43.7,
+      "y": 93.23,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-192",
+      "x": 5.86,
+      "y": 91.82,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-193",
+      "x": 60.69,
+      "y": 91.14,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-194",
+      "x": 68.19,
+      "y": 92.41,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-195",
+      "x": 12.68,
+      "y": 98.72,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-196",
+      "x": 6.99,
+      "y": 94.27,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-197",
+      "x": 67.08,
+      "y": 90.17,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-198",
+      "x": 71.36,
+      "y": 90.75,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-199",
+      "x": 75.49,
+      "y": 93.95,
+      "role": "shopper"
+    },
+    {
+      "id": "PERSON-200",
+      "x": 31.16,
+      "y": 94.2,
+      "role": "shopper"
     }
   ]
 }

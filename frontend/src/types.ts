@@ -17,7 +17,8 @@ export type Fixture =
   | 'basket-stand'
   | 'locker'
   | 'partition'
-  | 'column';
+  | 'column'
+  | 'stairs';
 export type ShelfRiskCategory = 'high' | 'standard' | 'bulky' | 'custom';
 export type Weight = number;
 export type Dori = 'identification' | 'recognition' | 'observation' | 'detection' | 'blind';
@@ -66,6 +67,8 @@ export interface Person {
   id: string;
   x: number;
   y: number;
+  posture?: 'standing' | 'sitting';
+  role?: 'shopper' | 'cashier';
 }
 
 export const PERSON_REGIONS = [
@@ -116,6 +119,8 @@ export interface Layout {
   widthM: number; heightM: number; gridM: number; pixelsPerMeter: number;
   targetHeight: TargetHeight;
   ceilingHeight?: number;
+  floorCount?: number;
+  floors?: Layout[];
   optimization?: { algorithm: OptimizationAlgorithm; mounts: 'wall' | 'mixed' | 'ceiling'; dualHeight?: boolean; handTarget?: number };
   floorPolygon?: [number, number][];
   rooms?: RoomZone[];

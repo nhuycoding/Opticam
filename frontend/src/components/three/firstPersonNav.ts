@@ -1,7 +1,8 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { floorOutline, pointInFloor } from '../../core/footprint';
+import type { StairDirection } from '../../core/floors';
 import { clamp, distToObs } from '../../core/geometry';
-import type { Layout } from '../../types';
+import type { Layout, Obstacle } from '../../types';
 
 export type NavigationMode = 'orbit' | 'walk' | 'freecam';
 
@@ -36,10 +37,127 @@ export function isWalkablePoint(x: number, z: number, layout: Layout, margin = P
   }
 
   for (const obs of layout.obstacles) {
-    if (obs.elev <= 0.2 || obs.type === 'entrance') continue;
+    if (obs.elev <= 0.2 || obs.type === 'entrance' || obs.fixture === 'stairs') continue;
     if (distToObs(x, z, obs) < margin) return false;
   }
   return true;
+}
+
+function stairGeometryFrame(obs: Obstacle) {
+  const cx = obs.x + obs.w / 2;
+  const cz = obs.y + obs.h / 2;
+  const rad = ((obs.angle || 0) * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const alongX = obs.w >= obs.h;
+  const runLen = alongX ? obs.w : obs.h;
+  const stairWidth = alongX ? obs.h : obs.w;
+  // Unit vector pointing toward the top end (u = 1) along the stair flight in world XZ.
+  const dirX = alongX ? cos : sin;
+  const dirZ = alongX ? sin : -cos;
+  // Unit vector across the stair width toward positive lane (v > 0).
+  const latX = alongX ? -sin : cos;
+  const latZ = alongX ? cos : sin;
+  return { cx, cz, runLen, stairWidth, dirX, dirZ, latX, latZ };
+}
+
+export function evaluateStairWalk(
+  x: number,
+  z: number,
+  layout: Layout,
+  stairDirection: StairDirection = 'up',
+  wallHeight = 3.2,
+  downDropOverride?: number,
+  upRiseOverride?: number,
+  currentFeetY?: number
+): { onStairs: boolean; groundY: number; stairTransition?: 'up' | 'down' } {
+  for (const obs of layout.obstacles) {
+    if (obs.fixture !== 'stairs') continue;
+    const { cx, cz, runLen, stairWidth, dirX, dirZ, latX, latZ } = stairGeometryFrame(obs);
+    const dx = x - cx;
+    const dz = z - cz;
+    const projRun = dx * dirX + dz * dirZ;
+    const projLat = dx * latX + dz * latZ;
+    const u = (projRun + runLen / 2) / Math.max(0.2, runLen);
+    const v = projLat / Math.max(0.2, stairWidth / 2);
+    if (u < -0.04 || u > 1.04 || Math.abs(v) > 1.05) continue;
+
+    const uc = clamp(u, 0, 1);
+    const stairH = upRiseOverride && upRiseOverride > 0 ? upRiseOverride : Math.max(1.2, wallHeight);
+    const downDrop = downDropOverride && downDropOverride > 0
+      ? downDropOverride
+      : Math.min(Math.max(1.8, obs.elev + 0.5), wallHeight);
+
+    let climbingUp = stairDirection === 'up';
+    if (stairDirection === 'both') {
+      if (currentFeetY !== undefined) {
+        const upY = uc * stairH;
+        const downY = -(1 - uc) * downDrop;
+        const distUp = Math.abs(currentFeetY - upY);
+        const distDown = Math.abs(currentFeetY - downY);
+        climbingUp = Math.abs(distUp - distDown) <= 0.15 ? v >= 0 : distUp < distDown;
+      } else {
+        climbingUp = v >= 0;
+      }
+    }
+
+    if (climbingUp) {
+      return {
+        onStairs: true,
+        groundY: uc * stairH,
+        ...(uc >= 0.88 ? { stairTransition: 'up' as const } : {}),
+      };
+    }
+    return {
+      onStairs: true,
+      groundY: -(1 - uc) * downDrop,
+      ...(uc <= 0.12 ? { stairTransition: 'down' as const } : {}),
+    };
+  }
+  return { onStairs: false, groundY: 0 };
+}
+
+/** Pick an unobstructed walk spawn right at the stair landing after transitioning between floors. */
+export function findStairLandingSpawn(
+  layout: Layout,
+  arrivedFrom: 'below' | 'above',
+  eyeHeight = WALK_EYE_HEIGHT
+): { x: number; y: number; z: number; yaw: number; pitch: number } {
+  const st = layout.obstacles.find((o) => o.fixture === 'stairs');
+  if (!st) return findWalkSpawn(layout, eyeHeight);
+
+  const { cx, cz, runLen, stairWidth, dirX, dirZ, latX, latZ } = stairGeometryFrame(st);
+  const exitSign = arrivedFrom === 'below' ? 1 : -1;
+  const endOffset = runLen / 2;
+  const sideOffset = stairWidth / 2 + 0.48;
+
+  const candidates: Array<[number, number]> = [];
+  for (const dist of [0.55, 0.85, 1.25]) {
+    candidates.push([cx + dirX * exitSign * (endOffset + dist), cz + dirZ * exitSign * (endOffset + dist)]);
+  }
+  for (const side of [-1, 1]) {
+    for (const rOff of [endOffset - 0.15, endOffset * 0.5, 0, -endOffset * 0.5]) {
+      candidates.push([
+        cx + dirX * exitSign * rOff + latX * side * sideOffset,
+        cz + dirZ * exitSign * rOff + latZ * side * sideOffset,
+      ]);
+    }
+  }
+  for (const dist of [0.65, 1.05]) {
+    candidates.push([cx - dirX * exitSign * (endOffset + dist), cz - dirZ * exitSign * (endOffset + dist)]);
+  }
+
+  for (const [px, pz] of candidates) {
+    if (isWalkablePoint(px, pz, layout)) {
+      // Face away from the stair center into the open floor.
+      const awayX = px - cx;
+      const awayZ = pz - cz;
+      const len = Math.hypot(awayX, awayZ);
+      const yaw = len > 0.15 ? Math.atan2(-awayX, -awayZ) : Math.atan2(-dirX * exitSign, -dirZ * exitSign);
+      return { x: px, y: eyeHeight, z: pz, yaw, pitch: -0.04 };
+    }
+  }
+  return findWalkSpawn(layout, eyeHeight);
 }
 
 /** Slide smoothly along walls and aisles in first-person walk mode. */
@@ -141,9 +259,13 @@ export interface StepInput {
   dt: number;
   layout: Layout;
   eyeHeight?: number;
+  stairDirection?: StairDirection;
+  wallHeight?: number;
+  downDrop?: number;
+  upRise?: number;
 }
 
-export function stepFirstPersonMovement(input: StepInput): { x: number; y: number; z: number } {
+export function stepFirstPersonMovement(input: StepInput): { x: number; y: number; z: number; stairTransition?: 'up' | 'down' } {
   const { mode, x, y, z, yaw, pitch, forward, strafe, vertical, sprint, dt, layout } = input;
   const clampedDt = Math.min(Math.max(dt, 0), 0.1);
   if (clampedDt === 0) return { x, y, z };
@@ -163,8 +285,15 @@ export function stepFirstPersonMovement(input: StepInput): { x: number; y: numbe
       mx = mx * factor * speed;
       mz = mz * factor * speed;
     }
+    const eyeH = input.eyeHeight ?? WALK_EYE_HEIGHT;
     const [nx, nz] = resolveWalkMove(x, z, mx, mz, layout);
-    return { x: nx, y: input.eyeHeight ?? WALK_EYE_HEIGHT, z: nz };
+    const stairInfo = evaluateStairWalk(nx, nz, layout, input.stairDirection ?? 'up', input.wallHeight, input.downDrop, input.upRise, y - eyeH);
+    return {
+      x: nx,
+      y: eyeH + stairInfo.groundY,
+      z: nz,
+      ...(stairInfo.stairTransition ? { stairTransition: stairInfo.stairTransition } : {}),
+    };
   }
 
   // Freecam: 6-DoF movement along the camera's look vector + vertical world lift.

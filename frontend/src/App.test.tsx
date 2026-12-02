@@ -254,7 +254,10 @@ describe('Studio workflow', () => {
       await click('Đổi mặt bằng');
       expect(canvas().layout.cameras).toEqual(PRESETS[index].cameras);
       expect(canvas().layout.floorPolygon).toEqual(PRESETS[index].floorPolygon);
-        expect(renderer.root.findByProps({ 'aria-label': 'Số camera tùy chỉnh' }).props.value).toBe(String(PRESETS[index].cameras.length));
+      const expectedBudget = PRESETS[index].floors?.length
+        ? PRESETS[index].floors!.reduce((s, f) => s + f.cameras.length, 0)
+        : PRESETS[index].cameras.length;
+      expect(renderer.root.findByProps({ 'aria-label': 'Số camera tùy chỉnh' }).props.value).toBe(String(expectedBudget));
     }
   }, 15000);
 
@@ -462,5 +465,24 @@ describe('Studio workflow', () => {
     expect(kpiTiles).toHaveLength(3);
     expect(text(kpiTiles[2])).toContain('Tầm tay 1.0 m');
     expect(text(kpiTiles[2])).toContain('Mục tiêu 80%');
+  });
+
+  it('shows Combined (all floors) and per-floor evaluation tabs in Results when multiple floors exist', async () => {
+    await click('Thêm tầng');
+    goTo('Kết quả');
+
+    const tablist = renderer.root.findByProps({ role: 'tablist', 'aria-label': 'Đánh giá theo tầng' });
+    const tabs = tablist.findAllByProps({ role: 'tab' });
+    const text = (n: ReactTestInstance | string): string => typeof n === 'string' ? n : n.children.map(text).join('');
+    expect(tabs.map((t) => text(t))).toEqual(['Tổng hợp (2 tầng)', 'Tầng 1', 'Tầng 2']);
+    expect(tabs[0].props['aria-selected']).toBe(true);
+    expect(renderer.root.findByProps({ 'aria-label': 'Chi tiết từng tầng' })).toBeDefined();
+
+    await act(async () => { await tabs[1].props.onClick(); });
+    expect(canvas().activeFloorMeta?.floorIndex).toBe(0);
+    expect(renderer.root.findAllByProps({ 'aria-label': 'Chi tiết từng tầng' })).toHaveLength(0);
+
+    await act(async () => { await tabs[2].props.onClick(); });
+    expect(canvas().activeFloorMeta?.floorIndex).toBe(1);
   });
 });

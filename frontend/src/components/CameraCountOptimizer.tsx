@@ -3,14 +3,36 @@ import { useEffect, useState } from 'react';
 
 export const CAMERA_OPTIMIZATION_FORM = 'camera-optimization';
 
+export interface FloorBudgetAllocation {
+  id: string;
+  name: string;
+  cameras: number;
+  riskPct: number;
+  overridden?: boolean;
+}
+
 type Mounts = NonNullable<Layout['optimization']>['mounts'];
 
-export function CameraCountOptimizer({ count, mounts, onCountChange, onMounts, onOptimize, onInvalid, disabled }: {
+export function CameraCountOptimizer({
+  count,
+  mounts,
+  onCountChange,
+  onMounts,
+  onOptimize,
+  onInvalid,
+  disabled,
+  floorAllocations,
+  onFloorBudgetChange,
+  onResetFloorBudgets,
+}: {
   count: number; mounts: Mounts; dualHeight?: boolean; handTarget?: number;
   onCountChange: (count: number) => void; onMounts: (mounts: Mounts) => void; onDualHeight?: (enabled: boolean) => void;
   onOptimize: (count: number) => void | Promise<void>; onMinimize?: () => void | Promise<void>;
   onInvalid: () => void; disabled: boolean;
   redPct?: number; yellowPct?: number; handPct?: number; currentCams?: number;
+  floorAllocations?: FloorBudgetAllocation[];
+  onFloorBudgetChange?: (floorIndex: number, count: number) => void;
+  onResetFloorBudgets?: () => void;
 }) {
   const [draft, setDraft] = useState(String(count));
   const [error, setError] = useState('');
@@ -57,6 +79,40 @@ export function CameraCountOptimizer({ count, mounts, onCountChange, onMounts, o
         </button>
       </div>
     </label>
+    {floorAllocations && floorAllocations.length > 1 && (
+      <div className="floor-budget-split" aria-label="Phân bổ camera theo tầng">
+        <div className="floor-budget-header">
+          <span>Chia theo rủi ro từng tầng</span>
+          {floorAllocations.some((f) => f.overridden) && onResetFloorBudgets && (
+            <button type="button" className="floor-budget-reset" disabled={disabled} onClick={onResetFloorBudgets}>
+              Chia tự động
+            </button>
+          )}
+        </div>
+        <div className="floor-budget-list">
+          {floorAllocations.map((f, idx) => (
+            <div key={f.id} className="floor-budget-row">
+              <span className="floor-budget-name" title={`${f.name} · ${f.riskPct}% tổng trọng số rủi ro`}>
+                <strong>{f.name}</strong>
+                <small>{f.riskPct}%</small>
+              </span>
+              <input
+                type="number"
+                min={1}
+                max={999}
+                aria-label={`Số camera ${f.name}`}
+                disabled={disabled}
+                value={f.cameras}
+                onChange={(e) => {
+                  const val = Math.floor(Number(e.target.value));
+                  if (Number.isFinite(val) && val >= 1) onFloorBudgetChange?.(idx, val);
+                }}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+    )}
     {error && <p id="camera-count-error" className="fail small" role="alert">{error}</p>}
   </form>;
 }

@@ -1,8 +1,8 @@
 import { memo, useRef } from 'react';
 import { Circle, Ellipse, Group, Line, Rect, Text } from 'react-konva';
 import type { Obstacle, Person } from '../../types';
-import { distToObs, round2 } from '../../core/geometry';
-import { canPlacePerson } from '../../core/person';
+import { round2 } from '../../core/geometry';
+import { canPlacePerson, isCashierPerson } from '../../core/person';
 import { type Selection } from './shared';
 
 const TOP_SHIRTS = ['#567a6b', '#6d7792', '#a87f58', '#587e8d', '#8c6662'];
@@ -25,7 +25,7 @@ export const PersonNode = memo(function PersonNode({ person, ppm, selected, room
   const x = person.x * ppm, y = person.y * ppm;
   const lastValid = useRef({ x, y });
   const variation = Array.from(person.id).reduce((sum, ch, idx) => sum + ch.charCodeAt(0) * (idx + 1), 0);
-  const isStaff = obstacles.some((o) => o.type === 'pos' && distToObs(person.x, person.y, o) <= 1.15);
+  const isStaff = isCashierPerson(person, obstacles);
   const shirt = selected ? '#b68552' : isStaff ? '#4b6c61' : TOP_SHIRTS[variation % TOP_SHIRTS.length];
   const skin = TOP_SKINS[variation % TOP_SKINS.length];
   const hair = TOP_HAIRS[variation % TOP_HAIRS.length];

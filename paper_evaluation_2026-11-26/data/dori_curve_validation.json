@@ -1,0 +1,60 @@
+{
+  "stores": 16,
+  "k": 4,
+  "results": [
+    {
+      "label": "Binary ID-Only (1, 0, 0, 0)",
+      "red_pct": 97.18,
+      "yel_pct": 95.66,
+      "hand_pct": 88.91,
+      "floor_pct": 97.67,
+      "head_only_pct": 9.01,
+      "pass3_pct": 81.2
+    },
+    {
+      "label": "Steep Half-Decay (1, 0.50, 0.25, 0.10)",
+      "red_pct": 97.2,
+      "yel_pct": 95.8,
+      "hand_pct": 90.74,
+      "floor_pct": 97.45,
+      "head_only_pct": 7.41,
+      "pass3_pct": 81.2
+    },
+    {
+      "label": "Aggressive (1, 0.65, 0.35, 0.15)",
+      "red_pct": 96.87,
+      "yel_pct": 96.33,
+      "hand_pct": 91.63,
+      "floor_pct": 98.01,
+      "head_only_pct": 6.71,
+      "pass3_pct": 81.2
+    },
+    {
+      "label": "OptiCam Standard (1, 0.75, 0.40, 0.20)",
+      "red_pct": 97.08,
+      "yel_pct": 96.51,
+      "hand_pct": 92.05,
+      "floor_pct": 98.14,
+      "head_only_pct": 6.32,
+      "pass3_pct": 87.5
+    },
+    {
+      "label": "Generous Flat (1, 0.85, 0.55, 0.30)",
+      "red_pct": 97.08,
+      "yel_pct": 96.49,
+      "hand_pct": 92.12,
+      "floor_pct": 98.12,
+      "head_only_pct": 6.18,
+      "pass3_pct": 87.5
+    },
+    {
+      "label": "Uniform Visible (1, 1, 1, 1)",
+      "red_pct": 96.92,
+      "yel_pct": 96.56,
+      "hand_pct": 92.1,
+      "floor_pct": 98.14,
+      "head_only_pct": 6.26,
+      "pass3_pct": 87.5
+    }
+  ]
+}

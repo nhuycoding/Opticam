@@ -1,5 +1,5 @@
 import type { Cell, Layout, Score, Zone } from '../types';
-import type { EvalWorkerResponse } from './eval.worker';
+import type { EvalWorkerProgress, EvalWorkerResponse } from './eval.worker';
 
 let workerInstance: Worker | null = null;
 let nextId = 1;
@@ -11,12 +11,19 @@ function getWorker(): Worker {
   return workerInstance;
 }
 
-export function evaluateInWorker(layout: Layout): Promise<{ zones: Zone[]; cells: Cell[]; score: Score; manual: Score; id: number }> {
+export function evaluateInWorker(
+  layout: Layout,
+  onProgress?: (progress: EvalWorkerProgress['progress']) => void
+): Promise<{ zones: Zone[]; cells: Cell[]; score: Score; manual: Score; id: number }> {
   const id = nextId++;
   return new Promise((resolve, reject) => {
     const worker = getWorker();
-    const onMessage = ({ data }: MessageEvent<EvalWorkerResponse>) => {
+    const onMessage = ({ data }: MessageEvent<EvalWorkerResponse | EvalWorkerProgress>) => {
       if (data.id !== id) return;
+      if ('progress' in data) {
+        onProgress?.(data.progress);
+        return;
+      }
       cleanup();
       if (data.error) reject(new Error(data.error));
       else resolve({ id: data.id, zones: data.zones, cells: data.cells, score: data.score, manual: data.manual });

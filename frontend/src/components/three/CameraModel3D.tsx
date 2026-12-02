@@ -24,8 +24,8 @@ function CameraLabel({ id, selected }: { id: string; selected: boolean }) {
   return <sprite position={[0, 0.4, 0]} scale={[0.85, 0.2125, 1]}><spriteMaterial map={map} depthTest={false} transparent /></sprite>;
 }
 
-export const CameraModel3D = memo(function CameraModel3D({ camera, layout, selected, onSelect, onCameraView }: {
-  camera: Camera; layout: Layout; selected: boolean;
+export const CameraModel3D = memo(function CameraModel3D({ camera, layout, selected, showLabel = true, onSelect, onCameraView }: {
+  camera: Camera; layout: Layout; selected: boolean; showLabel?: boolean;
   onSelect: (selection: Selection) => void; onCameraView: (id: string) => void;
 }) {
   const pose = cameraAssemblyPose(camera, layout);
@@ -110,7 +110,7 @@ export const CameraModel3D = memo(function CameraModel3D({ camera, layout, selec
           </group>
         </group>
       )}
-      <CameraLabel id={camera.id} selected={selected} />
+      {showLabel && <CameraLabel id={camera.id} selected={selected} />}
     </group>
   </group>;
 });

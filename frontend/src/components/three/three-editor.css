@@ -91,3 +91,68 @@
   .three-freecam-hud { border-radius: 12px; gap: 5px; padding: 6px 8px; }
   .three-freecam-hud .hud-keys { display: none; }
 }
+.three-perf-hud {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(20, 26, 23, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #dbe3d5;
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+.three-perf-hud strong { color: #9de2b8; font-weight: 700; }
+.three-quality-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #dedad0;
+  border-radius: 7px;
+  background: var(--surface-strong, #f5f5ef);
+}
+.three-quality-switch button {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 9.5px;
+  font-weight: 500;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted, #565b52);
+}
+.three-quality-switch button:hover:not(.on):not(:disabled) {
+  background: rgba(255, 254, 251, 0.72);
+  color: var(--ink, #242824);
+}
+.three-quality-switch button.on {
+  background: var(--card, #fffefb);
+  border-color: #d7ccb8;
+  color: var(--accent, #765d42);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs, 0 1px 2px rgba(36, 40, 36, 0.04));
+}
+.three-walk-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  margin-top: -3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 0 0 1.5px rgba(20, 26, 23, 0.55);
+  pointer-events: none;
+  z-index: 5;
+}

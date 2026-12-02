@@ -42,6 +42,7 @@ export const FIXTURE_VALUES = [
   'locker',
   'partition',
   'column',
+  'stairs',
 ] as const satisfies readonly Fixture[];
 
 export const FIXTURE_GROUP_LABELS: Record<FixtureGroup, string> = {
@@ -325,6 +326,22 @@ export const FIXTURE_SPECS: Record<Fixture, FixtureSpec> = {
       { tag: 'L', label: 'Lớn', w: 0.6, h: 0.6, elev: 3.0 },
     ],
   },
+  stairs: {
+    label: 'Cầu thang',
+    group: 'structure',
+    w: 2.4,
+    h: 1.4,
+    elev: 2.4,
+    placement: 'near-wall',
+    merchandisable: false,
+    defaultRiskCategory: 'standard',
+    defaultWmax: 2.6,
+    presets: [
+      { tag: 'S', label: 'Nhỏ', w: 1.8, h: 1.1, elev: 2.2 },
+      { tag: 'M', label: 'Chuẩn', w: 2.4, h: 1.4, elev: 2.4 },
+      { tag: 'L', label: 'Rộng', w: 3.2, h: 1.8, elev: 2.6 },
+    ],
+  },
 };
 
 export const BASE_OBSTACLE_PRESETS: Record<'pos' | 'entrance', readonly SizePreset[]> = {
@@ -369,6 +386,7 @@ export const FURNITURE_CATALOG: readonly CatalogEntry[] = [
   { key: 'locker', label: FIXTURE_SPECS.locker.label, group: 'structure', type: 'shelf', fixture: 'locker' },
   { key: 'partition', label: FIXTURE_SPECS.partition.label, group: 'structure', type: 'shelf', fixture: 'partition' },
   { key: 'column', label: FIXTURE_SPECS.column.label, group: 'structure', type: 'shelf', fixture: 'column' },
+  { key: 'stairs', label: FIXTURE_SPECS.stairs.label, group: 'structure', type: 'shelf', fixture: 'stairs' },
 ];
 
 export function isFixtureName(value: unknown): value is Fixture {

@@ -1,10 +1,11 @@
-import type { MinimumCameraSolution } from './optimizer';
+import type { MinimumCameraSolution, OptTraceStep } from './optimizer';
 import type { SolverRequest } from './optimizer.worker';
 
 export function solveLocally(
   request: SolverRequest,
   signal?: AbortSignal,
-  onProgress?: (progress: { pct: number; label: string }) => void
+  onProgress?: (progress: { pct: number; label: string }) => void,
+  onStep?: (step: OptTraceStep) => void
 ): Promise<MinimumCameraSolution> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -24,6 +25,10 @@ export function solveLocally(
     worker.onmessage = ({ data }) => {
       if (data.progress) {
         onProgress?.(data.progress);
+        return;
+      }
+      if (data.step) {
+        onStep?.(data.step as OptTraceStep);
         return;
       }
       cleanup();

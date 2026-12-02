@@ -103,4 +103,18 @@ describe('3D observation view controls', () => {
     expect(renderer.root.findAllByProps({ className: 'three-freecam-hud' })).toHaveLength(0);
   });
 
+  it('switches cleanly between Low, Medium, and High 3D quality tiers and updates render distance', () => {
+    act(() => { renderer = create(<Store3D {...props()} />); });
+    expect(renderer.root.findByType(StoreScene).props.quality).toBe('medium');
+    expect(renderer.root.findByType(StoreScene).props.shelfDrawDist).toBe(90);
+
+    act(() => buttonWith('Thấp').props.onClick());
+    expect(renderer.root.findByType(StoreScene).props.quality).toBe('low');
+    expect(renderer.root.findByType(StoreScene).props.shelfDrawDist).toBe(46);
+
+    act(() => buttonWith('Cao').props.onClick());
+    expect(renderer.root.findByType(StoreScene).props.quality).toBe('high');
+    expect(renderer.root.findByType(StoreScene).props.shelfDrawDist).toBe(140);
+  });
+
 });

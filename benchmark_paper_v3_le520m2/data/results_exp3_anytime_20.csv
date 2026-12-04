@@ -1,0 +1,141 @@
+﻿store_id,name,cohort_group,area_m2,budget_k,solver_key,weighted_pct,red_pct,yellow_pct,hand_pct,ry_pass,all3_pass,best_bound,mip_gap_pct,status,pool_raycast_ms,solver_only_ms,end_to_end_ms
+preset_konbini_lshape_chamfer_150m2,Chữ L vát góc 150 m²,preset,150.0,7,kpi_hybrid_face,93.45,93.8,96.8,93.3,False,False,,,HEURISTIC,683.57,43.74,727.31
+preset_konbini_lshape_chamfer_150m2,Chữ L vát góc 150 m²,preset,150.0,7,kpi_hybrid_dual,94.93,96.7,99.2,94.1,True,True,,,HEURISTIC,1248.66,161.7,1410.36
+preset_konbini_lshape_chamfer_150m2,Chữ L vát góc 150 m²,preset,150.0,7,cpsat_8s,93.46,81.7,99.2,91.6,False,False,1499.51,5.9727,FEASIBLE,683.57,8676.92,9360.49
+preset_konbini_lshape_chamfer_150m2,Chữ L vát góc 150 m²,preset,150.0,7,cpsat_30s,94.18,83.8,99.2,86.5,False,False,1499.51,5.244,FEASIBLE,683.57,30740.54,31424.11
+preset_konbini_lshape_chamfer_150m2,Chữ L vát góc 150 m²,preset,150.0,7,cpsat_60s,95.48,89.2,99.2,86.5,False,False,1499.51,3.9421,FEASIBLE,683.57,60795.26,61478.83
+preset_konbini_lshape_chamfer_150m2,Chữ L vát góc 150 m²,preset,150.0,7,highs_15s,96.26,93.3,99.2,85.4,False,False,1452.9334,0.0455,EXACT_MILP,683.57,15078.86,15762.43
+preset_konbini_lshape_chamfer_150m2,Chữ L vát góc 150 m²,preset,150.0,7,highs_60s,96.26,93.3,99.2,85.4,False,False,1452.2722,0.0,OPTIMAL,683.57,15836.55,16520.12
+unseen_060,Unseen_medium_chamfer_1_162m2_060,unseen,161.9,6,kpi_hybrid_face,92.93,94.3,98.3,64.7,False,False,,,HEURISTIC,467.6,73.15,540.75
+unseen_060,Unseen_medium_chamfer_1_162m2_060,unseen,161.9,6,kpi_hybrid_dual,93.3,94.8,98.3,84.3,False,False,,,HEURISTIC,579.21,100.41,679.62
+unseen_060,Unseen_medium_chamfer_1_162m2_060,unseen,161.9,6,cpsat_8s,91.4,78.6,96.5,77.5,False,False,1588.95,8.5898,FEASIBLE,467.6,8786.17,9253.77
+unseen_060,Unseen_medium_chamfer_1_162m2_060,unseen,161.9,6,cpsat_30s,92.84,71.2,100.0,81.4,False,False,1588.95,7.1553,FEASIBLE,467.6,30844.96,31312.56
+unseen_060,Unseen_medium_chamfer_1_162m2_060,unseen,161.9,6,cpsat_60s,92.84,71.2,100.0,81.4,False,False,1588.95,7.1553,FEASIBLE,467.6,60839.84,61307.44
+unseen_060,Unseen_medium_chamfer_1_162m2_060,unseen,161.9,6,highs_15s,94.17,93.0,99.4,70.2,False,False,1501.378,0.3298,EXACT_MILP,467.6,15137.66,15605.26
+unseen_060,Unseen_medium_chamfer_1_162m2_060,unseen,161.9,6,highs_60s,94.17,93.0,99.4,70.2,False,False,1496.4429,0.0,OPTIMAL,467.6,32864.08,33331.68
+preset_cstore_chamfer2_182m2_2floors,Đa giác vát 2 góc 182 m²,preset,182.0,9,kpi_hybrid_face,96.92,95.1,94.2,91.4,True,True,,,HEURISTIC,1149.62,171.0,1320.62
+preset_cstore_chamfer2_182m2_2floors,Đa giác vát 2 góc 182 m²,preset,182.0,9,kpi_hybrid_dual,96.02,95.5,93.5,97.8,True,True,,,HEURISTIC,1945.46,206.94,2152.4
+preset_cstore_chamfer2_182m2_2floors,Đa giác vát 2 góc 182 m²,preset,182.0,9,cpsat_8s,95.94,86.1,97.1,93.1,False,False,1592.0,3.9777,FEASIBLE,1149.62,9015.14,10164.76
+preset_cstore_chamfer2_182m2_2floors,Đa giác vát 2 góc 182 m²,preset,182.0,9,cpsat_30s,96.77,91.4,99.3,87.8,False,False,1592.0,3.1514,FEASIBLE,1149.62,30960.83,32110.45
+preset_cstore_chamfer2_182m2_2floors,Đa giác vát 2 góc 182 m²,preset,182.0,9,cpsat_60s,96.77,91.4,99.3,87.8,False,False,1592.0,3.1514,FEASIBLE,1149.62,60980.19,62129.81
+preset_cstore_chamfer2_182m2_2floors,Đa giác vát 2 góc 182 m²,preset,182.0,9,highs_15s,61.79,55.5,44.9,62.9,False,False,1565.7626,59.0391,EXACT_MILP,1149.62,15113.77,16263.39
+preset_cstore_chamfer2_182m2_2floors,Đa giác vát 2 góc 182 m²,preset,182.0,9,highs_60s,97.83,93.1,100.0,91.1,False,False,1565.1873,0.4185,EXACT_MILP,1149.62,60096.53,61246.15
+unseen_062,Unseen_medium_trapezoid_201m2_062,unseen,201.0,6,kpi_hybrid_face,86.83,94.5,81.0,73.7,False,False,,,HEURISTIC,596.23,115.64,711.87
+unseen_062,Unseen_medium_trapezoid_201m2_062,unseen,201.0,6,kpi_hybrid_dual,88.83,96.2,84.2,83.5,True,True,,,HEURISTIC,969.32,270.15,1239.47
+unseen_062,Unseen_medium_trapezoid_201m2_062,unseen,201.0,6,cpsat_8s,89.41,74.6,96.8,73.0,False,False,1871.63,8.7408,FEASIBLE,596.23,8867.98,9464.21
+unseen_062,Unseen_medium_trapezoid_201m2_062,unseen,201.0,6,cpsat_30s,91.21,87.7,95.5,74.0,False,False,1871.63,6.9055,FEASIBLE,596.23,30926.19,31522.42
+unseen_062,Unseen_medium_trapezoid_201m2_062,unseen,201.0,6,cpsat_60s,91.21,87.7,95.5,74.0,False,False,1871.63,6.9055,FEASIBLE,596.23,60914.8,61511.03
+unseen_062,Unseen_medium_trapezoid_201m2_062,unseen,201.0,6,highs_15s,90.57,84.7,96.8,79.1,False,False,1769.9979,2.2945,EXACT_MILP,596.23,15162.73,15758.96
+unseen_062,Unseen_medium_trapezoid_201m2_062,unseen,201.0,6,highs_60s,91.44,90.7,96.4,76.7,False,False,1769.3717,1.2842,EXACT_MILP,596.23,60109.43,60705.66
+preset_cstore_60x40_223m2,Chữ nhật có kho lạnh 223 m²,preset,223.3,6,kpi_hybrid_face,89.62,95.2,96.7,75.1,True,False,,,HEURISTIC,788.28,129.34,917.62
+preset_cstore_60x40_223m2,Chữ nhật có kho lạnh 223 m²,preset,223.3,6,kpi_hybrid_dual,87.41,94.6,85.2,90.9,False,False,,,HEURISTIC,1278.24,165.24,1443.48
+preset_cstore_60x40_223m2,Chữ nhật có kho lạnh 223 m²,preset,223.3,6,cpsat_8s,87.83,56.0,97.0,79.9,False,False,1599.87,12.1232,FEASIBLE,788.28,9096.78,9885.06
+preset_cstore_60x40_223m2,Chữ nhật có kho lạnh 223 m²,preset,223.3,6,cpsat_30s,91.15,75.9,98.2,81.1,False,False,1599.87,8.8012,FEASIBLE,788.28,31083.9,31872.18
+preset_cstore_60x40_223m2,Chữ nhật có kho lạnh 223 m²,preset,223.3,6,cpsat_60s,91.15,75.9,98.2,81.1,False,False,1599.87,8.8012,FEASIBLE,788.28,61028.36,61816.64
+preset_cstore_60x40_223m2,Chữ nhật có kho lạnh 223 m²,preset,223.3,6,highs_15s,71.21,18.1,79.0,72.7,False,False,1480.6966,29.9067,EXACT_MILP,788.28,15302.8,16091.08
+preset_cstore_60x40_223m2,Chữ nhật có kho lạnh 223 m²,preset,223.3,6,highs_60s,91.62,89.2,97.4,94.5,False,False,1480.2552,0.9367,EXACT_MILP,788.28,60124.04,60912.32
+unseen_077,Unseen_medium_l_shape_233m2_077,unseen,233.0,7,kpi_hybrid_face,88.29,90.0,89.0,83.5,False,False,,,HEURISTIC,930.56,276.2,1206.76
+unseen_077,Unseen_medium_l_shape_233m2_077,unseen,233.0,7,kpi_hybrid_dual,91.4,88.1,97.3,88.8,False,False,,,HEURISTIC,1368.11,165.94,1534.05
+unseen_077,Unseen_medium_l_shape_233m2_077,unseen,233.0,7,cpsat_8s,80.81,46.9,92.0,67.7,False,False,2296.96,18.4061,FEASIBLE,930.56,9224.99,10155.55
+unseen_077,Unseen_medium_l_shape_233m2_077,unseen,233.0,7,cpsat_30s,90.81,71.7,96.2,82.5,False,False,2296.96,8.307,FEASIBLE,930.56,31245.49,32176.05
+unseen_077,Unseen_medium_l_shape_233m2_077,unseen,233.0,7,cpsat_60s,91.61,75.9,96.2,79.9,False,False,2296.96,7.5023,FEASIBLE,930.56,61556.23,62486.79
+unseen_077,Unseen_medium_l_shape_233m2_077,unseen,233.0,7,highs_15s,77.45,58.8,84.1,67.9,False,False,2162.3425,20.3845,EXACT_MILP,930.56,15298.96,16229.52
+unseen_077,Unseen_medium_l_shape_233m2_077,unseen,233.0,7,highs_60s,91.92,82.3,97.7,85.8,False,False,2159.8161,1.3054,EXACT_MILP,930.56,60189.92,61120.48
+unseen_073,Unseen_medium_t_shape_254m2_073,unseen,254.2,8,kpi_hybrid_face,88.57,86.6,88.6,73.8,False,False,,,HEURISTIC,1299.05,577.55,1876.6
+unseen_073,Unseen_medium_t_shape_254m2_073,unseen,254.2,8,kpi_hybrid_dual,85.8,88.7,82.4,80.1,False,False,,,HEURISTIC,1923.36,389.17,2312.53
+unseen_073,Unseen_medium_t_shape_254m2_073,unseen,254.2,8,cpsat_8s,79.05,58.3,79.2,60.8,False,False,2598.63,20.8582,FEASIBLE,1299.05,9807.7,11106.75
+unseen_073,Unseen_medium_t_shape_254m2_073,unseen,254.2,8,cpsat_30s,84.2,62.5,91.0,69.7,False,False,2598.63,15.705,FEASIBLE,1299.05,31601.76,32900.81
+unseen_073,Unseen_medium_t_shape_254m2_073,unseen,254.2,8,cpsat_60s,89.53,72.7,97.3,69.3,False,False,2598.63,10.3704,FEASIBLE,1299.05,61706.68,63005.73
+unseen_073,Unseen_medium_t_shape_254m2_073,unseen,254.2,8,highs_15s,90.95,75.9,98.8,80.7,False,False,2407.8428,1.7333,LP_FALLBACK,1299.05,18439.79,19738.84
+unseen_073,Unseen_medium_t_shape_254m2_073,unseen,254.2,8,highs_60s,91.47,82.2,98.8,76.7,False,False,2402.4519,0.9567,EXACT_MILP,1299.05,60222.04,61521.09
+unseen_052,Unseen_medium_t_shape_268m2_052,unseen,268.0,8,kpi_hybrid_face,86.55,79.3,84.0,68.3,False,False,,,HEURISTIC,2349.52,165.06,2514.58
+unseen_052,Unseen_medium_t_shape_268m2_052,unseen,268.0,8,kpi_hybrid_dual,85.42,82.7,81.6,76.8,False,False,,,HEURISTIC,3659.42,271.82,3931.24
+unseen_052,Unseen_medium_t_shape_268m2_052,unseen,268.0,8,cpsat_8s,83.89,56.3,87.2,70.7,False,False,2660.16,13.5655,FEASIBLE,2349.52,9199.48,11549.0
+unseen_052,Unseen_medium_t_shape_268m2_052,unseen,268.0,8,cpsat_30s,86.1,60.3,92.8,73.7,False,False,2660.16,11.2807,FEASIBLE,2349.52,31153.26,33502.78
+unseen_052,Unseen_medium_t_shape_268m2_052,unseen,268.0,8,cpsat_60s,86.62,62.2,92.8,76.0,False,False,2660.16,10.7473,FEASIBLE,2349.52,61041.7,63391.22
+unseen_052,Unseen_medium_t_shape_268m2_052,unseen,268.0,8,highs_15s,83.68,63.2,86.8,74.7,False,False,2431.6824,6.0197,EXACT_MILP,2349.52,15236.88,17586.4
+unseen_052,Unseen_medium_t_shape_268m2_052,unseen,268.0,8,highs_60s,88.44,77.9,90.8,73.1,False,False,2424.0393,0.0,OPTIMAL,2349.52,52164.51,54514.03
+unseen_066,Unseen_medium_t_shape_286m2_066,unseen,286.2,9,kpi_hybrid_face,86.18,79.7,89.1,73.8,False,False,,,HEURISTIC,2622.7,154.47,2777.17
+unseen_066,Unseen_medium_t_shape_286m2_066,unseen,286.2,9,kpi_hybrid_dual,89.83,88.9,88.3,78.3,False,False,,,HEURISTIC,3981.99,301.67,4283.66
+unseen_066,Unseen_medium_t_shape_286m2_066,unseen,286.2,9,cpsat_8s,81.32,51.3,90.5,66.5,False,False,2723.95,15.1805,FEASIBLE,2622.7,9075.57,11698.27
+unseen_066,Unseen_medium_t_shape_286m2_066,unseen,286.2,9,cpsat_30s,86.65,67.3,92.7,76.0,False,False,2723.95,9.6179,FEASIBLE,2622.7,31023.06,33645.76
+unseen_066,Unseen_medium_t_shape_286m2_066,unseen,286.2,9,cpsat_60s,87.45,74.1,94.5,75.0,False,False,2723.95,8.7858,FEASIBLE,2622.7,60948.65,63571.35
+unseen_066,Unseen_medium_t_shape_286m2_066,unseen,286.2,9,highs_15s,88.01,70.9,95.3,68.5,False,False,2530.5669,1.1948,EXACT_MILP,2622.7,15109.9,17732.6
+unseen_066,Unseen_medium_t_shape_286m2_066,unseen,286.2,9,highs_60s,88.24,73.1,96.4,71.0,False,False,2529.3371,1.0655,EXACT_MILP,2622.7,60119.03,62741.73
+unseen_070,Unseen_medium_l_shape_338m2_070,unseen,338.2,11,kpi_hybrid_face,89.01,91.2,81.8,76.1,False,False,,,HEURISTIC,3409.83,351.48,3761.31
+unseen_070,Unseen_medium_l_shape_338m2_070,unseen,338.2,11,kpi_hybrid_dual,89.94,93.5,84.3,80.1,False,False,,,HEURISTIC,4622.78,551.65,5174.43
+unseen_070,Unseen_medium_l_shape_338m2_070,unseen,338.2,11,cpsat_8s,86.65,69.0,89.6,60.5,False,False,3101.33,12.7297,FEASIBLE,3409.83,9435.17,12845.0
+unseen_070,Unseen_medium_l_shape_338m2_070,unseen,338.2,11,cpsat_30s,86.65,69.0,89.6,60.5,False,False,3101.33,12.7297,FEASIBLE,3409.83,31435.81,34845.64
+unseen_070,Unseen_medium_l_shape_338m2_070,unseen,338.2,11,cpsat_60s,86.65,69.0,89.6,60.5,False,False,3101.33,12.7297,FEASIBLE,3409.83,61220.52,64630.35
+unseen_070,Unseen_medium_l_shape_338m2_070,unseen,338.2,11,highs_15s,90.63,70.0,92.9,67.3,False,False,2948.3628,4.1588,EXACT_MILP,3409.83,15218.84,18628.67
+unseen_070,Unseen_medium_l_shape_338m2_070,unseen,338.2,11,highs_60s,94.02,85.3,96.8,75.6,False,False,2947.8712,0.3831,EXACT_MILP,3409.83,60150.75,63560.58
+preset_cstore_lshape_chamfer_350m2,Chữ L vát góc 350 m²,preset,350.0,14,kpi_hybrid_face,90.38,83.6,94.7,92.5,False,False,,,HEURISTIC,4626.9,935.79,5562.69
+preset_cstore_lshape_chamfer_350m2,Chữ L vát góc 350 m²,preset,350.0,14,kpi_hybrid_dual,88.7,86.1,89.9,96.3,False,False,,,HEURISTIC,6585.79,826.44,7412.23
+preset_cstore_lshape_chamfer_350m2,Chữ L vát góc 350 m²,preset,350.0,14,cpsat_8s,83.04,44.8,88.5,81.0,False,False,3187.76,15.4183,FEASIBLE,4626.9,10342.91,14969.81
+preset_cstore_lshape_chamfer_350m2,Chữ L vát góc 350 m²,preset,350.0,14,cpsat_30s,87.42,53.1,96.6,96.0,False,False,3187.76,10.9611,FEASIBLE,4626.9,32373.14,37000.04
+preset_cstore_lshape_chamfer_350m2,Chữ L vát góc 350 m²,preset,350.0,14,cpsat_60s,88.23,53.9,98.3,93.9,False,False,3187.76,10.1328,FEASIBLE,4626.9,62533.32,67160.22
+preset_cstore_lshape_chamfer_350m2,Chữ L vát góc 350 m²,preset,350.0,14,highs_15s,92.02,65.0,99.5,97.4,False,False,3038.2719,1.6602,LP_FALLBACK,4626.9,29453.39,34080.29
+preset_cstore_lshape_chamfer_350m2,Chữ L vát góc 350 m²,preset,350.0,14,highs_60s,70.11,40.8,78.7,87.7,False,False,3036.7496,33.4119,EXACT_MILP,4626.9,60358.23,64985.13
+unseen_065,Unseen_medium_u_shape_358m2_065,unseen,358.0,11,kpi_hybrid_face,88.12,93.2,85.6,77.8,False,False,,,HEURISTIC,3730.42,422.81,4153.23
+unseen_065,Unseen_medium_u_shape_358m2_065,unseen,358.0,11,kpi_hybrid_dual,89.26,92.5,89.6,88.5,False,False,,,HEURISTIC,4961.78,738.5,5700.28
+unseen_065,Unseen_medium_u_shape_358m2_065,unseen,358.0,11,cpsat_8s,86.74,59.9,92.9,76.5,False,False,3516.25,12.2161,FEASIBLE,3730.42,9332.54,13062.96
+unseen_065,Unseen_medium_u_shape_358m2_065,unseen,358.0,11,cpsat_30s,87.77,68.7,92.2,77.4,False,False,3516.25,11.1718,FEASIBLE,3730.42,31338.04,35068.46
+unseen_065,Unseen_medium_u_shape_358m2_065,unseen,358.0,11,cpsat_60s,89.75,70.7,96.2,75.1,False,False,3516.25,9.1744,FEASIBLE,3730.42,61431.84,65162.26
+unseen_065,Unseen_medium_u_shape_358m2_065,unseen,358.0,11,highs_15s,69.57,54.8,66.7,64.1,False,False,3265.9003,31.9169,EXACT_MILP,3730.42,15254.4,18984.82
+unseen_065,Unseen_medium_u_shape_358m2_065,unseen,358.0,11,highs_60s,91.22,85.5,95.6,82.5,False,False,3263.2342,0.526,EXACT_MILP,3730.42,66509.62,70240.04
+preset_cstore_polygon12_360m2_5floors,Đa giác 12 cạnh 360 m²,preset,360.0,12,kpi_hybrid_face,87.49,92.8,82.4,88.4,False,False,,,HEURISTIC,5626.88,655.42,6282.3
+preset_cstore_polygon12_360m2_5floors,Đa giác 12 cạnh 360 m²,preset,360.0,12,kpi_hybrid_dual,86.92,94.2,81.2,87.2,False,False,,,HEURISTIC,7300.53,661.73,7962.26
+preset_cstore_polygon12_360m2_5floors,Đa giác 12 cạnh 360 m²,preset,360.0,12,cpsat_8s,84.28,55.6,91.8,83.6,False,False,2998.76,15.6361,FEASIBLE,5626.88,9997.04,15623.92
+preset_cstore_polygon12_360m2_5floors,Đa giác 12 cạnh 360 m²,preset,360.0,12,cpsat_30s,84.45,55.6,88.0,77.4,False,False,2998.76,15.4681,FEASIBLE,5626.88,31977.01,37603.89
+preset_cstore_polygon12_360m2_5floors,Đa giác 12 cạnh 360 m²,preset,360.0,12,cpsat_60s,88.21,66.4,94.4,87.6,False,False,2998.76,11.7013,FEASIBLE,5626.88,61731.25,67358.13
+preset_cstore_polygon12_360m2_5floors,Đa giác 12 cạnh 360 m²,preset,360.0,12,highs_15s,91.84,83.6,96.9,87.8,False,False,2789.2303,1.162,LP_FALLBACK,5626.88,19431.68,25058.56
+preset_cstore_polygon12_360m2_5floors,Đa giác 12 cạnh 360 m²,preset,360.0,12,highs_60s,91.73,87.2,93.2,91.7,False,False,2787.1068,1.2179,EXACT_MILP,5626.88,60233.42,65860.3
+unseen_055,Unseen_medium_trapezoid_384m2_055,unseen,383.6,12,kpi_hybrid_face,84.45,76.6,80.5,71.1,False,False,,,HEURISTIC,3585.93,596.0,4181.93
+unseen_055,Unseen_medium_trapezoid_384m2_055,unseen,383.6,12,kpi_hybrid_dual,87.31,87.7,84.3,83.1,False,False,,,HEURISTIC,4944.61,1271.32,6215.93
+unseen_055,Unseen_medium_trapezoid_384m2_055,unseen,383.6,12,cpsat_8s,79.21,41.1,91.4,70.0,False,False,3676.84,16.8709,FEASIBLE,3585.93,9656.07,13242.0
+unseen_055,Unseen_medium_trapezoid_384m2_055,unseen,383.6,12,cpsat_30s,80.17,50.4,85.0,63.5,False,False,3676.84,15.8616,FEASIBLE,3585.93,31462.2,35048.13
+unseen_055,Unseen_medium_trapezoid_384m2_055,unseen,383.6,12,cpsat_60s,80.17,50.4,85.0,63.5,False,False,3676.84,15.8616,FEASIBLE,3585.93,61490.74,65076.67
+unseen_055,Unseen_medium_trapezoid_384m2_055,unseen,383.6,12,highs_15s,80.35,52.4,90.7,71.9,False,False,3442.9903,11.0361,EXACT_MILP,3585.93,15367.12,18953.05
+unseen_055,Unseen_medium_trapezoid_384m2_055,unseen,383.6,12,highs_60s,88.66,66.5,97.9,74.7,False,False,3441.1844,0.5779,EXACT_MILP,3585.93,60188.03,63773.96
+unseen_067,Unseen_medium_chamfer_1_398m2_067,unseen,397.9,12,kpi_hybrid_face,82.75,70.4,80.9,75.1,False,False,,,HEURISTIC,3962.75,875.51,4838.26
+unseen_067,Unseen_medium_chamfer_1_398m2_067,unseen,397.9,12,kpi_hybrid_dual,85.17,83.8,83.6,81.0,False,False,,,HEURISTIC,6086.34,1080.14,7166.48
+unseen_067,Unseen_medium_chamfer_1_398m2_067,unseen,397.9,12,cpsat_8s,79.91,47.3,90.4,74.6,False,False,3665.7,14.1509,FEASIBLE,3962.75,9651.88,13614.63
+unseen_067,Unseen_medium_chamfer_1_398m2_067,unseen,397.9,12,cpsat_30s,84.03,51.3,94.6,72.9,False,False,3665.7,9.725,FEASIBLE,3962.75,31620.1,35582.85
+unseen_067,Unseen_medium_chamfer_1_398m2_067,unseen,397.9,12,cpsat_60s,84.5,54.4,94.4,76.6,False,False,3665.7,9.2179,FEASIBLE,3962.75,61619.86,65582.61
+unseen_067,Unseen_medium_chamfer_1_398m2_067,unseen,397.9,12,highs_15s,66.18,39.9,71.8,64.2,False,False,3457.8528,32.671,EXACT_MILP,3962.75,15523.8,19486.55
+unseen_067,Unseen_medium_chamfer_1_398m2_067,unseen,397.9,12,highs_60s,87.66,66.8,94.4,80.1,False,False,3455.8007,0.1389,EXACT_MILP,3962.75,60330.49,64293.24
+unseen_056,Unseen_medium_l_shape_420m2_056,unseen,420.5,13,kpi_hybrid_face,85.91,86.6,79.9,69.0,False,False,,,HEURISTIC,4714.1,1117.0,5831.1
+unseen_056,Unseen_medium_l_shape_420m2_056,unseen,420.5,13,kpi_hybrid_dual,88.24,86.6,87.8,87.1,False,False,,,HEURISTIC,6845.64,1535.28,8380.92
+unseen_056,Unseen_medium_l_shape_420m2_056,unseen,420.5,13,cpsat_8s,68.37,41.2,63.9,57.3,False,False,4335.83,30.8189,FEASIBLE,4714.1,9628.49,14342.59
+unseen_056,Unseen_medium_l_shape_420m2_056,unseen,420.5,13,cpsat_30s,84.09,50.6,88.8,66.7,False,False,4335.83,14.9109,FEASIBLE,4714.1,31620.09,36334.19
+unseen_056,Unseen_medium_l_shape_420m2_056,unseen,420.5,13,cpsat_60s,85.46,48.9,92.3,67.4,False,False,4335.83,13.5304,FEASIBLE,4714.1,61623.4,66337.5
+unseen_056,Unseen_medium_l_shape_420m2_056,unseen,420.5,13,highs_15s,79.25,56.2,85.0,60.5,False,False,4007.4784,15.2554,EXACT_MILP,4714.1,15671.8,20385.9
+unseen_056,Unseen_medium_l_shape_420m2_056,unseen,420.5,13,highs_60s,90.77,76.5,98.0,76.7,False,False,4004.2382,0.5522,EXACT_MILP,4714.1,76383.52,81097.62
+unseen_069,Unseen_medium_trapezoid_454m2_069,unseen,454.5,14,kpi_hybrid_face,86.41,88.9,89.2,72.8,False,False,,,HEURISTIC,4451.69,253.61,4705.3
+unseen_069,Unseen_medium_trapezoid_454m2_069,unseen,454.5,14,kpi_hybrid_dual,88.08,87.2,83.0,80.2,False,False,,,HEURISTIC,6573.45,1438.49,8011.94
+unseen_069,Unseen_medium_trapezoid_454m2_069,unseen,454.5,14,cpsat_8s,86.14,66.6,91.2,66.0,False,False,4339.88,12.4976,FEASIBLE,4451.69,8915.48,13367.17
+unseen_069,Unseen_medium_trapezoid_454m2_069,unseen,454.5,14,cpsat_30s,88.76,75.9,94.3,69.4,False,False,4339.88,9.8301,FEASIBLE,4451.69,30824.73,35276.42
+unseen_069,Unseen_medium_trapezoid_454m2_069,unseen,454.5,14,cpsat_60s,88.76,75.9,94.3,69.4,False,False,4339.88,9.8301,FEASIBLE,4451.69,60728.37,65180.06
+unseen_069,Unseen_medium_trapezoid_454m2_069,unseen,454.5,14,highs_15s,70.67,52.0,66.7,47.8,False,False,4025.6743,29.1997,EXACT_MILP,4451.69,15088.62,19540.31
+unseen_069,Unseen_medium_trapezoid_454m2_069,unseen,454.5,14,highs_60s,91.1,82.8,96.7,71.4,False,False,4024.6484,0.3183,EXACT_MILP,4451.69,60103.95,64555.64
+unseen_076,Unseen_medium_trapezoid_481m2_076,unseen,481.0,15,kpi_hybrid_face,84.09,82.2,80.3,62.7,False,False,,,HEURISTIC,5116.08,293.4,5409.48
+unseen_076,Unseen_medium_trapezoid_481m2_076,unseen,481.0,15,kpi_hybrid_dual,86.6,85.6,90.4,76.8,False,False,,,HEURISTIC,7587.05,1173.47,8760.52
+unseen_076,Unseen_medium_trapezoid_481m2_076,unseen,481.0,15,cpsat_8s,78.3,43.0,85.5,63.3,False,False,4613.01,19.0122,FEASIBLE,5116.08,8851.72,13967.8
+unseen_076,Unseen_medium_trapezoid_481m2_076,unseen,481.0,15,cpsat_30s,80.6,46.1,88.1,68.7,False,False,4613.01,16.6377,FEASIBLE,5116.08,30763.28,35879.36
+unseen_076,Unseen_medium_trapezoid_481m2_076,unseen,481.0,15,cpsat_60s,81.13,44.0,90.1,67.7,False,False,4613.01,16.0813,FEASIBLE,5116.08,60776.79,65892.87
+unseen_076,Unseen_medium_trapezoid_481m2_076,unseen,481.0,15,highs_15s,77.78,52.4,88.7,54.9,False,False,4293.7104,15.7026,EXACT_MILP,5116.08,15094.81,20210.89
+unseen_076,Unseen_medium_trapezoid_481m2_076,unseen,481.0,15,highs_60s,89.87,74.4,94.8,69.2,False,False,4290.0733,0.0467,EXACT_MILP,5116.08,60106.42,65222.5
+preset_cstore_25x20_500m2,Chữ nhật 500 m²,preset,500.0,16,kpi_hybrid_face,83.56,57.8,83.1,86.0,False,False,,,HEURISTIC,7918.39,950.73,8869.12
+preset_cstore_25x20_500m2,Chữ nhật 500 m²,preset,500.0,16,kpi_hybrid_dual,86.57,72.0,86.0,90.9,False,False,,,HEURISTIC,11329.73,1425.18,12754.91
+preset_cstore_25x20_500m2,Chữ nhật 500 m²,preset,500.0,16,cpsat_8s,80.45,43.1,82.7,89.4,False,False,4358.18,14.545,FEASIBLE,7918.39,10094.19,18012.58
+preset_cstore_25x20_500m2,Chữ nhật 500 m²,preset,500.0,16,cpsat_30s,80.45,43.1,82.7,89.4,False,False,4358.18,14.545,FEASIBLE,7918.39,32078.58,39996.97
+preset_cstore_25x20_500m2,Chữ nhật 500 m²,preset,500.0,16,cpsat_60s,84.61,46.3,93.2,88.0,False,False,4358.18,10.1258,FEASIBLE,7918.39,61933.1,69851.49
+preset_cstore_25x20_500m2,Chữ nhật 500 m²,preset,500.0,16,highs_15s,88.6,54.8,97.3,88.4,False,False,4132.7742,0.7637,LP_FALLBACK,7918.39,36858.42,44776.81
+preset_cstore_25x20_500m2,Chữ nhật 500 m²,preset,500.0,16,highs_60s,65.89,20.7,84.2,78.0,False,False,4131.0801,35.4355,EXACT_MILP,7918.39,60293.53,68211.92
+unseen_072,Unseen_medium_u_shape_510m2_072,unseen,510.5,15,kpi_hybrid_face,84.69,91.2,81.8,70.4,False,False,,,HEURISTIC,5629.55,376.43,6005.98
+unseen_072,Unseen_medium_u_shape_510m2_072,unseen,510.5,15,kpi_hybrid_dual,86.22,87.3,86.1,83.1,False,False,,,HEURISTIC,7775.43,489.49,8264.92
+unseen_072,Unseen_medium_u_shape_510m2_072,unseen,510.5,15,cpsat_8s,79.11,65.1,86.2,68.1,False,False,4861.73,19.7668,FEASIBLE,5629.55,9147.05,14776.6
+unseen_072,Unseen_medium_u_shape_510m2_072,unseen,510.5,15,cpsat_30s,84.81,56.6,90.6,64.8,False,False,4861.73,13.9888,FEASIBLE,5629.55,31130.91,36760.46
+unseen_072,Unseen_medium_u_shape_510m2_072,unseen,510.5,15,cpsat_60s,84.81,56.6,90.6,64.8,False,False,4861.73,13.9888,FEASIBLE,5629.55,61098.98,66728.53
+unseen_072,Unseen_medium_u_shape_510m2_072,unseen,510.5,15,highs_15s,84.13,57.5,93.6,55.8,False,False,4516.5193,8.8871,EXACT_MILP,5629.55,15464.48,21094.03
+unseen_072,Unseen_medium_u_shape_510m2_072,unseen,510.5,15,highs_60s,91.49,83.2,97.5,75.0,False,False,4514.3202,0.0787,EXACT_MILP,5629.55,60238.43,65867.98

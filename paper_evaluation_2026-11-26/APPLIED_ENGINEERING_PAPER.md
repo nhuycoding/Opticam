@@ -20,7 +20,7 @@ Across `51` exact **HiGHS MILP** instances, `OptiCam` achieves **`99.19%` (`Dev-
 
 ## 1. Introduction & Gap Analysis
 
-Retail loss-prevention engineering requires reconciling two competing optical planes under constrained hardware budgets:
+A 40-year systematic review and meta-analysis by `Piza et al. (2019)` [17] demonstrates that CCTV's crime-prevention effectiveness hinges on targeted, high-utility deployment rather than passive coverage alone. In retail settings, loss-prevention engineering therefore requires reconciling two competing optical planes under constrained hardware budgets:
 1. **Facial Identification Plane (`Z_face = 1.6 m`):** Chokepoints (POS counters, entry portals) must reach `>= 250 PPM` (**Identification** [1]) **above** waist-high counters (`elev ≈ 1.1 m`) and **over** `1.45 m` central gondolas where geometry permits.
 2. **Merchandise & Hand Plane (`Z_hand = 1.0 m`):** Narrow supermarket corridors (`0.6–2.4 m` gaps between `1.45–1.80 m` shelves) create severe **"Head-Only"** blind zones—locations where `1.6 m` human heads remain visible (`>= 25 PPM`), yet `1.0 m` hands concealing stock are occluded by neighboring shelving.
 
@@ -45,6 +45,8 @@ flowchart LR
 - **Gap 2 — Single-Threshold Spatial Coverage (`[5]`):** `Kim et al. (2019)` [5] uses contextual risk weights without separating DORI resolution tiers, placing cameras too far from cashiers to achieve `250 PPM`. **OptiCam** maps continuous distance into IEC 62676-4 piecewise DORI utility [1].
 - **Gap 3 — Soft vs. Compulsory Dual-Height Protection & Coarse-to-Fine Threshold Proof:** Prior thresholds (`95%` Red, `80%` Yellow) lacked unified `0 → 100% -> 1%` proofs on Yellow/Hand targets and left `1.0 m` un-gated in `Min-K`. The proposed formulation establishes `0 → 100% -> 1%` proofs for all three thresholds (`95% / 80% / 80%`) and elevates **`Tầm tay >= 80%`** to a compulsory KPI gate.
 - **Gap 4 — Combinatorial Collapse at `K = 20..100`:** Homogeneous pool budgets and un-bucketed profiles previously starved ceiling candidates at `K = 100` (`55` stacked corner cameras). Optical-class bucketing, `K >= 4` pool floors (`min(2000, max(240, 5K))`), checkerboard orientation phase staggering, and quadratic crowding repulsion distribute all `100` cameras cleanly across `2,000 m²`.
+
+More broadly, while survey work frames Optimal Camera Placement (OCP) through NP-complete Set Cover (`Kritter et al., 2019` [18]), and recent 3D formulations deploy voxel-grid MILP for overlapped retail ceilings (`Malhotra et al., 2022` [19]) or OpenBIM bi-level genetic algorithms (`Chen et al., 2023` [20]), none combine interactive sub-second budget-constrained submodular optimization with continuous CRAVED risk fields and compulsory dual-height (`1.6 m` face + `1.0 m` hand) DORI grading.
 
 ---
 
@@ -93,7 +95,7 @@ Free floor space is discretized at centers $(c_{x,j}, c_{y,j})$ spaced by step $
 
 Each obstacle $o$ induces a distance-decaying priority weight around its perimeter [13, 14]:
 $$w_o(d) = \begin{cases} W_{\max, o}, & d \le r_{0,o}, \\ 1 + (W_{\max, o} - 1)\left(1 - \dfrac{d - r_{0,o}}{R_o - r_{0,o}}\right), & r_{0,o} < d < R_o, \\ 1, & d \ge R_o, \end{cases}$$
-where baseline parameters are POS/entrance $(W_{\max} = 5.0,\, r_0 = 1.0\text{ m},\, R = 2.5\text{ m})$, shelves $(W_{\max} \in \{4.5, 3.0, 1.8\},\, r_0 = 1.0\text{ m},\, R = 2.0\text{ m})$, and partitions/columns $(W_{\max} = 1.0)$. For multi-tier shelves (`ShelfTierFolders` in [`craved.ts`](../frontend/src/core/craved.ts)), category risk derives from **16 goods profiles** rated on **Clarke's 6 CRAVED dimensions** `(C, R, A, V, E, D) ∈ {1..5}^6`, aggregating across occupied shelf tiers ($z_{\min}$–$z_{\max}$). Point weight $W_j$ equals $\max_o w_o(d(j, o))$ overridden by any manual priority brush strokes ($W \in \{5, 3, 1\}$), partitioning valid floor zones by **`RISK_RED_THRESHOLD = 4.0`** (Red) and **`RISK_YELLOW_THRESHOLD = 2.0`** (Yellow).
+where baseline parameters are POS/entrance $(W_{\max} = 5.0,\, r_0 = 1.0\text{ m},\, R = 2.5\text{ m})$, shelves $(W_{\max} \in \{4.5, 3.0, 1.8\},\, r_0 = 1.0\text{ m},\, R = 2.0\text{ m})$, and partitions/columns $(W_{\max} = 1.0)$. For multi-tier shelves (`ShelfTierFolders` in [`craved.ts`](../frontend/src/core/craved.ts)), category risk derives from **16 goods profiles** rated on **Clarke's 6 CRAVED dimensions** `(C, R, A, V, E, D) ∈ {1..5}^6` [13]—consistent with empirical FMCG supermarket shoplifting validation of CRAVED risk tiers (`Smith, 2018` [21], highlighting cosmetics and small high-value goods)—aggregating across occupied shelf tiers ($z_{\min}$–$z_{\max}$). Point weight $W_j$ equals $\max_o w_o(d(j, o))$ overridden by any manual priority brush strokes ($W \in \{5, 3, 1\}$), partitioning valid floor zones by **`RISK_RED_THRESHOLD = 4.0`** (Red) and **`RISK_YELLOW_THRESHOLD = 2.0`** (Yellow).
 
 ### 3.2 3D Pinhole Projection & Shared-XY Dual-Height Ray-AABB Check
 Given candidate camera $c$ at $(x_c, y_c, H_c)$ with pan $\psi$, tilt $\theta$, horizontal resolution $\text{res}$, horizontal FOV $\phi_h$, $16:9$ vertical FOV $\phi_v = 2\arctan(\tan(\phi_h/2)/(16/9))$, and range $r_{\max}$, target point $(x_j, y_j, Z)$ at plane height $Z \in \{Z_{\text{face}} = 1.6\text{ m},\, Z_{\text{hand}} = 1.0\text{ m}\}$ satisfies:
@@ -239,9 +241,10 @@ Across **5 independent cohorts** (`50` stores each), the **Proposed Multi-Scale 
 
 ## 7. Engineering Limitations & Threats to Validity
 
-1. **Optical & Photometric Simplifications:** Horizontal PPM follows rectilinear pinhole geometry (`2 * d * tan(fov/2)`) without radial lens barrel distortion (`fisheye`), motion blur, IR night reflection, backlight dynamic range, or H.264/H.265 compression artifacts.
-2. **Static Occupant Modeling:** Human figures (`PERSON-01..N`) participate as occluders inside the 3D WebGL depth-atlas overlay (`ObservationMaterials.ts`) and 4-region inspection, but do not act as dynamic walking blockers inside the 2D `kpi_hybrid` placement objective.
-3. **Synthetic Multi-Scale Generation vs. Field Theft Logs:** Unseen cohorts (`50` + `250` stores) preserve Vietnamese/SEA retail spatial proportions [15], while CRAVED theft weights [13] follow AHP expert elicitation (`CR = 0.0066`) [14] rather than store-specific POS shrinkage ledgers; a clean AHP field survey kit (`ahp_survey_template.csv`) is bundled for empirical site calibration.
+1. **Optical & Photometric Simplifications:** Horizontal PPM follows rectilinear pinhole geometry (`2 * d * tan(fov/2)`) without radial lens barrel distortion (`fisheye`), motion blur, IR night reflection, backlight dynamic range, or H.264/H.265 compression artifacts. Additionally, OptiCam targets the widely deployed **IEC 62676-4:2014** DORI baseline (`250 PPM` Identification) [1], whereas **IEC 62676-4:2025 (Ed. 2.0)** [15] introduces a 7-tier OODPCVS scale elevating positive validation to `500 PPM`—a drop-in threshold preset for future releases. Finally, nominal horizontal PPM does not yet penalize severe downward mount tilt, which future work can model via **ISO/IEC 29794-5:2025 (OFIQ)** [16] head-pose (pitch/yaw/roll) face-image quality degradation.
+2. **Static Occupant Modeling:** Human figures (`PERSON-01..N`) participate as occluders inside the 3D WebGL depth-atlas overlay (`ObservationMaterials.ts`) and 4-region inspection, but do not act as dynamic walking blockers inside the 2D `kpi_hybrid` placement objective; future multi-view ($k$-coverage) extensions can incorporate probabilistic dynamic/self-occlusion metrics (`Chen & Davis, 2008` [23]) to guard high-traffic aisles against shopper-to-shopper occlusion.
+3. **Synthetic Multi-Scale Generation vs. Field Theft Logs:** Unseen cohorts (`50` + `250` stores) are synthetic multi-scale benchmark layouts parameterized from typical Vietnamese/SEA convenience-store and supermarket dimensions, while CRAVED theft weights [13]—empirically corroborated on supermarket FMCG shrinkage by Smith (2018) [21]—follow AHP expert elicitation (`CR = 0.0066`) [14] rather than store-specific POS shrinkage ledgers; a clean AHP field survey kit (`ahp_survey_template.csv`) is bundled for empirical site calibration.
+4. **Hypermarket Scalability Beyond `K = 100`:** While `kpi_hybrid` solves `K = 100` on `2,000 m²` in `1,059 ms`, scaling to larger multi-floor hypermarkets can adopt Lazy Greedy (CELF) acceleration (`Minoux, 1978` [22]) to cut marginal-gain evaluations by an order of magnitude without altering the greedy selection.
 
 ---
 
@@ -256,20 +259,28 @@ All scripts, datasets, statistical logs, and production modules are versioned in
 
 ## References
 
-All external standards, algorithms, statistical proofs, and retail design sources match [`REFERENCES.md`](../REFERENCES.md) exactly:
+All external standards, algorithms, statistical proofs, and supporting literature match [`REFERENCES.md`](../REFERENCES.md) exactly:
 
-1. **IEC 62676-4:2014.** *Video surveillance systems for use in security applications — Part 4: Application guidelines.* International Electrotechnical Commission (2014).
+1. **IEC 62676-4:2014.** *Video surveillance systems for use in security applications — Part 4: Application guidelines.* International Electrotechnical Commission (2014) *(superseded by IEC 62676-4:2025 Ed. 2.0; 2014 DORI baseline retained)*.
 2. **Erdem, U. M., & Sclaroff, S. (2006).** *Automated camera layout to satisfy task-specific and floor plan-specific coverage requirements.* Computer Vision and Image Understanding, 103(3), 156–169.
 3. **Yao, Y., Chen, C.-H., Abidi, B., Page, D., Koschan, A., & Abidi, M. (2010).** *Can You See Me Now? Sensor Positioning for Automated and Persistent Surveillance.* IEEE Trans. Systems, Man, and Cybernetics—Part B, 40(1), 101–115.
-4. **Wang, Z., Wang, S., & Xu, M. (2013).** *A Sparse Representation-Based Deployment Method for Optimizing the Observation Quality of Camera Networks.* Sensors, 13(9), 11453–11473.
+4. **Wang, C., Qi, F., Shi, G., & Wang, X. (2013).** *A Sparse Representation-Based Deployment Method for Optimizing the Observation Quality of Camera Networks.* Sensors, 13(9), 11453–11475.
 5. **Kim, J., Ham, Y., Chung, Y., & Chi, S. (2019).** *Systematic Camera Placement Framework for Operation-Level Visual Monitoring on Construction Jobsites.* ASCE Journal of Construction Engineering and Management, 145(4), 04019019.
-6. **Aziz, A., et al. (2024).** *BIM-Based Framework for Optimization of CCTV Surveillance in Buildings.* Journal of Information Technology in Construction (ITcon), Vol. 29, 894–913.
+6. **Aziz, T., et al. (2024).** *BIM-Based Framework for Optimization of CCTV Surveillance in Buildings.* Journal of Information Technology in Construction (ITcon), Vol. 29, 894–913.
 7. **Nemhauser, G. L., Wolsey, L. A., & Fisher, M. L. (1978).** *An analysis of approximations for maximizing submodular set functions—I.* Mathematical Programming, 14(1), 265–294.
 8. **Filmus, Y., & Ward, J. (2014).** *Monotone Submodular Maximization over a Matroid via Non-Oblivious Local Search.* SIAM Journal on Computing, 43(2), 514–542.
-9. **Satopaa, V., Albrecht, J., Irwin, D., & Raghavan, B. (2011).** *Finding a "Kneedle" in a Haystack: Detecting Knee Points in System Behavior.* IEEE ICDCSW, 166–171.
+9. **Satopää, V., Albrecht, J., Irwin, D., & Raghavan, B. (2011).** *Finding a "Kneedle" in a Haystack: Detecting Knee Points in System Behavior.* IEEE ICDCSW, 166–171.
 10. **Roache, P. J. (1994 / 1997).** *Perspective: A Method for Uniform Reporting of Grid Refinement Studies.* J. Fluids Engineering, 116(3), 405–413; and *Annual Review of Fluid Mechanics*, 29, 123–160.
 11. **Lakens, D. (2017).** *Equivalence Tests: A Practical Primer for t Tests, Correlations, and Meta-Analyses.* Social Psychological and Personality Science, 8(4), 355–362.
 12. **Saltelli, A., et al. (2010).** *Variance based sensitivity analysis of model output. Design and estimator for the total sensitivity index.* Computer Physics Communications, 181(2), 259–270.
 13. **Clarke, R. V. (1999).** *Hot Products: Understanding, Anticipating and Reducing Demand for Stolen Goods.* Police Research Series Paper 112, Home Office, London.
 14. **Saaty, T. L. (1980 / 2008).** *The Analytic Hierarchy Process.* McGraw-Hill (1980); Int. J. Services Sciences, 1(1), 83–98 (2008).
-15. **Vietnamese Retail Store Design Conventions (`VN 01`–`VN 15`):** Standard zone proportions, front-entrance POS/F&B integration, `1.2–1.5 m` main aisles, `1.45 m` central gondolas, and vertical rear coolers synthesized across Circle K, GS25, WinMart+, Long Châu/Pharmacity, and `5×12 m` / `5×15 m` Vietnamese *nhà ống* formats.
+15. **IEC 62676-4:2025 (Ed. 2.0).** *Video surveillance systems for use in security applications — Part 4: Application guidelines.* International Electrotechnical Commission (Oct 2025).
+16. **ISO/IEC 29794-5:2025.** *Information technology — Biometric sample quality — Part 5: Face image data* (with OFIQ reference implementation). International Organization for Standardization / IEC (Apr 2025).
+17. **Piza, E. L., Welsh, B. C., Farrington, D. P., & Thomas, A. L. (2019).** *CCTV surveillance for crime prevention: A 40-year systematic review with meta-analysis.* Criminology & Public Policy, 18(1), 135–159. DOI: `10.1111/1745-9133.12419`.
+18. **Kritter, J., Brévilliers, M., Lepagnot, J., & Idoumghar, L. (2019).** *On the optimal placement of cameras for surveillance and the underlying set cover problem.* Applied Soft Computing, 74, 133–153. DOI: `10.1016/j.asoc.2018.10.025`.
+19. **Malhotra, A., Singh, D., Dadlani, T., & Morales, L. Y. (2022).** *Optimizing Camera Placements for Overlapped Coverage with 3D Camera Projections.* Proc. IEEE International Conference on Robotics and Automation (ICRA 2022). DOI: `10.48550/arXiv.2203.10479`.
+20. **Chen, Z., Lai, Z., Song, C., Zhang, X., & Cheng, J. C. P. (2023).** *Smart camera placement for building surveillance using OpenBIM and an efficient Bi-level optimization approach.* Journal of Building Engineering, 77, 107257. DOI: `10.1016/j.jobe.2023.107257`.
+21. **Smith, B. T. (2018).** *Understanding shoplifting of fast-moving consumer goods: An application of the CRAVED model.* Security Journal, 31(2), 428–450. DOI: `10.1057/s41284-017-0108-z`.
+22. **Minoux, M. (1978).** *Accelerated greedy algorithms for maximizing submodular set functions.* In J. Stoer (Ed.), Optimization Techniques, Lecture Notes in Control and Information Sciences (LNCIS), Vol. 7, pp. 234–243, Springer. DOI: `10.1007/BFb0006528`.
+23. **Chen, X., & Davis, J. (2008).** *An Occlusion Metric for Selecting Robust Camera Configurations.* Machine Vision and Applications, 19(4), 217–222. DOI: `10.1007/s00138-007-0094-y`.

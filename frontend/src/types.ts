@@ -114,6 +114,15 @@ export interface RoomZone {
   doriTarget?: RoomDoriTarget;
 }
 
+export interface WallWindow {
+  id: string;
+  x1: number; y1: number;
+  x2: number; y2: number;
+  sillM?: number;
+  heightM?: number;
+  label?: string;
+}
+
 export interface Layout {
   version: string; name: string;
   widthM: number; heightM: number; gridM: number; pixelsPerMeter: number;
@@ -124,6 +133,7 @@ export interface Layout {
   optimization?: { algorithm: OptimizationAlgorithm; mounts: 'wall' | 'mixed' | 'ceiling'; dualHeight?: boolean; handTarget?: number };
   floorPolygon?: [number, number][];
   rooms?: RoomZone[];
+  windows?: WallWindow[];
   description?: string;
   designNotes?: string[];
   walkways?: { label: string; points: [number, number][] }[];

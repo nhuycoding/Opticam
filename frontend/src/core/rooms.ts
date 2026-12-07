@@ -255,6 +255,32 @@ function simplifyCollinearAndShort(poly: [number, number][]): [number, number][]
   return res.length >= 3 ? res : poly;
 }
 
+function simplifyDouglasPeuckerClosed(poly: [number, number][], eps: number): [number, number][] {
+  if (poly.length <= 4) return poly;
+  const dp = (pts: [number, number][]): [number, number][] => {
+    if (pts.length <= 2) return pts;
+    const [ax, ay] = pts[0], [bx, by] = pts[pts.length - 1];
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+    let maxD = -1, idx = -1;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [px, py] = pts[i];
+      const d = len > 1e-9 ? Math.abs(dy * (px - ax) - dx * (py - ay)) / len : Math.hypot(px - ax, py - ay);
+      if (d > maxD) { maxD = d; idx = i; }
+    }
+    if (maxD > eps && idx > 0) {
+      const left = dp(pts.slice(0, idx + 1));
+      const right = dp(pts.slice(idx));
+      return [...left.slice(0, -1), ...right];
+    }
+    return [pts[0], pts[pts.length - 1]];
+  };
+  const mid = Math.floor(poly.length / 2);
+  const firstHalf = dp([...poly.slice(0, mid + 1)]);
+  const secondHalf = dp([...poly.slice(mid), poly[0]]);
+  const combined = [...firstHalf.slice(0, -1), ...secondHalf.slice(0, -1)];
+  return combined.length >= 3 ? combined : poly;
+}
+
 export function mergeRooms(primary: RoomZone, secondary: RoomZone): RoomZone {
   const allPts = [...primary.polygon, ...secondary.polygon];
   const xs = allPts.map((p) => p[0]);
@@ -322,7 +348,17 @@ export function mergeRooms(primary: RoomZone, secondary: RoomZone): RoomZone {
     }
   }
 
-  const finalPoly = bestLoop.length >= 3 ? bestLoop : convexHull(allPts);
+  let finalPoly = bestLoop.length >= 3 ? bestLoop : convexHull(allPts);
+  if (finalPoly.length > 32) {
+    for (const eps of [0.02, 0.05, 0.1, 0.2, 0.4, 0.8]) {
+      const cand = simplifyDouglasPeuckerClosed(finalPoly, eps);
+      if (cand.length >= 3 && cand.length <= 32) { finalPoly = cand; break; }
+    }
+    if (finalPoly.length > 32) {
+      const step = finalPoly.length / 32;
+      finalPoly = Array.from({ length: 32 }, (_, i) => finalPoly[Math.floor(i * step)]);
+    }
+  }
   const keepMon = primary.monitor || secondary.monitor;
   return {
     ...primary,

@@ -3,6 +3,7 @@ import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import type { Camera } from '../types';
 import { cameraNumber, cameraMount } from '../core/camera';
 import type { Selection } from './canvas/shared';
+import { CameraFovCompass } from './motion/OpticalGraphics';
 
 export function CameraSchedule({ cameras, selected, onSelect }: {
   cameras: Camera[]; selected: Selection; onSelect: (selection: Selection) => void;
@@ -59,6 +60,7 @@ export function CameraSchedule({ cameras, selected, onSelect }: {
               <span className="camera-schedule-spec">{cameraMount(camera) === 'ceiling' ? 'Trần' : 'Tường'} · FOV {camera.fov}° · H {Number(camera.height.toFixed(2))} m</span>
               {camera.target && <span className="camera-schedule-target" title={camera.target}>{camera.target}</span>}
             </span>
+            <CameraFovCompass size={26} pan={camera.pan} fov={camera.fov} mount={cameraMount(camera)} active={active} />
           </button>;
         })}
         {!cameras.length && <p className="camera-schedule-empty">Chưa có camera trên mặt bằng.</p>}

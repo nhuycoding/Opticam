@@ -1,5 +1,6 @@
 import type { Layout } from '../types';
 import { useEffect, useState } from 'react';
+import { OpticalPipelineCard } from './motion/OpticalGraphics';
 
 export const CAMERA_OPTIMIZATION_FORM = 'camera-optimization';
 
@@ -21,6 +22,13 @@ export function CameraCountOptimizer({
   onOptimize,
   onInvalid,
   disabled,
+  redPct = 0,
+  yellowPct = 0,
+  handPct = 0,
+  currentCams = 0,
+  areaM2 = 0,
+  widthM = 0,
+  heightM = 0,
   floorAllocations,
   onFloorBudgetChange,
   onResetFloorBudgets,
@@ -30,6 +38,7 @@ export function CameraCountOptimizer({
   onOptimize: (count: number) => void | Promise<void>; onMinimize?: () => void | Promise<void>;
   onInvalid: () => void; disabled: boolean;
   redPct?: number; yellowPct?: number; handPct?: number; currentCams?: number;
+  areaM2?: number; widthM?: number; heightM?: number;
   floorAllocations?: FloorBudgetAllocation[];
   onFloorBudgetChange?: (floorIndex: number, count: number) => void;
   onResetFloorBudgets?: () => void;
@@ -45,6 +54,17 @@ export function CameraCountOptimizer({
   };
   return <form id={CAMERA_OPTIMIZATION_FORM} className="panel custom-camera-count" data-tour="camera-optimizer" onSubmit={event => { event.preventDefault(); return optimize(); }}>
     <h3>Thiết lập tối ưu</h3>
+    <OpticalPipelineCard
+      variant="compact"
+      areaM2={areaM2}
+      widthM={widthM}
+      heightM={heightM}
+      cameraCount={currentCams}
+      highRiskCount={count}
+      redPct={redPct}
+      yellowPct={yellowPct}
+      handPct={handPct}
+    />
     <div className="field">
       <span>Vị trí cho phép tối ưu</span>
       <div className="segmented-pills segmented-3" role="group" aria-label="Vị trí cho phép tối ưu">
@@ -73,8 +93,7 @@ export function CameraCountOptimizer({
             const count = parse(value);
             if (count !== null) onCountChange(count);
           }} />
-        <button type="submit" form={CAMERA_OPTIMIZATION_FORM} disabled={disabled}
-          style={{ whiteSpace: 'nowrap', minHeight: 38, paddingInline: 12, background: '#f1efe6', border: '1px solid #cfcbb8', color: '#3f574e', fontWeight: 600, borderRadius: 'var(--radius-xs)' }}>
+        <button type="submit" form={CAMERA_OPTIMIZATION_FORM} disabled={disabled} className="btn-secondary-accent">
           Tối ưu theo số cam
         </button>
       </div>

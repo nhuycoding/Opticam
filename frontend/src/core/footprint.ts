@@ -45,7 +45,24 @@ export function segmentInFloor(a: Pt, b: Pt, polygon: Pt[]): boolean {
 export function footprintFits(obstacle: Obstacle, polygon?: Pt[]): boolean {
   if (!polygon) return true;
   const points = obsPoly(obstacle);
-  return points.every((point, i) => segmentInFloor(point, points[(i + 1) % points.length], polygon)) && pointInFloor([obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2], polygon);
+  if (!points.every((point, i) => segmentInFloor(point, points[(i + 1) % points.length], polygon))) return false;
+  if (obstacle.polygon && obstacle.polygon.length >= 3) {
+    const aabbMid: Pt = [obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2];
+    if (pointInFloor(aabbMid, points)) return pointInFloor(aabbMid, polygon);
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i], b = points[(i + 1) % points.length];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 1e-6) continue;
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      const nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
+      const p1: Pt = [mx + nx * 1e-3, my + ny * 1e-3];
+      const p2: Pt = [mx - nx * 1e-3, my - ny * 1e-3];
+      const insidePt = pointInFloor(p1, points) ? p1 : pointInFloor(p2, points) ? p2 : null;
+      if (insidePt) return pointInFloor(insidePt, polygon);
+    }
+    return pointInFloor(points[0], polygon);
+  }
+  return pointInFloor([obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2], polygon);
 }
 
 export function floorArea(layout: Pick<Layout, 'widthM' | 'heightM' | 'floorPolygon'>): number {
@@ -86,7 +103,7 @@ export function snapToBoundary(point: Pt, polygon: Pt[], step: number): Pt {
 
 export function validateFloorPolygon(raw: unknown, width: number, height: number): Pt[] | undefined {
   if (raw === undefined) return undefined;
-  if (!Array.isArray(raw) || raw.length < 3 || raw.length > 32 || raw.some(p => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite) || p[0] < 0 || p[1] < 0 || p[0] > width || p[1] > height)) throw new Error('Đường bao cần 3–32 đỉnh nằm trong kích thước mặt bằng.');
+  if (!Array.isArray(raw) || raw.length < 3 || raw.length > 64 || raw.some(p => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite) || p[0] < 0 || p[1] < 0 || p[0] > width || p[1] > height)) throw new Error('Đường bao cần 3–64 đỉnh nằm trong kích thước mặt bằng.');
   const polygon = raw as Pt[];
   const orient = (a: Pt, b: Pt, c: Pt) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
   for (let i = 0; i < polygon.length; i++) {
@@ -151,6 +168,11 @@ function wallAndPartitionSegments(outline: Pt[], obstacles?: Obstacle[]): [Pt, P
   const segs: [Pt, Pt][] = outline.map((a, i) => [a, outline[(i + 1) % outline.length]]);
   for (const o of obstacles ?? []) {
     if (o.fixture !== 'partition') continue;
+    if (o.polygon && o.polygon.length >= 3) {
+      const poly = obsPoly(o);
+      for (let i = 0; i < poly.length; i++) segs.push([poly[i], poly[(i + 1) % poly.length]]);
+      continue;
+    }
     const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
     const ang = (o.angle * Math.PI) / 180;
     const cos = Math.cos(ang), sin = Math.sin(ang);

@@ -19,23 +19,92 @@ export function rectPoly(cx: number, cy: number, w: number, h: number, angDeg: n
     ([dx, dy]) => [cx + dx * c - dy * s, cy + dx * s + dy * c] as Pt
   );
 }
-export const obsPoly = (o: Obstacle): Pt[] => rectPoly(...center(o), o.w, o.h, o.angle);
+export const obsPoly = (o: Obstacle): Pt[] =>
+  o.polygon && o.polygon.length >= 3 ? worldObsPoly(o) : rectPoly(...center(o), o.w, o.h, o.angle);
 export const obstacleFitsRoom = (o: Obstacle, width: number, height: number): boolean =>
   obsPoly(o).every(([x, y]) => x >= -0.011 && y >= -0.011 && x <= width + 0.011 && y <= height + 0.011);
 
-/** Separating Axis Theorem — chỉ coi là va chạm khi chồng lấn thật (chạm cạnh vẫn hợp lệ). */
-export function satCollide(a: Pt[], b: Pt[]): boolean {
-  for (const poly of [a, b]) {
-    for (let i = 0; i < poly.length; i++) {
-      const p = poly[i], q = poly[(i + 1) % poly.length];
-      const len = Math.hypot(q[1] - p[1], q[0] - p[0]);
-      if (len === 0) continue;
-      const ax = -(q[1] - p[1]) / len, ay = (q[0] - p[0]) / len;
-      const pa = a.map((v) => v[0] * ax + v[1] * ay), pb = b.map((v) => v[0] * ax + v[1] * ay);
-      if (Math.max(...pa) <= Math.min(...pb) + 1e-9 || Math.max(...pb) <= Math.min(...pa) + 1e-9) return false;
+function distPointToPolyEdges(px: number, py: number, poly: Pt[]): number {
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
+    const vx = bx - ax, vy = by - ay, len2 = vx * vx + vy * vy;
+    const t = len2 > 1e-12 ? clamp(((px - ax) * vx + (py - ay) * vy) / len2, 0, 1) : 0;
+    best = Math.min(best, Math.hypot(px - (ax + t * vx), py - (ay + t * vy)));
+  }
+  return best;
+}
+
+function isConvexPoly(poly: Pt[]): boolean {
+  if (poly.length < 3) return false;
+  let sign = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], c = poly[(i + 2) % poly.length];
+    const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(cr) > 1e-9) {
+      const s = cr > 0 ? 1 : -1;
+      if (sign === 0) sign = s;
+      else if (sign !== s) return false;
     }
   }
-  return true;
+  return sign !== 0;
+}
+
+/** Polygon collision detection (fast SAT for convex quads + exact crossing & strict interior overlap for arbitrary/concave polygons; touching edges remain valid). */
+export function satCollide(a: Pt[], b: Pt[]): boolean {
+  if (a.length < 3 || b.length < 3) return false;
+  let minAx = Infinity, maxAx = -Infinity, minAy = Infinity, maxAy = -Infinity;
+  for (const [x, y] of a) {
+    if (x < minAx) minAx = x; if (x > maxAx) maxAx = x;
+    if (y < minAy) minAy = y; if (y > maxAy) maxAy = y;
+  }
+  let minBx = Infinity, maxBx = -Infinity, minBy = Infinity, maxBy = -Infinity;
+  for (const [x, y] of b) {
+    if (x < minBx) minBx = x; if (x > maxBx) maxBx = x;
+    if (y < minBy) minBy = y; if (y > maxBy) maxBy = y;
+  }
+  if (maxAx <= minBx + 1e-9 || maxBx <= minAx + 1e-9 || maxAy <= minBy + 1e-9 || maxBy <= minAy + 1e-9) return false;
+
+  if (a.length <= 4 && b.length <= 4 && isConvexPoly(a) && isConvexPoly(b)) {
+    for (const poly of [a, b]) {
+      for (let i = 0; i < poly.length; i++) {
+        const p = poly[i], q = poly[(i + 1) % poly.length];
+        const len = Math.hypot(q[1] - p[1], q[0] - p[0]);
+        if (len === 0) continue;
+        const ax = -(q[1] - p[1]) / len, ay = (q[0] - p[0]) / len;
+        const pa = a.map((v) => v[0] * ax + v[1] * ay), pb = b.map((v) => v[0] * ax + v[1] * ay);
+        if (Math.max(...pa) <= Math.min(...pb) + 1e-9 || Math.max(...pb) <= Math.min(...pa) + 1e-9) return false;
+      }
+    }
+    return true;
+  }
+
+  // Concave / general polygon intersection: strict edge crossings or strict interior probe containment
+  for (let i = 0; i < a.length; i++) {
+    const a0 = a[i], a1 = a[(i + 1) % a.length];
+    for (let j = 0; j < b.length; j++) {
+      const b0 = b[j], b1 = b[(j + 1) % b.length];
+      if (cross(b0, b1, a0) * cross(b0, b1, a1) < -1e-9 && cross(a0, a1, b0) * cross(a0, a1, b1) < -1e-9) return true;
+    }
+  }
+  const strictlyInside = (pt: Pt, poly: Pt[]) => pointInPolyLocal(pt[0], pt[1], poly) && distPointToPolyEdges(pt[0], pt[1], poly) > 1e-5;
+  for (const pt of a) if (strictlyInside(pt, b)) return true;
+  for (const pt of b) if (strictlyInside(pt, a)) return true;
+  const edgeProbes = (src: Pt[], dst: Pt[]) => {
+    for (let i = 0; i < src.length; i++) {
+      const p0 = src[i], p1 = src[(i + 1) % src.length];
+      const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      if (len < 1e-6) continue;
+      const mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2;
+      const nx = -(p1[1] - p0[1]) / len, ny = (p1[0] - p0[0]) / len;
+      const s1: Pt = [mx + nx * 1e-4, my + ny * 1e-4];
+      const s2: Pt = [mx - nx * 1e-4, my - ny * 1e-4];
+      const probe = pointInPolyLocal(s1[0], s1[1], src) ? s1 : pointInPolyLocal(s2[0], s2[1], src) ? s2 : null;
+      if (probe && strictlyInside(probe, dst)) return true;
+    }
+    return false;
+  };
+  return edgeProbes(a, b) || edgeProbes(b, a);
 }
 
 /** Khoảng cách từ điểm tới hình chữ nhật xoay (0 nếu nằm trong). */
@@ -153,11 +222,13 @@ export function placeObstacle(o: Obstacle, cx: number, cy: number, W: number, H:
   if (o.type === 'entrance') {
     const len = Math.max(o.w, o.h), th = Math.min(o.w, o.h);
     const dT = cy, dB = H - cy, dL = cx, dR = W - cx, m = Math.min(dT, dB, dL, dR);
-    const horiz = m === dT || m === dB;
-    const along = (v: number, size: number, max: number) => clamp(snap(clamp(v, size / 2, max - size / 2), g), size / 2, max - size / 2);
-    const ncx = horiz ? along(cx, len, W) : m === dL ? th / 2 : W - th / 2;
-    const ncy = horiz ? (m === dT ? th / 2 : H - th / 2) : along(cy, len, H);
-    return { ...o, w: len, h: th, angle: horiz ? 0 : 90, x: round2(ncx - len / 2), y: round2(ncy - th / 2) };
+    if (m <= Math.max(0.45, th)) {
+      const horiz = m === dT || m === dB;
+      const along = (v: number, size: number, max: number) => clamp(snap(clamp(v, size / 2, max - size / 2), g), size / 2, max - size / 2);
+      const ncx = horiz ? along(cx, len, W) : m === dL ? th / 2 : W - th / 2;
+      const ncy = horiz ? (m === dT ? th / 2 : H - th / 2) : along(cy, len, H);
+      return { ...o, w: len, h: th, angle: horiz ? 0 : 90, x: round2(ncx - len / 2), y: round2(ncy - th / 2) };
+    }
   }
   const r = rad(o.angle);
   const ex = (o.w / 2) * Math.abs(Math.cos(r)) + (o.h / 2) * Math.abs(Math.sin(r));

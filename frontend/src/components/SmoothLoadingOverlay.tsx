@@ -1,5 +1,6 @@
 import { Check, X } from 'lucide-react';
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { OpticalScanRadar } from './motion/OpticalGraphics';
 
 export type LoadingSlot = 'opt' | 'switch' | 'eval' | 'dori-floors' | 'export' | 'canvas25d';
 export interface LoadingPayload {
@@ -322,7 +323,7 @@ export const SmoothProgressView = memo(function SmoothProgressView({
       )}
       <div className="opt-hud-body">
         <div className="opt-hud-callout">
-          <i className="opt-hud-dot" aria-hidden="true" />
+          <OpticalScanRadar active phase="load" />
           <span ref={textRef} className="opt-hud-msg">
             {showIndeterminate ? label : `${label} ${Math.round(initialPct)}%`}
           </span>
@@ -441,7 +442,7 @@ export const SmoothLoadingOverlay = memo(function SmoothLoadingOverlay({
       )}
       <div className="opt-hud-body">
         <div className="opt-hud-callout">
-          <i className="opt-hud-dot" aria-hidden="true" />
+          <OpticalScanRadar active phase="load" />
           <span ref={textRef} className="opt-hud-msg">
             {active.indeterminate ? active.label : `${active.label} ${Math.round(initialPct)}%`}
           </span>

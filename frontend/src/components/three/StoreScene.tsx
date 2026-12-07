@@ -605,10 +605,30 @@ function Wall({ segment, height, cutaway, fullBright, hideShadowStrip, wallTex }
           <Block size={[length, Math.max(0.06, height - 2.4), 0.12]} at={[0, 2.4 + Math.max(0.06, height - 2.4) / 2, 0]} color={wallTex ? '#f3f1e7' : '#e1dfd3'} map={wallTex} roughness={0.86} />
           <Block size={[length + 0.02, 0.045, 0.14]} at={[0, 2.4, 0]} color="#6c7a74" roughness={0.38} metalness={0.42} />
         </>
-        : <>
-          <Block size={[length + 0.015, height - 0.135, 0.12]} at={[0, (height + 0.135) / 2, 0]} color={wallTex ? '#f8f6ed' : '#e8e5d9'} map={wallTex} roughness={0.86} />
-          <Block size={[length + 0.028, 0.048, 0.156]} at={[0, height, 0]} color="#c2bfb0" roughness={0.62} metalness={0.08} />
-        </>}
+        : segment.window
+          ? (() => {
+            const sillH = Math.max(0.14, Math.min(height - 0.6, segment.window.sillM));
+            const winH = Math.max(0.4, Math.min(height - sillH - 0.12, segment.window.heightM));
+            const headBase = sillH + winH;
+            const headH = Math.max(0.06, height - headBase);
+            return <>
+              {sillH > 0.14 && (
+                <Block size={[length + 0.015, sillH - 0.135, 0.12]} at={[0, 0.135 + (sillH - 0.135) / 2, 0]} color={wallTex ? '#f8f6ed' : '#e8e5d9'} map={wallTex} roughness={0.86} />
+              )}
+              <Block size={[length + 0.02, 0.045, 0.145]} at={[0, sillH, 0]} color="#6c7a74" roughness={0.38} metalness={0.42} />
+              <Block size={[length + 0.02, 0.045, 0.145]} at={[0, headBase, 0]} color="#6c7a74" roughness={0.38} metalness={0.42} />
+              <mesh position={[0, sillH + winH / 2, 0]} raycast={() => {}}>
+                <boxGeometry args={[Math.max(0.1, length - 0.04), winH, 0.035]} />
+                <meshStandardMaterial color="#b7dff0" transparent opacity={0.38} roughness={0.12} metalness={0.25} depthWrite={false} />
+              </mesh>
+              <Block size={[length + 0.015, headH, 0.12]} at={[0, headBase + headH / 2, 0]} color={wallTex ? '#f8f6ed' : '#e8e5d9'} map={wallTex} roughness={0.86} />
+              <Block size={[length + 0.028, 0.048, 0.156]} at={[0, height, 0]} color="#c2bfb0" roughness={0.62} metalness={0.08} />
+            </>;
+          })()
+          : <>
+            <Block size={[length + 0.015, height - 0.135, 0.12]} at={[0, (height + 0.135) / 2, 0]} color={wallTex ? '#f8f6ed' : '#e8e5d9'} map={wallTex} roughness={0.86} />
+            <Block size={[length + 0.028, 0.048, 0.156]} at={[0, height, 0]} color="#c2bfb0" roughness={0.62} metalness={0.08} />
+          </>}
     </group>
   </group>;
 }
@@ -662,7 +682,7 @@ const FloorExteriorShell = memo(function FloorExteriorShell({
     () => (topHoles?.length ? punchStairHoles(floorShape(layout), layout, topHoles) : baseShape),
     [baseShape, layout, topHoles]
   );
-  const walls = useMemo(() => wallSegments(layout), [layout.widthM, layout.heightM, layout.floorPolygon, layout.obstacles]);
+  const walls = useMemo(() => wallSegments(layout), [layout.widthM, layout.heightM, layout.floorPolygon, layout.obstacles, layout.windows]);
   const h = ceilingHeightFor(layout);
 
   return (
@@ -1219,7 +1239,7 @@ const FloorLevel3D = memo(function FloorLevel3D({
       : s;
   }, [layout, stairDirection, floorIndex, totalFloors, activeStairs, cameraView]);
   const outline = useMemo(() => floorOutline(layout), [layout.widthM, layout.heightM, layout.floorPolygon]);
-  const walls = useMemo(() => wallSegments(layout), [layout.widthM, layout.heightM, layout.floorPolygon, layout.obstacles]);
+  const walls = useMemo(() => wallSegments(layout), [layout.widthM, layout.heightM, layout.floorPolygon, layout.obstacles, layout.windows]);
   const anchors = useMemo(
     () => (isActive && showAnchors ? wallAnchors(layout.widthM, layout.heightM, Math.max(0.5, layout.gridM), layout.floorPolygon) : []),
     [isActive, showAnchors, layout.widthM, layout.heightM, layout.gridM, layout.floorPolygon]

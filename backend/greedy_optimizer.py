@@ -90,6 +90,109 @@ def _obstacle_rect(obstacle: Any) -> tuple[float, float, float, float, float] | 
     return float(x), float(y), float(width), float(height), float(_value(obstacle, "angle", 0))
 
 
+def _obstacle_world_polygon(obstacle: Any) -> list[tuple[float, float]] | None:
+    raw_poly = _value(obstacle, "polygon")
+    if not isinstance(raw_poly, (list, tuple)) or len(raw_poly) < 3:
+        return None
+    rect = _obstacle_rect(obstacle)
+    if rect is None:
+        return None
+    ox, oy, ow, oh, angle_deg = rect
+    cx, cy = ox + ow * 0.5, oy + oh * 0.5
+    ang = math.radians(angle_deg)
+    ca, sa = math.cos(ang), math.sin(ang)
+    pts: list[tuple[float, float]] = []
+    for pt in raw_poly:
+        if not isinstance(pt, (list, tuple)) or len(pt) < 2:
+            return None
+        dx = ox + float(pt[0]) - cx
+        dy = oy + float(pt[1]) - cy
+        pts.append((cx + dx * ca - dy * sa, cy + dx * sa + dy * ca))
+    return pts if len(pts) >= 3 else None
+
+
+def _point_to_seg_dist(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
+    dx, dy = bx - ax, by - ay
+    l2 = dx * dx + dy * dy
+    t = 0.0 if l2 < 1e-12 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / l2))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def _poly_contains(px: float, py: float, poly: Sequence[tuple[float, float]]) -> bool:
+    n = len(poly)
+    inside = False
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        if _point_to_seg_dist(px, py, x1, y1, x2, y2) <= 1e-9:
+            return True
+        if ((y1 > py) != (y2 > py)) and (px < (x2 - x1) * (py - y1) / ((y2 - y1) or 1e-12) + x1):
+            inside = not inside
+    return inside
+
+
+def _segment_poly_t_range(
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    poly: Sequence[tuple[float, float]],
+) -> tuple[float, float] | None:
+    dx, dy = x1 - x0, y1 - y0
+    ts: list[float] = []
+    if _poly_contains(x0, y0, poly):
+        ts.append(0.0)
+    if _poly_contains(x1, y1, poly):
+        ts.append(1.0)
+    n = len(poly)
+    for i in range(n):
+        ax, ay = poly[i]
+        bx, by = poly[(i + 1) % n]
+        ex, ey = bx - ax, by - ay
+        denom = dx * ey - dy * ex
+        qpx, qpy = ax - x0, ay - y0
+        if abs(denom) < 1e-12:
+            # Collinear overlap check
+            if abs(qpx * dy - qpy * dx) < 1e-9:
+                seg_l2 = dx * dx + dy * dy
+                if seg_l2 > 1e-12:
+                    t_a = max(0.0, min(1.0, (qpx * dx + qpy * dy) / seg_l2))
+                    t_b = max(0.0, min(1.0, ((bx - x0) * dx + (by - y0) * dy) / seg_l2))
+                    if _point_to_seg_dist(x0 + t_a * dx, y0 + t_a * dy, ax, ay, bx, by) <= 1e-7:
+                        ts.append(t_a)
+                    if _point_to_seg_dist(x0 + t_b * dx, y0 + t_b * dy, ax, ay, bx, by) <= 1e-7:
+                        ts.append(t_b)
+            continue
+        t = (qpx * ey - qpy * ex) / denom
+        u = (qpx * dy - qpy * dx) / denom
+        if -1e-9 <= t <= 1.0 + 1e-9 and -1e-9 <= u <= 1.0 + 1e-9:
+            ts.append(max(0.0, min(1.0, t)))
+    if not ts:
+        return None
+    ts.sort()
+    dedup = [ts[0]]
+    for tv in ts[1:]:
+        if tv - dedup[-1] > 1e-7:
+            dedup.append(tv)
+    if len(dedup) == 1:
+        t_only = dedup[0]
+        return (t_only, t_only) if _poly_contains(x0 + dx * t_only, y0 + dy * t_only, poly) else None
+    valid_ts: list[float] = []
+    for i in range(len(dedup) - 1):
+        t_a, t_b = dedup[i], dedup[i + 1]
+        tm = 0.5 * (t_a + t_b)
+        if _poly_contains(x0 + dx * tm, y0 + dy * tm, poly):
+            valid_ts.append(t_a)
+            valid_ts.append(t_b)
+    if not valid_ts:
+        for tv in dedup:
+            if _poly_contains(x0 + dx * tv, y0 + dy * tv, poly):
+                valid_ts.append(tv)
+    if not valid_ts:
+        return None
+    return min(valid_ts), max(valid_ts)
+
+
 def segment_hits_obstacle(
     start: tuple[float, float],
     end: tuple[float, float],
@@ -97,11 +200,24 @@ def segment_hits_obstacle(
     camera_height: float = 2.4,
     target_height: float = FACE_HEIGHT_M,
 ) -> bool:
-    """Return whether the 3D sightline crosses the obstacle's occupied volume."""
+    """Return whether the 3D sightline crosses the obstacle's occupied volume (including custom polygon footprint)."""
     obstacle_type = _value(obstacle, "type", "shelf")
     elevation = float(_value(obstacle, "elev", _value(obstacle, "height", 1.8)))
     if obstacle_type == "entrance" or elevation <= 0:
         return False
+
+    world_poly = _obstacle_world_polygon(obstacle)
+    if world_poly is not None:
+        t_range = _segment_poly_t_range(start[0], start[1], end[0], end[1], world_poly)
+        if t_range is None:
+            return False
+        t_min, t_max = t_range
+        heights = (
+            camera_height + (target_height - camera_height) * t_min,
+            camera_height + (target_height - camera_height) * t_max,
+        )
+        return min(heights) <= elevation + 1e-9
+
     rect = _obstacle_rect(obstacle)
     if rect is None:
         return False
@@ -141,6 +257,9 @@ def segment_hits_obstacle(
 def _point_inside_obstacle(point: tuple[float, float], obstacle: Any) -> bool:
     if _value(obstacle, "type", "shelf") == "entrance":
         return False
+    world_poly = _obstacle_world_polygon(obstacle)
+    if world_poly is not None:
+        return _poly_contains(point[0], point[1], world_poly)
     rect = _obstacle_rect(obstacle)
     if rect is None:
         return False
@@ -154,6 +273,15 @@ def _point_inside_obstacle(point: tuple[float, float], obstacle: Any) -> bool:
 
 
 def _distance_to_obstacle(point: tuple[float, float], obstacle: Any) -> float:
+    world_poly = _obstacle_world_polygon(obstacle)
+    if world_poly is not None:
+        if _poly_contains(point[0], point[1], world_poly):
+            return 0.0
+        n = len(world_poly)
+        return min(
+            _point_to_seg_dist(point[0], point[1], world_poly[i][0], world_poly[i][1], world_poly[(i + 1) % n][0], world_poly[(i + 1) % n][1])
+            for i in range(n)
+        )
     rect = _obstacle_rect(obstacle)
     if rect is None:
         return math.inf
@@ -379,9 +507,15 @@ class OptiCamGreedy:
                 ca, sa = math.cos(ang), math.sin(ang)
                 hw, hh = ow / 2.0, oh / 2.0
                 ocx, ocy = ox + hw, oy + hh
-                ex = hw * abs(ca) + hh * abs(sa)
-                ey = hw * abs(sa) + hh * abs(ca)
-                compiled.append((ocx, ocy, hw, hh, ca, sa, elev, ocx - ex, ocx + ex, ocy - ey, ocy + ey))
+                world_poly = _obstacle_world_polygon(obs)
+                if world_poly is not None:
+                    xs_p = [p[0] for p in world_poly]
+                    ys_p = [p[1] for p in world_poly]
+                    compiled.append((ocx, ocy, hw, hh, ca, sa, elev, min(xs_p), max(xs_p), min(ys_p), max(ys_p), tuple(world_poly)))
+                else:
+                    ex = hw * abs(ca) + hh * abs(sa)
+                    ey = hw * abs(sa) + hh * abs(ca)
+                    compiled.append((ocx, ocy, hw, hh, ca, sa, elev, ocx - ex, ocx + ex, ocy - ey, ocy + ey, None))
             return compiled
 
         compiled_obs = _compile_obstacles()
@@ -592,11 +726,37 @@ class OptiCamGreedy:
                     smax_x = np.maximum(cx_cam, px_k)
                     smin_y = np.minimum(cy_cam, py_k)
                     smax_y = np.maximum(cy_cam, py_k)
-                    for ocx, ocy, ohw, ohh, oca, osa, oelev, omin_x, omax_x, omin_y, omax_y in cam_obs:
+                    for ocx, ocy, ohw, ohh, oca, osa, oelev, omin_x, omax_x, omin_y, omax_y, opoly in cam_obs:
                         hit = (smax_x >= omin_x) & (smin_x <= omax_x) & (smax_y >= omin_y) & (smin_y <= omax_y)
                         if not hit.any():
                             continue
                         sub = np.flatnonzero(hit)
+                        if opoly is not None:
+                            hit_poly_sub = []
+                            tm_list = []
+                            tx_list = []
+                            for si in sub:
+                                tr = _segment_poly_t_range(cx_cam, cy_cam, float(px_k[si]), float(py_k[si]), opoly)
+                                if tr is not None:
+                                    hit_poly_sub.append(int(si))
+                                    tm_list.append(tr[0])
+                                    tx_list.append(tr[1])
+                            if not hit_poly_sub:
+                                continue
+                            sub_v = np.asarray(hit_poly_sub, dtype=np.intp)
+                            tm_v = np.asarray(tm_list, dtype=np.float64)
+                            tx_v = np.asarray(tx_list, dtype=np.float64)
+                            if ok_fa[sub_v].any():
+                                hf0 = ch + dz * tm_v
+                                hf1 = ch + dz * tx_v
+                                ok_fa[sub_v] &= np.minimum(hf0, hf1) > oelev + 1e-9
+                            if use_dual and ok_ha[sub_v].any():
+                                hh0 = ch + dz_h * tm_v
+                                hh1 = ch + dz_h * tx_v
+                                ok_ha[sub_v] &= np.minimum(hh0, hh1) > oelev + 1e-9
+                            if not ok_fa.any() and (not use_dual or not ok_ha.any()):
+                                return None
+                            continue
                         odx0, ody0 = cx_cam - ocx, cy_cam - ocy
                         x0 = odx0 * oca - ody0 * osa
                         y0 = odx0 * osa + ody0 * oca
@@ -704,8 +864,24 @@ class OptiCamGreedy:
                     continue
                 smin_x, smax_x = (cx_cam, px) if cx_cam < px else (px, cx_cam)
                 smin_y, smax_y = (cy_cam, py) if cy_cam < py else (py, cy_cam)
-                for ocx, ocy, ohw, ohh, oca, osa, oelev, omin_x, omax_x, omin_y, omax_y in cam_obs:
+                for ocx, ocy, ohw, ohh, oca, osa, oelev, omin_x, omax_x, omin_y, omax_y, opoly in cam_obs:
                     if smax_x < omin_x or smin_x > omax_x or smax_y < omin_y or smin_y > omax_y:
+                        continue
+                    if opoly is not None:
+                        tr = _segment_poly_t_range(cx_cam, cy_cam, px, py, opoly)
+                        if tr is None:
+                            continue
+                        t_min, t_max = tr
+                        if ok_f:
+                            hf0, hf1 = ch + dz * t_min, ch + dz * t_max
+                            if (hf0 if hf0 < hf1 else hf1) <= oelev + 1e-9:
+                                ok_f = False
+                        if ok_h:
+                            hh0, hh1 = ch + dz_h * t_min, ch + dz_h * t_max
+                            if (hh0 if hh0 < hh1 else hh1) <= oelev + 1e-9:
+                                ok_h = False
+                        if not ok_f and not ok_h:
+                            break
                         continue
                     odx0, ody0 = cx_cam - ocx, cy_cam - ocy
                     odx1, ody1 = px - ocx, py - ocy

@@ -2,7 +2,7 @@ import { cameraMount } from './camera';
 import { placeEditedCamera } from './cameraEditing';
 import { applyTiersToObstacle, defaultTiersForObstacle } from './craved';
 import { FIXTURE_SPECS } from './fixtures';
-import { footprintFits, floorOutline, placeWallFixture, pointInFloor, validateFloorPolygon } from './footprint';
+import { footprintFits, floorOutline, placeWallFixture, pointInFloor, projectToSegment, validateFloorPolygon } from './footprint';
 import type { Camera, Fixture, Layout, Obstacle, ObsType, Person } from '../types';
 import { clamp, obstacleFitsRoom, obsPoly, placeObstacle, rad, round2, satCollide, snap, snapAngle, snapToWall, type Pt } from './geometry';
 
@@ -25,11 +25,31 @@ function staysWallAligned(layout: PlacementLayout, obstacle: Obstacle): boolean 
   return Boolean(aligned && Math.abs(Math.sin((aligned.angle - obstacle.angle) * Math.PI / 180)) < 1e-6);
 }
 
+function distToOutline(point: Pt, layout: PlacementLayout): number {
+  const outline = floorOutline(layout);
+  let best = Infinity;
+  for (let i = 0; i < outline.length; i++) {
+    const d = projectToSegment(point, outline[i], outline[(i + 1) % outline.length]).distance;
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+export function isExteriorEntrance(layout: PlacementLayout, obstacle: Obstacle): boolean {
+  if (obstacle.type !== 'entrance') return false;
+  return distToOutline([obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2], layout) <= 0.45;
+}
+
 /** Shared placement for plan and 3D dragging. Existing intersections can be moved apart. */
 export function placeMovedObstacle(layout: PlacementLayout, obstacle: Obstacle, centerX: number, centerY: number): Obstacle | null {
   if (!Number.isFinite(centerX) || !Number.isFinite(centerY)) return null;
   const subGrid = Math.min(layout.gridM, 0.05);
-  const next = staysWallAligned(layout, obstacle) || (obstacle.type === 'entrance' && layout.floorPolygon)
+  const snapDoorToPolygon =
+    obstacle.type === 'entrance' &&
+    Boolean(layout.floorPolygon) &&
+    isExteriorEntrance(layout, obstacle) &&
+    distToOutline([centerX, centerY], layout) <= 0.65;
+  const next = staysWallAligned(layout, obstacle) || snapDoorToPolygon
     ? placeWallFixture(obstacle, [centerX, centerY], floorOutline(layout))
     : placeObstacle(obstacle, centerX, centerY, layout.widthM, layout.heightM, subGrid);
   if (!next || !fitsFloor(layout, next)) return null;
@@ -50,7 +70,7 @@ export function moveObstacle(layout: Layout, id: string, centerX: number, center
 /** Rotate solid furniture freely through other furniture, retaining the actual floor boundary. */
 export function rotateObstacle(layout: Layout, id: string, dir: 1 | -1): Layout {
   const obstacle = layout.obstacles.find(item => item.id === id);
-  if (!obstacle || obstacle.type === 'entrance') return layout;
+  if (!obstacle || (obstacle.type === 'entrance' && isExteriorEntrance(layout, obstacle))) return layout;
   const rotated = { ...obstacle, angle: snapAngle(obstacle.angle + dir * 15) };
   const centerX = obstacle.x + obstacle.w / 2, centerY = obstacle.y + obstacle.h / 2;
   let next = placeObstacle(rotated, centerX, centerY, layout.widthM, layout.heightM, layout.gridM);
@@ -217,26 +237,66 @@ export function addObstacle(l: Layout, type: ObsType, fixture?: Fixture): Layout
 
 export const removeObstacle = (l: Layout, id: string): Layout => ({ ...l, walkways: undefined, obstacles: l.obstacles.filter((o) => o.id !== id) });
 
-/** Đổi kích thước mượt không giật lưới; tự đẩy nhẹ khỏi mép tường khi phóng to, từ chối nếu gây chồng lấn. */
-export function resizeObstacle(l: Layout, id: string, w: number, h: number, options?: { anchorTopLeft?: boolean }): Layout {
+export type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se';
+
+export interface ResizeObstacleOptions {
+  anchorTopLeft?: boolean;
+  /** Anchor direction in local obstacle coords: -1 fixes left/top, +1 fixes right/bottom, 0 fixes center. */
+  anchorX?: -1 | 0 | 1;
+  anchorY?: -1 | 0 | 1;
+  minW?: number;
+  minH?: number;
+}
+
+/** Đổi kích thước mượt không giật lưới; hỗ trợ neo bất kỳ cạnh/góc nào (8 tay nắm kiểu Canva), từ chối nếu gây chồng lấn. */
+export function resizeObstacle(l: Layout, id: string, w: number, h: number, options?: ResizeObstacleOptions): Layout {
   const o = l.obstacles.find((x) => x.id === id);
   if (!o || !Number.isFinite(w) || !Number.isFinite(h)) return l;
-  const nextW = round2(clamp(w, 0.2, l.widthM));
-  const nextH = round2(clamp(h, 0.2, l.heightM));
-  const resized = { ...o, w: nextW, h: nextH };
+  const minW = options?.minW ?? 0.2;
+  const minH = options?.minH ?? (o.fixture === 'partition' ? 0.12 : 0.2);
+  const nextW = round2(clamp(w, minW, l.widthM));
+  const nextH = round2(clamp(h, minH, l.heightM));
+  const scaledPolygon = o.polygon && o.polygon.length >= 3
+    ? o.polygon.map(([px, py]) => [
+        round2(px * (nextW / Math.max(1e-6, o.w))),
+        round2(py * (nextH / Math.max(1e-6, o.h))),
+      ] as [number, number])
+    : undefined;
+  const resized = { ...o, w: nextW, h: nextH, ...(scaledPolygon ? { polygon: scaledPolygon } : {}) };
   const center: [number, number] = [o.x + o.w / 2, o.y + o.h / 2];
 
+  const anchorX: -1 | 0 | 1 = options?.anchorX ?? (options?.anchorTopLeft ? -1 : 0);
+  const anchorY: -1 | 0 | 1 = options?.anchorY ?? (options?.anchorTopLeft ? -1 : 0);
+
   let candidate: Obstacle | null = null;
-  if (o.type === 'entrance' && l.floorPolygon) {
-    candidate = placeWallFixture(resized, center, floorOutline(l));
-  } else if (o.type === 'entrance') {
-    candidate = placeObstacle(resized, center[0], center[1], l.widthM, l.heightM, 0.05);
+  const exteriorDoor = o.type === 'entrance' && isExteriorEntrance(l, o);
+  if (exteriorDoor && l.floorPolygon) {
+    const r = rad(o.angle);
+    const dlx = -anchorX * (nextW - o.w) / 2;
+    const dly = -anchorY * (nextH - o.h) / 2;
+    const shiftedCenter: [number, number] = [
+      center[0] + dlx * Math.cos(r) - dly * Math.sin(r),
+      center[1] + dlx * Math.sin(r) + dly * Math.cos(r),
+    ];
+    candidate = placeWallFixture(resized, shiftedCenter, floorOutline(l));
+  } else if (exteriorDoor) {
+    const r = rad(o.angle);
+    const dlx = -anchorX * (nextW - o.w) / 2;
+    const dly = -anchorY * (nextH - o.h) / 2;
+    candidate = placeObstacle(
+      resized,
+      center[0] + dlx * Math.cos(r) - dly * Math.sin(r),
+      center[1] + dlx * Math.sin(r) + dly * Math.cos(r),
+      l.widthM,
+      l.heightM,
+      0.01,
+    );
   } else if (staysWallAligned(l, o)) {
     candidate = placeWallFixture(resized, center, floorOutline(l));
   } else {
     const r = rad(o.angle);
-    const dlx = options?.anchorTopLeft ? (nextW - o.w) / 2 : 0;
-    const dly = options?.anchorTopLeft ? (nextH - o.h) / 2 : 0;
+    const dlx = -anchorX * (nextW - o.w) / 2;
+    const dly = -anchorY * (nextH - o.h) / 2;
     const targetCx = center[0] + dlx * Math.cos(r) - dly * Math.sin(r);
     const targetCy = center[1] + dlx * Math.sin(r) + dly * Math.cos(r);
     const ex = (nextW / 2) * Math.abs(Math.cos(r)) + (nextH / 2) * Math.abs(Math.sin(r));
@@ -251,6 +311,54 @@ export function resizeObstacle(l: Layout, id: string, w: number, h: number, opti
   if (!candidate || !obstacleFitsRoom(candidate, l.widthM, l.heightM) || !footprintFits(candidate, l.floorPolygon)) return l;
   if (hits(l, candidate, 0, id)) return l;
   return { ...l, walkways: undefined, obstacles: l.obstacles.map((x) => (x.id === id ? candidate : x)) };
+}
+
+/** Resize with binary-search boundary clamping so dragging into a wall/neighbor stops flush instead of snapping back. */
+export function resizeObstacleClamped(
+  l: Layout,
+  id: string,
+  targetW: number,
+  targetH: number,
+  options?: ResizeObstacleOptions,
+  snapStep = 0.05,
+): { obstacle: Obstacle | null; clamped: boolean } {
+  const o = l.obstacles.find((x) => x.id === id);
+  if (!o) return { obstacle: null, clamped: false };
+  const minW = options?.minW ?? 0.2;
+  const minH = options?.minH ?? (o.fixture === 'partition' ? 0.12 : 0.2);
+  const wantW = round2(clamp(snapStep > 0 ? Math.round(targetW / snapStep) * snapStep : targetW, minW, l.widthM));
+  const wantH = round2(clamp(snapStep > 0 ? Math.round(targetH / snapStep) * snapStep : targetH, minH, l.heightM));
+
+  const trySize = (wVal: number, hVal: number): Obstacle | null => {
+    const res = resizeObstacle(l, id, wVal, hVal, options);
+    const found = res.obstacles.find((x) => x.id === id);
+    if (!found) return null;
+    if (Math.abs(found.w - wVal) > 0.015 || Math.abs(found.h - hVal) > 0.015) return null;
+    return found;
+  };
+
+  const direct = trySize(wantW, wantH);
+  if (direct) {
+    const hitMinMax = Math.abs(wantW - targetW) > Math.max(snapStep, 0.06) || Math.abs(wantH - targetH) > Math.max(snapStep, 0.06);
+    return { obstacle: direct, clamped: hitMinMax };
+  }
+
+  let lo = 0;
+  let hi = 1;
+  let best: Obstacle | null = null;
+  for (let i = 0; i < 8; i++) {
+    const mid = (lo + hi) * 0.5;
+    const mw = round2(o.w + (wantW - o.w) * mid);
+    const mh = round2(o.h + (wantH - o.h) * mid);
+    const cand = trySize(mw, mh);
+    if (cand) {
+      best = cand;
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return { obstacle: best, clamped: true };
 }
 
 /** Đổi kích thước tường bao: kẹp lại vật cản, khoá lại cửa vào tường, snap lại camera, xoá cọ tô (lưới đổi). */

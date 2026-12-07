@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BrickWall, Camera, Eraser, FileUp, HelpCircle, Layers, MousePointer2, PenTool, RotateCw, Ruler, Sparkles, X } from 'lucide-react';
-import { importBlueprintStream, importPhotosLayout, type ImportProgressEvent, type ImportedLayoutResponse } from '../core/api';
+import { BrickWall, Camera, ChevronLeft, ChevronRight, Crop, Eraser, FileUp, HelpCircle, Layers, MousePointer2, PenTool, RotateCw, Ruler, Sparkles, X } from 'lucide-react';
+import { importBlueprintStream, importPhotosLayout, previewBlueprintFile, type ImportProgressEvent, type ImportedLayoutResponse } from '../core/api';
 import { buildCustomLayout, type CustomRoomShape } from '../core/editor';
-import { floorArea, floorOutline } from '../core/footprint';
+import { floorArea, floorOutline, footprintFits, pointInFloor, projectToSegment } from '../core/footprint';
+import { clamp, obstacleFitsRoom, round2, type Pt } from '../core/geometry';
+import { normalizeLayout } from '../core/io';
 import { applyRoomKind, effectiveRoomRisk, mergeRooms, ROOM_KIND_LIST, ROOM_KIND_SPECS, splitRoomPolygon } from '../core/rooms';
-import type { Layout, Person, RoomKind, RoomZone } from '../types';
+import type { Layout, Obstacle, Person, RoomKind, RoomZone } from '../types';
 import { NumberField } from './NumberField';
 import { SpotlightOverlay } from './SpotlightOverlay';
 
 export type CustomBuilderMode = CustomRoomShape | 'draw';
 type ModalTab = 'shapes' | 'blueprint' | 'photos';
 type CalUnit = 'm' | 'ft' | 'in';
+type BlueprintPreviewTool = 'cal' | 'crop';
+export interface BlueprintCropBox { x0: number; y0: number; x1: number; y1: number; }
 
 export interface CustomBuilderDraft {
   modalTab: ModalTab;
@@ -28,6 +32,11 @@ export interface CustomBuilderDraft {
   bpCalPts: Array<[number, number]>;
   bpCalMeters: string;
   bpCalUnit: CalUnit;
+  bpPageCount?: number;
+  bpRecommendedPage?: number;
+  bpPageIndex?: number | null;
+  bpCropBox?: BlueprintCropBox | null;
+  bpPreviewUrl?: string | null;
   keepUnderlay: boolean;
   photoFiles: File[];
   activePhotoIdx: number;
@@ -44,6 +53,157 @@ function toMeters(value: number, unit: CalUnit): number {
   if (unit === 'ft') return value * 0.3048;
   if (unit === 'in') return value * 0.0254;
   return value;
+}
+
+export function createContainedWizardWall(
+  layout: Pick<Layout, 'widthM' | 'heightM' | 'ceilingHeight' | 'floorPolygon' | 'obstacles'>,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  fallbackCeilingHeight = 3.2,
+  wallId?: string,
+): Obstacle | null {
+  const thick = 0.16;
+  const wRoom = layout.widthM;
+  const hRoom = layout.heightM;
+  if (!Number.isFinite(wRoom) || !Number.isFinite(hRoom) || wRoom < 3 || hRoom < 3) return null;
+  const rawElev = Number.isFinite(layout.ceilingHeight) ? layout.ceilingHeight! : fallbackCeilingHeight;
+  const elev = round2(Math.min(6, Math.max(2.4, rawElev)));
+
+  let p1: Pt = [clamp(x1, 0, wRoom), clamp(y1, 0, hRoom)];
+  let p2: Pt = [clamp(x2, 0, wRoom), clamp(y2, 0, hRoom)];
+  const poly = layout.floorPolygon && layout.floorPolygon.length >= 3 ? layout.floorPolygon : undefined;
+
+  if (poly) {
+    const clipSegmentToPoly = (start: Pt, end: Pt): [Pt, Pt] | null => {
+      const dx = end[0] - start[0];
+      const dy = end[1] - start[1];
+      const times = [0, 1];
+      for (let i = 0; i < poly.length; i++) {
+        const c = poly[i];
+        const d = poly[(i + 1) % poly.length];
+        const ex = d[0] - c[0];
+        const ey = d[1] - c[1];
+        const denom = dx * ey - dy * ex;
+        if (Math.abs(denom) < 1e-10) continue;
+        const t = ((c[0] - start[0]) * ey - (c[1] - start[1]) * ex) / denom;
+        const u = ((c[0] - start[0]) * dy - (c[1] - start[1]) * dx) / denom;
+        if (t > 1e-6 && t < 1 - 1e-6 && u >= -1e-6 && u <= 1 + 1e-6) {
+          times.push(clamp(t, 0, 1));
+        }
+      }
+      times.sort((a, b) => a - b);
+
+      let bestSpan: [number, number] | null = null;
+      let curStart: number | null = null;
+      for (let i = 0; i < times.length - 1; i++) {
+        const t0 = times[i];
+        const t1 = times[i + 1];
+        if (t1 - t0 <= 1e-6) continue;
+        const midT = (t0 + t1) / 2;
+        const inside = pointInFloor([start[0] + midT * dx, start[1] + midT * dy], poly);
+        if (inside) {
+          if (curStart === null) curStart = t0;
+          if (!bestSpan || t1 - curStart > bestSpan[1] - bestSpan[0]) {
+            bestSpan = [curStart, t1];
+          }
+        } else {
+          curStart = null;
+        }
+      }
+      if (!bestSpan) return null;
+      return [
+        [start[0] + bestSpan[0] * dx, start[1] + bestSpan[0] * dy],
+        [start[0] + bestSpan[1] * dx, start[1] + bestSpan[1] * dy],
+      ];
+    };
+
+    let clipped = clipSegmentToPoly(p1, p2);
+    if (!clipped) {
+      const snapNearBoundary = (pt: Pt): Pt | null => {
+        if (pointInFloor(pt, poly)) return pt;
+        let best: { point: Pt; distance: number } = { point: poly[0], distance: Infinity };
+        for (let i = 0; i < poly.length; i++) {
+          const proj = projectToSegment(pt, poly[i], poly[(i + 1) % poly.length]);
+          if (proj.distance < best.distance) best = proj;
+        }
+        return best.distance <= 0.16 ? best.point : null;
+      };
+      const sp1 = snapNearBoundary(p1);
+      const sp2 = snapNearBoundary(p2);
+      if (sp1 && sp2) clipped = clipSegmentToPoly(sp1, sp2);
+    }
+    if (!clipped) return null;
+    [p1, p2] = clipped;
+  }
+
+  const totalLen = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+  if (totalLen < 0.35) return null;
+
+  const id = wallId || `WIZ-WALL-${Date.now()}-${layout.obstacles.length + 1}`;
+  const makeBox = (pa: Pt, pb: Pt): Obstacle | null => {
+    const dx = pb[0] - pa[0];
+    const dy = pb[1] - pa[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 0.35) return null;
+    const deg = Math.round((((Math.atan2(dy, dx) * 180) / Math.PI) % 360 + 360) % 360 * 10) / 10;
+    const cx = (pa[0] + pb[0]) / 2;
+    const cy = (pa[1] + pb[1]) / 2;
+    const wVal = round2(len);
+    const xVal = round2(cx - wVal / 2);
+    const yVal = round2(cy - thick / 2);
+    return {
+      id,
+      type: 'shelf',
+      fixture: 'partition',
+      label: 'Tường vách',
+      x: xVal,
+      y: yVal,
+      w: wVal,
+      h: thick,
+      elev,
+      angle: deg,
+    };
+  };
+
+  const fits = (cand: Obstacle | null): cand is Obstacle =>
+    cand !== null
+    && cand.w >= 0.35
+    && obstacleFitsRoom(cand, wRoom, hRoom)
+    && footprintFits(cand, poly);
+
+  const direct = makeBox(p1, p2);
+  if (fits(direct)) return direct;
+
+  const ux = (p2[0] - p1[0]) / totalLen;
+  const uy = (p2[1] - p1[1]) / totalLen;
+  const nx = -uy;
+  const ny = ux;
+  const normalOffsets = [0, 0.09, -0.09, 0.12, -0.12];
+  const trims = [0, 0.04, 0.09, 0.14, 0.22, 0.32];
+
+  for (const nOff of normalOffsets) {
+    for (const trimSum of trims) {
+      for (const tA of trims) {
+        if (tA > trimSum) continue;
+        const tB = trimSum - tA;
+        if (tA + tB >= totalLen - 0.35) continue;
+        const ca: Pt = [
+          clamp(p1[0] + ux * tA + nx * nOff, 0, wRoom),
+          clamp(p1[1] + uy * tA + ny * nOff, 0, hRoom),
+        ];
+        const cb: Pt = [
+          clamp(p2[0] - ux * tB + nx * nOff, 0, wRoom),
+          clamp(p2[1] - uy * tB + ny * nOff, 0, hRoom),
+        ];
+        const cand = makeBox(ca, cb);
+        if (fits(cand)) return cand;
+      }
+    }
+  }
+
+  return null;
 }
 
 const SHAPE_OPTIONS: Array<{ id: CustomBuilderMode; label: string; hint: string }> = [
@@ -152,7 +312,7 @@ const BUILDER_TOUR_STEPS: Array<{
   },
 ];
 
-type PreviewEditTool = 'room' | 'delete-obs' | 'draw-wall';
+type PreviewEditTool = 'room' | 'edit-obs' | 'delete-obs' | 'draw-wall' | 'stamp-pos' | 'stamp-shelf' | 'stamp-door';
 
 function LayoutPreviewSvg({
   layout,
@@ -160,21 +320,38 @@ function LayoutPreviewSvg({
   showUnderlay = false,
   editTool = 'room',
   selectedRoomId,
+  selectedObsId,
   onSelectRoom,
+  onSelectObs,
+  onUpdateObstacle,
   onDeleteObstacle,
   onAddWall,
+  onStampObstacle,
 }: {
   layout: Layout;
   underlayDataUrl?: string | null;
   showUnderlay?: boolean;
   editTool?: PreviewEditTool;
   selectedRoomId?: string | null;
+  selectedObsId?: string | null;
   onSelectRoom?: (roomId: string) => void;
+  onSelectObs?: (obsId: string | null) => void;
+  onUpdateObstacle?: (obsId: string, patch: Partial<Obstacle>) => void;
   onDeleteObstacle?: (obsId: string) => void;
   onAddWall?: (x1: number, y1: number, x2: number, y2: number) => void;
+  onStampObstacle?: (kind: 'pos' | 'shelf' | 'entrance', cx: number, cy: number) => void;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [wallDraft, setWallDraft] = useState<{ a: [number, number]; b: [number, number] } | null>(null);
+  const [obsDrag, setObsDrag] = useState<{
+    id: string;
+    mode: 'move' | 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se';
+    startPt: [number, number];
+    origX: number;
+    origY: number;
+    origW: number;
+    origH: number;
+  } | null>(null);
   const outline = floorOutline(layout);
   const pad = 1.4;
   const vbW = layout.widthM + pad * 2;
@@ -205,13 +382,26 @@ function LayoutPreviewSvg({
     ];
   };
 
+  const isStampTool = editTool === 'stamp-pos' || editTool === 'stamp-shelf' || editTool === 'stamp-door';
+
   return (
     <svg
       ref={svgRef}
       viewBox={`0 0 ${vbW} ${vbH}`}
-      className={`custom-preview-svg${editTool === 'draw-wall' ? ' tool-draw' : editTool === 'delete-obs' ? ' tool-erase' : ''}`}
+      className={`custom-preview-svg${editTool === 'draw-wall' || isStampTool ? ' tool-draw' : editTool === 'delete-obs' ? ' tool-erase' : ''}`}
       aria-label="Xem trước mặt bằng"
       onPointerDown={(e) => {
+        if (isStampTool && onStampObstacle) {
+          const pt = toMetersPoint(e.clientX, e.clientY);
+          if (!pt) return;
+          const kind = editTool === 'stamp-pos' ? 'pos' : editTool === 'stamp-door' ? 'entrance' : 'shelf';
+          onStampObstacle(kind, pt[0], pt[1]);
+          return;
+        }
+        if (editTool === 'edit-obs' && onSelectObs) {
+          onSelectObs(null);
+          return;
+        }
         if (editTool !== 'draw-wall' || !onAddWall) return;
         const pt = toMetersPoint(e.clientX, e.clientY);
         if (!pt) return;
@@ -219,11 +409,52 @@ function LayoutPreviewSvg({
         setWallDraft({ a: pt, b: pt });
       }}
       onPointerMove={(e) => {
+        if (obsDrag && onUpdateObstacle) {
+          const pt = toMetersPoint(e.clientX, e.clientY);
+          if (!pt) return;
+          const dx = pt[0] - obsDrag.startPt[0];
+          const dy = pt[1] - obsDrag.startPt[1];
+          const step = e.altKey ? 0.01 : 0.05;
+          const snapV = (v: number) => round2(Math.round(v / step) * step);
+          if (obsDrag.mode === 'move') {
+            const nx = round2(clamp(snapV(obsDrag.origX + dx), 0, Math.max(0, layout.widthM - obsDrag.origW)));
+            const ny = round2(clamp(snapV(obsDrag.origY + dy), 0, Math.max(0, layout.heightM - obsDrag.origH)));
+            onUpdateObstacle(obsDrag.id, { x: nx, y: ny });
+          } else {
+            const m = obsDrag.mode;
+            let x0 = obsDrag.origX;
+            let y0 = obsDrag.origY;
+            let x1 = obsDrag.origX + obsDrag.origW;
+            let y1 = obsDrag.origY + obsDrag.origH;
+            if (m.includes('e')) x1 = clamp(snapV(x1 + dx), x0 + 0.2, layout.widthM);
+            if (m.includes('w')) x0 = clamp(snapV(x0 + dx), 0, x1 - 0.2);
+            if (m.includes('s')) y1 = clamp(snapV(y1 + dy), y0 + 0.15, layout.heightM);
+            if (m.includes('n')) y0 = clamp(snapV(y0 + dy), 0, y1 - 0.15);
+            if (m.length === 2 && e.shiftKey && obsDrag.origH > 1e-4) {
+              const aspect = obsDrag.origW / obsDrag.origH;
+              const nw = x1 - x0;
+              const nh = Math.max(0.15, round2(nw / aspect));
+              if (m.includes('n')) y0 = clamp(round2(y1 - nh), 0, y1 - 0.15);
+              else y1 = clamp(round2(y0 + nh), y0 + 0.15, layout.heightM);
+            }
+            onUpdateObstacle(obsDrag.id, {
+              x: round2(x0),
+              y: round2(y0),
+              w: round2(Math.max(0.2, x1 - x0)),
+              h: round2(Math.max(0.15, y1 - y0)),
+            });
+          }
+          return;
+        }
         if (editTool !== 'draw-wall' || !wallDraft) return;
         const pt = toMetersPoint(e.clientX, e.clientY);
         if (pt) setWallDraft({ ...wallDraft, b: pt });
       }}
       onPointerUp={() => {
+        if (obsDrag) {
+          setObsDrag(null);
+          return;
+        }
         if (editTool !== 'draw-wall' || !wallDraft) return;
         const len = Math.hypot(wallDraft.b[0] - wallDraft.a[0], wallDraft.b[1] - wallDraft.a[1]);
         if (len >= 0.35 && onAddWall) {
@@ -231,7 +462,10 @@ function LayoutPreviewSvg({
         }
         setWallDraft(null);
       }}
-      onPointerCancel={() => setWallDraft(null)}
+      onPointerCancel={() => {
+        setWallDraft(null);
+        setObsDrag(null);
+      }}
     >
       <polygon
         points={polyPoints}
@@ -273,40 +507,184 @@ function LayoutPreviewSvg({
       })}
       {layout.obstacles.map((obs) => {
         const canDelete = editTool === 'delete-obs' && Boolean(onDeleteObstacle);
+        const canEdit = editTool === 'edit-obs' && Boolean(onUpdateObstacle);
+        const isSel = canEdit && selectedObsId === obs.id;
         const fill = obs.fixture === 'partition' ? '#8b7355' : obs.type === 'pos' ? '#d6c4a5' : obs.type === 'entrance' ? '#b7d4c0' : '#fffefb';
         const onObsClick = (e: React.MouseEvent) => {
-          if (!canDelete) return;
-          e.stopPropagation();
-          onDeleteObstacle?.(obs.id);
+          if (canDelete) {
+            e.stopPropagation();
+            onDeleteObstacle?.(obs.id);
+          } else if (canEdit) {
+            e.stopPropagation();
+            onSelectObs?.(obs.id);
+          }
         };
-        return obs.polygon && obs.polygon.length >= 3 ? (
-          <polygon
-            key={obs.id}
-            points={obs.polygon.map(([px, py]) => `${obs.x + px + pad},${obs.y + py + pad}`).join(' ')}
-            fill={fill}
-            stroke="#765d42"
-            strokeWidth={Math.max(0.06, Math.max(vbW, vbH) * 0.008)}
-            strokeLinejoin="round"
-            transform={`rotate(${obs.angle} ${obs.x + obs.w / 2 + pad} ${obs.y + obs.h / 2 + pad})`}
-            className={canDelete ? 'preview-obs-deletable' : undefined}
-            onClick={onObsClick}
-          />
-        ) : (
-          <rect
-            key={obs.id}
-            x={obs.x + pad}
-            y={obs.y + pad}
-            width={obs.w}
-            height={obs.h}
-            fill={fill}
-            stroke="#765d42"
-            strokeWidth={Math.max(0.06, Math.max(vbW, vbH) * 0.008)}
-            transform={`rotate(${obs.angle} ${obs.x + obs.w / 2 + pad} ${obs.y + obs.h / 2 + pad})`}
-            className={canDelete ? 'preview-obs-deletable' : undefined}
-            onClick={onObsClick}
-          />
+        const onObsPointerDown = (e: React.PointerEvent) => {
+          if (!canEdit || !onUpdateObstacle) return;
+          e.stopPropagation();
+          onSelectObs?.(obs.id);
+          const pt = toMetersPoint(e.clientX, e.clientY);
+          if (!pt) return;
+          svgRef.current?.setPointerCapture?.(e.pointerId);
+          setObsDrag({
+            id: obs.id,
+            mode: 'move',
+            startPt: pt,
+            origX: obs.x,
+            origY: obs.y,
+            origW: obs.w,
+            origH: obs.h,
+          });
+        };
+        const strokeCol = isSel ? '#2d6cdf' : '#765d42';
+        const strokeW = Math.max(0.06, Math.max(vbW, vbH) * (isSel ? 0.013 : 0.008));
+        const rotTransform = `rotate(${obs.angle} ${obs.x + obs.w / 2 + pad} ${obs.y + obs.h / 2 + pad})`;
+        const handleSize = Math.max(0.24, Math.max(vbW, vbH) * 0.025);
+        return (
+          <g key={obs.id}>
+            {obs.polygon && obs.polygon.length >= 3 ? (
+              <polygon
+                points={obs.polygon.map(([px, py]) => `${obs.x + px + pad},${obs.y + py + pad}`).join(' ')}
+                fill={fill}
+                stroke={strokeCol}
+                strokeWidth={strokeW}
+                strokeLinejoin="round"
+                transform={rotTransform}
+                className={canDelete ? 'preview-obs-deletable' : canEdit ? 'preview-obs-editable' : undefined}
+                onClick={onObsClick}
+                onPointerDown={onObsPointerDown}
+              />
+            ) : (
+              <rect
+                x={obs.x + pad}
+                y={obs.y + pad}
+                width={obs.w}
+                height={obs.h}
+                fill={fill}
+                stroke={strokeCol}
+                strokeWidth={strokeW}
+                transform={rotTransform}
+                className={canDelete ? 'preview-obs-deletable' : canEdit ? 'preview-obs-editable' : undefined}
+                onClick={onObsClick}
+                onPointerDown={onObsPointerDown}
+              />
+            )}
+            {isSel && (() => {
+              const pillThick = Math.max(0.14, Math.max(vbW, vbH) * 0.015);
+              const hPillW = Math.min(Math.max(0.45, Math.max(vbW, vbH) * 0.048), obs.w * 0.52);
+              const vPillH = Math.min(Math.max(0.45, Math.max(vbW, vbH) * 0.048), obs.h * 0.52);
+              const cornerR = Math.max(0.11, Math.max(vbW, vbH) * 0.013);
+              const startDrag = (mode: 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se') => (e: React.PointerEvent) => {
+                e.stopPropagation();
+                const pt = toMetersPoint(e.clientX, e.clientY);
+                if (!pt) return;
+                svgRef.current?.setPointerCapture?.(e.pointerId);
+                setObsDrag({
+                  id: obs.id,
+                  mode,
+                  startPt: pt,
+                  origX: obs.x,
+                  origY: obs.y,
+                  origW: obs.w,
+                  origH: obs.h,
+                });
+              };
+              const edges: Array<{ id: 'n' | 's' | 'e' | 'w'; cx: number; cy: number; w: number; h: number; cur: string }> = [
+                { id: 'n', cx: obs.x + obs.w / 2 + pad, cy: obs.y + pad, w: hPillW, h: pillThick, cur: 'ns-resize' },
+                { id: 's', cx: obs.x + obs.w / 2 + pad, cy: obs.y + obs.h + pad, w: hPillW, h: pillThick, cur: 'ns-resize' },
+                { id: 'w', cx: obs.x + pad, cy: obs.y + obs.h / 2 + pad, w: pillThick, h: vPillH, cur: 'ew-resize' },
+                { id: 'e', cx: obs.x + obs.w + pad, cy: obs.y + obs.h / 2 + pad, w: pillThick, h: vPillH, cur: 'ew-resize' },
+              ];
+              const corners: Array<{ id: 'nw' | 'ne' | 'sw' | 'se'; cx: number; cy: number; cur: string }> = [
+                { id: 'nw', cx: obs.x + pad, cy: obs.y + pad, cur: 'nwse-resize' },
+                { id: 'ne', cx: obs.x + obs.w + pad, cy: obs.y + pad, cur: 'nesw-resize' },
+                { id: 'sw', cx: obs.x + pad, cy: obs.y + obs.h + pad, cur: 'nesw-resize' },
+                { id: 'se', cx: obs.x + obs.w + pad, cy: obs.y + obs.h + pad, cur: 'nwse-resize' },
+              ];
+              const isActivelyResizing = obsDrag && obsDrag.id === obs.id && obsDrag.mode !== 'move';
+              const badgeFont = Math.max(0.32, Math.max(vbW, vbH) * 0.036);
+              const badgeText = `${obs.w.toFixed(2)} × ${obs.h.toFixed(2)} m`;
+              const badgeW = badgeText.length * badgeFont * 0.58 + badgeFont * 0.9;
+              const badgeH = badgeFont * 1.55;
+              return (
+                <>
+                  {edges.map((ed) => (
+                    <rect
+                      key={ed.id}
+                      x={ed.cx - ed.w / 2}
+                      y={ed.cy - ed.h / 2}
+                      width={ed.w}
+                      height={ed.h}
+                      rx={pillThick / 2}
+                      fill="#fffef8"
+                      stroke="#2d6cdf"
+                      strokeWidth={strokeW * 0.65}
+                      style={{ cursor: ed.cur }}
+                      onPointerDown={startDrag(ed.id)}
+                    />
+                  ))}
+                  {corners.map((cn) => (
+                    <circle
+                      key={cn.id}
+                      cx={cn.cx}
+                      cy={cn.cy}
+                      r={cornerR}
+                      fill="#fffef8"
+                      stroke="#2d6cdf"
+                      strokeWidth={strokeW * 0.65}
+                      style={{ cursor: cn.cur }}
+                      onPointerDown={startDrag(cn.id)}
+                    />
+                  ))}
+                  {isActivelyResizing && (
+                    <g style={{ pointerEvents: 'none' }}>
+                      <rect
+                        x={obs.x + obs.w / 2 + pad - badgeW / 2}
+                        y={Math.max(0.1, obs.y + pad - badgeH - 0.18)}
+                        width={badgeW}
+                        height={badgeH}
+                        rx={badgeH * 0.25}
+                        fill="#2b3326"
+                        opacity={0.94}
+                      />
+                      <text
+                        x={obs.x + obs.w / 2 + pad}
+                        y={Math.max(0.1, obs.y + pad - badgeH - 0.18) + badgeH * 0.68}
+                        textAnchor="middle"
+                        fontSize={badgeFont}
+                        fontWeight="bold"
+                        fill="#ffffff"
+                      >
+                        {badgeText}
+                      </text>
+                    </g>
+                  )}
+                </>
+              );
+            })()}
+          </g>
         );
       })}
+      {layout.windows?.map((win) => (
+        <g key={win.id} style={{ pointerEvents: 'none' }}>
+          <line
+            x1={win.x1 + pad}
+            y1={win.y1 + pad}
+            x2={win.x2 + pad}
+            y2={win.y2 + pad}
+            stroke="#e4f5fc"
+            strokeWidth={Math.max(0.18, Math.max(vbW, vbH) * 0.02)}
+          />
+          <line
+            x1={win.x1 + pad}
+            y1={win.y1 + pad}
+            x2={win.x2 + pad}
+            y2={win.y2 + pad}
+            stroke="#3c8dad"
+            strokeWidth={Math.max(0.09, Math.max(vbW, vbH) * 0.01)}
+          />
+        </g>
+      ))}
       {wallDraft && (
         <line
           x1={wallDraft.a[0] + pad}
@@ -336,28 +714,41 @@ function ImportedPreviewWizard({
   placeholder,
   editTool,
   selectedRoomId,
+  selectedObsId,
   showUnderlay,
   onEditTool,
   onSelectRoom,
+  onSelectObs,
   onToggleUnderlay,
   onUpdateRooms,
+  onUpdateObstacle,
   onDeleteObstacle,
   onAddWall,
+  onStampObstacle,
+  onRetryPremium,
+  importing,
 }: {
   importedResult: ImportedLayoutResponse | null;
   placeholder: React.ReactNode;
   editTool: PreviewEditTool;
   selectedRoomId: string | null;
+  selectedObsId: string | null;
   showUnderlay: boolean;
   onEditTool: (t: PreviewEditTool) => void;
   onSelectRoom: (id: string | null) => void;
+  onSelectObs: (id: string | null) => void;
   onToggleUnderlay: (checked: boolean) => void;
   onUpdateRooms: (updater: (rooms: RoomZone[]) => RoomZone[]) => void;
+  onUpdateObstacle: (obsId: string, patch: Partial<Obstacle>) => void;
   onDeleteObstacle: (obsId: string) => void;
   onAddWall: (x1: number, y1: number, x2: number, y2: number) => void;
+  onStampObstacle: (kind: 'pos' | 'shelf' | 'entrance', cx: number, cy: number) => void;
+  onRetryPremium?: () => void;
+  importing?: boolean;
 }) {
   const rooms = importedResult?.layout.rooms ?? [];
   const selectedRoom = rooms.find((r) => r.id === selectedRoomId) ?? rooms[0] ?? null;
+  const selectedObs = importedResult?.layout.obstacles.find((o) => o.id === selectedObsId) ?? null;
 
   return (
     <div className="custom-layout-preview">
@@ -367,7 +758,24 @@ function ImportedPreviewWizard({
             ? `${importedResult.layout.widthM} × ${importedResult.layout.heightM} m · ${importedResult.layout.obstacles.length} vật thể`
             : 'Xem trước kết quả tách bản vẽ'}
         </strong>
-        {importedResult && <span className="import-mode-badge">{importedResult.meta.mode}</span>}
+        {importedResult && (
+          <div className="import-preview-badges">
+            <span className="import-mode-badge">{importedResult.meta.mode}</span>
+            {onRetryPremium &&
+              !importedResult.meta.mode.includes('gemini-4-hydrogen') &&
+              !importedResult.meta.mode.includes('gemini-3.8-flash') && (
+                <button
+                  type="button"
+                  className="import-pro-rerun-btn"
+                  disabled={importing}
+                  onClick={onRetryPremium}
+                  title="Chạy lại bước tách chi tiết bằng Gemini 4 Hydrogen (tự dự phòng 3.8 Flash)"
+                >
+                  <Sparkles size={12} /> Chạy lại AI Pro
+                </button>
+              )}
+          </div>
+        )}
       </div>
 
       {importedResult && (
@@ -379,6 +787,14 @@ function ImportedPreviewWizard({
             title="Chọn hoặc nhấn phòng để sửa tên, loại và mức giám sát"
           >
             <MousePointer2 size={12} /> Chọn phòng
+          </button>
+          <button
+            type="button"
+            className={`wizard-tool-btn${editTool === 'edit-obs' ? ' active' : ''}`}
+            onClick={() => onEditTool('edit-obs')}
+            title="Kéo thả để dời hoặc kéo góc để đổi kích thước vật thể"
+          >
+            <Crop size={12} /> Di chuyển / Cỡ
           </button>
           <button
             type="button"
@@ -396,6 +812,30 @@ function ImportedPreviewWizard({
           >
             <BrickWall size={12} /> Vẽ tường
           </button>
+          <button
+            type="button"
+            className={`wizard-tool-btn${editTool === 'stamp-pos' ? ' active' : ''}`}
+            onClick={() => onEditTool('stamp-pos')}
+            title="Bấm lên bản vẽ để đặt nhanh Quầy thu ngân (POS)"
+          >
+            + POS
+          </button>
+          <button
+            type="button"
+            className={`wizard-tool-btn${editTool === 'stamp-shelf' ? ' active' : ''}`}
+            onClick={() => onEditTool('stamp-shelf')}
+            title="Bấm lên bản vẽ để đặt nhanh Kệ hàng"
+          >
+            + Kệ
+          </button>
+          <button
+            type="button"
+            className={`wizard-tool-btn${editTool === 'stamp-door' ? ' active' : ''}`}
+            onClick={() => onEditTool('stamp-door')}
+            title="Bấm lên bản vẽ để đặt nhanh Cửa ra vào"
+          >
+            + Cửa
+          </button>
         </div>
       )}
 
@@ -407,15 +847,81 @@ function ImportedPreviewWizard({
             showUnderlay={showUnderlay}
             editTool={editTool}
             selectedRoomId={selectedRoom?.id ?? null}
+            selectedObsId={selectedObs?.id ?? null}
             onSelectRoom={(id) => onSelectRoom(id)}
+            onSelectObs={onSelectObs}
+            onUpdateObstacle={onUpdateObstacle}
             onDeleteObstacle={onDeleteObstacle}
             onAddWall={onAddWall}
+            onStampObstacle={onStampObstacle}
           />
         ) : (
           placeholder
         )}
       </div>
 
+      {importedResult && editTool === 'edit-obs' && (
+        selectedObs ? (
+          <div className="wizard-room-card" style={{ marginTop: 6 }}>
+            <div className="wizard-room-actions">
+              <strong style={{ fontSize: 12 }}>
+                {selectedObs.label || (selectedObs.type === 'pos' ? 'POS' : selectedObs.type === 'entrance' ? 'Cửa' : selectedObs.fixture || 'Kệ')} ({selectedObs.w}×{selectedObs.h}m)
+              </strong>
+              <label className="wizard-risk-inline">
+                <span>Cao (m)</span>
+                <input
+                  type="number"
+                  min={0.3}
+                  max={6}
+                  step={0.1}
+                  value={selectedObs.elev}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (Number.isFinite(v)) onUpdateObstacle(selectedObs.id, { elev: round2(clamp(v, 0.3, 6)) });
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedObs.type === 'entrance') {
+                    onUpdateObstacle(selectedObs.id, { angle: (selectedObs.angle + 90) % 180 });
+                  } else {
+                    const cx = selectedObs.x + selectedObs.w * 0.5;
+                    const cy = selectedObs.y + selectedObs.h * 0.5;
+                    const nw = selectedObs.h;
+                    const nh = selectedObs.w;
+                    onUpdateObstacle(selectedObs.id, {
+                      w: nw,
+                      h: nh,
+                      x: round2(clamp(cx - nw * 0.5, 0, Math.max(0, importedResult.layout.widthM - nw))),
+                      y: round2(clamp(cy - nh * 0.5, 0, Math.max(0, importedResult.layout.heightM - nh))),
+                    });
+                  }
+                }}
+                title="Xoay 90°"
+              >
+                <RotateCw size={12} /> Xoay 90°
+              </button>
+              <button
+                type="button"
+                className="wizard-del-btn"
+                onClick={() => {
+                  onDeleteObstacle(selectedObs.id);
+                  onSelectObs(null);
+                }}
+              >
+                Xóa
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="custom-preview-note">Bấm vào vật thể bất kỳ để kéo dời, kéo góc xanh để đổi kích thước, hoặc xoay 90°.</p>
+        )
+      )}
+      {importedResult && (editTool === 'stamp-pos' || editTool === 'stamp-shelf' || editTool === 'stamp-door') && (
+        <p className="custom-preview-note">Bấm trực tiếp lên vị trí trên bản vẽ để đặt nhanh vật thể mới.</p>
+      )}
       {importedResult && editTool === 'delete-obs' && (
         <p className="custom-preview-note">Nhấp trực tiếp lên kệ, cột hoặc khối thừa trên khung xem trước để xóa bỏ.</p>
       )}
@@ -626,16 +1132,30 @@ export function CustomLayoutModal({
 
   // Blueprint & Photo import state
   const [bpFile, setBpFile] = useState<File | null>(draft?.bpFile ?? null);
-  const [bpPreviewUrl, setBpPreviewUrl] = useState<string | null>(() => (
-    draft?.bpFile && draft.bpFile.type.startsWith('image/') && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
-      ? URL.createObjectURL(draft.bpFile)
-      : null
-  ));
+  const bpBlobUrlRef = useRef<string | null>(null);
+  const [bpPreviewUrl, setBpPreviewUrl] = useState<string | null>(() => {
+    if (draft?.bpPreviewUrl) return draft.bpPreviewUrl;
+    if (draft?.bpFile && draft.bpFile.type.startsWith('image/') && !/\.tiff?$/i.test(draft.bpFile.name) && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      const url = URL.createObjectURL(draft.bpFile);
+      bpBlobUrlRef.current = url;
+      return url;
+    }
+    return null;
+  });
+  const [bpPageCount, setBpPageCount] = useState<number>(draft?.bpPageCount ?? 1);
+  const [bpRecommendedPage, setBpRecommendedPage] = useState<number>(draft?.bpRecommendedPage ?? 0);
+  const [bpPageIndex, setBpPageIndex] = useState<number | null>(draft?.bpPageIndex ?? null);
+  const [bpPreviewTool, setBpPreviewTool] = useState<BlueprintPreviewTool>('cal');
+  const [bpCropBox, setBpCropBox] = useState<BlueprintCropBox | null>(draft?.bpCropBox ?? null);
+  const [bpCropDrag, setBpCropDrag] = useState<{ startX: number; startY: number; curX: number; curY: number } | null>(null);
+  const [bpPreviewLoading, setBpPreviewLoading] = useState(false);
+  const [bpPreviewError, setBpPreviewError] = useState('');
   const [bpWidthOpt, setBpWidthOpt] = useState(draft?.bpWidthOpt ?? '');
   const [bpHeightOpt, setBpHeightOpt] = useState(draft?.bpHeightOpt ?? '');
   const [bpCalPts, setBpCalPts] = useState<Array<[number, number]>>(draft?.bpCalPts ?? []);
   const [bpCalMeters, setBpCalMeters] = useState(draft?.bpCalMeters ?? '5');
   const [bpCalUnit, setBpCalUnit] = useState<CalUnit>(draft?.bpCalUnit ?? 'm');
+  const [bpVisionTier, setBpVisionTier] = useState<'standard' | 'premium'>('standard');
   const [keepUnderlay, setKeepUnderlay] = useState(draft?.keepUnderlay ?? true);
 
   const [photoFiles, setPhotoFiles] = useState<File[]>(draft?.photoFiles ?? []);
@@ -657,18 +1177,26 @@ export function CustomLayoutModal({
   const [importedResult, setImportedResult] = useState<ImportedLayoutResponse | null>(draft?.importedResult ?? null);
   const [previewTool, setPreviewTool] = useState<PreviewEditTool>('room');
   const [selectedWizardRoomId, setSelectedWizardRoomId] = useState<string | null>(draft?.selectedWizardRoomId ?? null);
+  const [selectedWizardObsId, setSelectedWizardObsId] = useState<string | null>(null);
   const [bpDragOver, setBpDragOver] = useState(false);
   const [phDragOver, setPhDragOver] = useState(false);
   const bpAbortRef = useRef<AbortController | null>(null);
+  const bpPreviewAbortRef = useRef<AbortController | null>(null);
+  const wizWallSeqRef = useRef(1);
   const handleClosePreserveDraft = () => {
     onSaveDraft?.({
       modalTab, name, shape, widthM, heightM, ceilingHeight, gridM, turns90, starterKit,
-      bpFile, bpWidthOpt, bpHeightOpt, bpCalPts, bpCalMeters, bpCalUnit, keepUnderlay,
+      bpFile, bpWidthOpt, bpHeightOpt, bpCalPts, bpCalMeters, bpCalUnit,
+      bpPageCount, bpRecommendedPage, bpPageIndex, bpCropBox,
+      bpPreviewUrl: bpPreviewUrl?.startsWith('data:') ? bpPreviewUrl : null,
+      keepUnderlay,
       photoFiles, activePhotoIdx, phWidthOpt, phHeightOpt, phCalPts, phCalMeters, phCalUnit,
       importedResult, selectedWizardRoomId,
     });
     onCancel();
   };
+  const escStateRef = useRef({ tourStep, handleClosePreserveDraft });
+  escStateRef.current = { tourStep, handleClosePreserveDraft };
 
   const goToTourStep = (nextIdx: number | null) => {
     setTourStep(nextIdx);
@@ -697,21 +1225,29 @@ export function CustomLayoutModal({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        if (tourStep !== null) setTourStep(null);
-        else handleClosePreserveDraft();
+        if (escStateRef.current.tourStep !== null) setTourStep(null);
+        else escStateRef.current.handleClosePreserveDraft();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onCancel, tourStep]);
+  }, []);
 
   useEffect(() => {
     return () => {
       bpAbortRef.current?.abort();
-      if (bpPreviewUrl) URL.revokeObjectURL(bpPreviewUrl);
+      bpPreviewAbortRef.current?.abort();
+      if (bpBlobUrlRef.current && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(bpBlobUrlRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
       photoPreviews.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, [bpPreviewUrl, photoPreviews]);
+  }, [photoPreviews]);
 
   const previewBuilt = useMemo(() => {
     if (shape === 'draw') return null;
@@ -736,19 +1272,28 @@ export function CustomLayoutModal({
     if (modalTab !== 'shapes') {
       if (!importedResult) return;
       const rawLay = importedResult.layout;
+      const seenObsIds = new Set<string>();
+      const preparedObstacles = (rawLay.obstacles ?? []).map((o: any, idx: number) => {
+        let id = String(o.id || `IMP-${idx + 1}`);
+        while (seenObsIds.has(id)) id = `${id}-${idx + 1}`;
+        seenObsIds.add(id);
+        return {
+          ...o,
+          id,
+          label: o.label || o.name || (o.type === 'pos' ? 'POS' : o.type === 'entrance' ? 'Cửa' : 'Kệ'),
+        };
+      });
+      const builtLayout = normalizeLayout({
+        ...rawLay,
+        ceilingHeight: rawLay.ceilingHeight ?? ceilingHeight,
+        pixelsPerMeter: rawLay.pixelsPerMeter || 68,
+        risk: rawLay.risk ?? {},
+        riskStrokes: rawLay.riskStrokes ?? [],
+        cameras: rawLay.cameras ?? [],
+        obstacles: preparedObstacles,
+      });
       onCreate({
-        layout: {
-          ...rawLay,
-          pixelsPerMeter: rawLay.pixelsPerMeter || 68,
-          risk: rawLay.risk ?? {},
-          riskStrokes: rawLay.riskStrokes ?? [],
-          cameras: rawLay.cameras ?? [],
-          obstacles: (rawLay.obstacles ?? []).map((o: any, idx: number) => ({
-            ...o,
-            id: o.id || `IMP-${idx + 1}`,
-            label: o.label || o.name || (o.type === 'pos' ? 'POS' : o.type === 'entrance' ? 'Cửa' : 'Kệ'),
-          })),
-        },
+        layout: builtLayout,
         people: [],
         underlayDataUrl: keepUnderlay ? importedResult.meta.underlayDataUrl : undefined,
       });
@@ -768,17 +1313,87 @@ export function CustomLayoutModal({
     submitBuilder();
   };
 
+  const loadBlueprintPreview = async (file: File, requestedPage?: number) => {
+    bpPreviewAbortRef.current?.abort();
+    const ctl = new AbortController();
+    bpPreviewAbortRef.current = ctl;
+    setBpPreviewLoading(true);
+    setBpPreviewError('');
+    try {
+      const res = await previewBlueprintFile(file, requestedPage, ctl.signal);
+      if (ctl.signal.aborted) return;
+      if (bpBlobUrlRef.current && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(bpBlobUrlRef.current);
+        bpBlobUrlRef.current = null;
+      }
+      setBpPreviewUrl(res.previewDataUrl);
+      setBpPageCount(res.pageCount);
+      setBpRecommendedPage(res.recommendedPage);
+      setBpPageIndex(res.pageIndex);
+    } catch (err: any) {
+      if (err?.name !== 'AbortError' && !ctl.signal.aborted) {
+        setBpPreviewError(err?.message || 'Không thể tải bản xem trước.');
+      }
+    } finally {
+      if (bpPreviewAbortRef.current === ctl) {
+        bpPreviewAbortRef.current = null;
+        setBpPreviewLoading(false);
+      }
+    }
+  };
+
   const onSelectBlueprint = (file: File | null) => {
-    if (bpPreviewUrl) URL.revokeObjectURL(bpPreviewUrl);
+    bpPreviewAbortRef.current?.abort();
+    if (bpBlobUrlRef.current && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(bpBlobUrlRef.current);
+      bpBlobUrlRef.current = null;
+    }
     setBpFile(file);
     setBpCalPts([]);
+    setBpCropBox(null);
+    setBpCropDrag(null);
+    setBpPageCount(1);
+    setBpRecommendedPage(0);
+    setBpPageIndex(null);
+    setBpPreviewTool('cal');
+    setBpPreviewError('');
     setImportedResult(null);
     setImportError('');
-    if (file && file.type.startsWith('image/')) {
-      setBpPreviewUrl(URL.createObjectURL(file));
-    } else {
+    if (!file) {
       setBpPreviewUrl(null);
+      return;
     }
+    const lowerName = file.name.toLowerCase();
+    const isStandardRaster = /\.(png|jpe?g|webp)$/i.test(lowerName) || (file.type.startsWith('image/') && !/\.(tiff?|bmp)$/i.test(lowerName) && !/svg/i.test(file.type));
+    if (isStandardRaster && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      const url = URL.createObjectURL(file);
+      bpBlobUrlRef.current = url;
+      setBpPreviewUrl(url);
+      return;
+    }
+    setBpPreviewUrl(null);
+    if (/\.(pdf|dxf|svg|tiff?|bmp)$/i.test(lowerName)) {
+      void loadBlueprintPreview(file);
+    }
+  };
+
+  const switchBlueprintPage = (nextPage: number) => {
+    if (!bpFile || nextPage < 0 || nextPage >= bpPageCount || nextPage === bpPageIndex) return;
+    setBpCalPts([]);
+    setBpCropBox(null);
+    setBpCropDrag(null);
+    setBpPageIndex(nextPage);
+    void loadBlueprintPreview(bpFile, nextPage);
+  };
+
+  const normalizedImgPt = (e: React.PointerEvent<HTMLDivElement>): [number, number] | null => {
+    const imgEl = e.currentTarget.querySelector('img');
+    const rect = (imgEl ?? e.currentTarget).getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    return [
+      Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+      Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
+    ];
   };
 
   const onSelectPhotos = (files: FileList | null) => {
@@ -837,45 +1452,83 @@ export function CustomLayoutModal({
     });
   };
 
-  const addImportedWall = (x1: number, y1: number, x2: number, y2: number) => {
-    const dx = x2 - x1;
-    const dy = y2 - y1;
-    const len = Math.hypot(dx, dy);
-    if (len < 0.35) return;
-    const deg = Math.round((((Math.atan2(dy, dx) * 180) / Math.PI) % 360 + 360) % 360 * 10) / 10;
-    const thick = 0.16;
-    const cx = (x1 + x2) / 2;
-    const cy = (y1 + y2) / 2;
+  const updateImportedObstacle = (obsId: string, patch: Partial<Obstacle>) => {
     setImportedResult((cur) => {
       if (!cur) return cur;
-      const wallId = `WIZ-WALL-${Date.now()}-${cur.layout.obstacles.length + 1}`;
+      return {
+        ...cur,
+        layout: {
+          ...cur.layout,
+          obstacles: cur.layout.obstacles.map((o) => (o.id === obsId ? { ...o, ...patch } : o)),
+        },
+      };
+    });
+  };
+
+  const stampImportedObstacle = (kind: 'pos' | 'shelf' | 'entrance', cx: number, cy: number) => {
+    setImportedResult((cur) => {
+      if (!cur) return cur;
+      const seq = wizWallSeqRef.current;
+      wizWallSeqRef.current = seq + 1;
+      const id = `WIZ-OBS-${Date.now()}-${seq}`;
+      const w = kind === 'pos' ? 1.2 : kind === 'entrance' ? 1.0 : 1.6;
+      const h = kind === 'pos' ? 0.7 : kind === 'entrance' ? 0.28 : 0.55;
+      const elev = kind === 'pos' ? 1.05 : kind === 'entrance' ? 2.2 : 1.45;
+      const newObs: Obstacle = {
+        id,
+        type: kind,
+        ...(kind === 'shelf' ? { fixture: 'gondola' as const } : {}),
+        label: kind === 'pos' ? 'Quầy thu ngân' : kind === 'entrance' ? 'Cửa ra vào' : 'Kệ hàng',
+        x: round2(clamp(cx - w * 0.5, 0, Math.max(0, cur.layout.widthM - w))),
+        y: round2(clamp(cy - h * 0.5, 0, Math.max(0, cur.layout.heightM - h))),
+        w,
+        h,
+        elev,
+        angle: 0,
+      };
+      setSelectedWizardObsId(id);
+      setPreviewTool('edit-obs');
+      return {
+        ...cur,
+        layout: {
+          ...cur.layout,
+          obstacles: [...cur.layout.obstacles, newObs],
+        },
+      };
+    });
+  };
+
+  const addImportedWall = (x1: number, y1: number, x2: number, y2: number) => {
+    setImportedResult((cur) => {
+      if (!cur) return cur;
+      const existingIds = new Set(cur.layout.obstacles.map((o) => o.id));
+      let seq = wizWallSeqRef.current;
+      let wallId = `WIZ-WALL-${Date.now()}-${seq}`;
+      while (existingIds.has(wallId)) {
+        seq += 1;
+        wallId = `WIZ-WALL-${Date.now()}-${seq}`;
+      }
+      wizWallSeqRef.current = seq + 1;
+
+      const wall = createContainedWizardWall(cur.layout, x1, y1, x2, y2, ceilingHeight, wallId);
+      if (!wall) return cur;
       return {
         ...cur,
         layout: {
           ...cur.layout,
           obstacles: [
             ...cur.layout.obstacles,
-            {
-              id: wallId,
-              name: 'Partition Wall',
-              label: 'Tường vách',
-              type: 'shelf',
-              fixture: 'partition',
-              x: Math.round((cx - len / 2) * 100) / 100,
-              y: Math.round((cy - thick / 2) * 100) / 100,
-              w: Math.round(len * 100) / 100,
-              h: thick,
-              elev: cur.layout.ceilingHeight || ceilingHeight,
-              angle: deg,
-            },
+            wall,
           ],
         },
       };
     });
   };
 
-  const runBlueprintImport = async () => {
+  const runBlueprintImport = async (tierOverride?: 'standard' | 'premium') => {
     if (!bpFile) return;
+    const activeTier = tierOverride ?? bpVisionTier;
+    if (tierOverride) setBpVisionTier(tierOverride);
     bpAbortRef.current?.abort();
     const ctl = new AbortController();
     bpAbortRef.current = ctl;
@@ -886,8 +1539,15 @@ export function CustomLayoutModal({
       const fd = new FormData();
       fd.append('file', bpFile);
       fd.append('ceilingHeight', String(ceilingHeight));
+      fd.append('visionTier', activeTier);
       if (bpWidthOpt.trim()) fd.append('widthM', bpWidthOpt.trim());
       if (bpHeightOpt.trim()) fd.append('heightM', bpHeightOpt.trim());
+      if (bpPageIndex !== null && Number.isInteger(bpPageIndex) && bpPageIndex >= 0) {
+        fd.append('pageIndex', String(bpPageIndex));
+      }
+      if (bpCropBox) {
+        fd.append('cropBox', JSON.stringify(bpCropBox));
+      }
       if (bpCalPts.length === 2 && Number(bpCalMeters) > 0) {
         fd.append('calibrationLine', JSON.stringify({
           x1: bpCalPts[0][0], y1: bpCalPts[0][1],
@@ -1001,6 +1661,7 @@ export function CustomLayoutModal({
             role="tab"
             aria-selected={modalTab === 'blueprint'}
             className={`import-mode-tab${modalTab === 'blueprint' ? ' active' : ''}`}
+            title="Hỗ trợ PNG, JPG, WebP, BMP, TIFF, PDF, DXF, SVG"
             onClick={() => { setModalTab('blueprint'); setImportError(''); }}
           >
             <FileUp size={14} /> Từ Bản vẽ (PNG/PDF/DXF)
@@ -1153,10 +1814,10 @@ export function CustomLayoutModal({
                 }}
               >
                 <FileUp size={20} />
-                <span>{bpFile ? bpFile.name : 'Kéo thả hoặc bấm để chọn bản vẽ (.png, .jpg, .pdf, .dxf)'}</span>
+                <span>{bpFile ? bpFile.name : 'Kéo thả hoặc bấm để chọn bản vẽ (.png, .jpg, .pdf, .dxf, .svg)'}</span>
                 <input
                   type="file"
-                  accept=".png,.jpg,.jpeg,.webp,.pdf,.dxf"
+                  accept=".png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.pdf,.dxf,.svg"
                   hidden
                   onChange={(e) => onSelectBlueprint(e.target.files?.[0] ?? null)}
                 />
@@ -1165,39 +1826,205 @@ export function CustomLayoutModal({
               <div className="row room-dim-pair">
                 <label className="field">
                   <span>Rộng (m, tùy chọn)</span>
-                  <input type="number" step="0.1" min="3" max="80" placeholder="Tự nhận diện" value={bpWidthOpt} onChange={(e) => setBpWidthOpt(e.target.value)} />
+                  <input type="number" step="0.1" min="3" max="150" placeholder="Tự nhận diện" value={bpWidthOpt} onChange={(e) => setBpWidthOpt(e.target.value)} />
                 </label>
                 <label className="field">
                   <span>Dài (m, tùy chọn)</span>
-                  <input type="number" step="0.1" min="3" max="80" placeholder="Tự nhận diện" value={bpHeightOpt} onChange={(e) => setBpHeightOpt(e.target.value)} />
+                  <input type="number" step="0.1" min="3" max="150" placeholder="Tự nhận diện" value={bpHeightOpt} onChange={(e) => setBpHeightOpt(e.target.value)} />
                 </label>
               </div>
 
-              {bpPreviewUrl && (
+              {bpFile && (bpPreviewUrl || bpPreviewLoading || bpPreviewError || bpPageCount > 1) && (
                 <div className="import-cal-wrap">
-                  <div className="import-cal-head">
-                    <span>Hiệu chuẩn 2 điểm trên ảnh (tùy chọn): {bpCalPts.length}/2 điểm</span>
-                    <input type="number" step="0.1" min="0.5" max="1500" value={bpCalMeters} onChange={(e) => setBpCalMeters(e.target.value)} aria-label="Chiều dài chuẩn" />
-                    <div className="import-unit-pills" role="group" aria-label="Đơn vị hiệu chuẩn bản vẽ">
-                      {(['m', 'ft', 'in'] as CalUnit[]).map((u) => (
-                        <button key={u} type="button" className={bpCalUnit === u ? 'active' : ''} onClick={() => setBpCalUnit(u)}>{u}</button>
-                      ))}
+                  {bpPageCount > 1 && (
+                    <div className="import-page-bar">
+                      <button
+                        type="button"
+                        disabled={bpPreviewLoading || (bpPageIndex ?? 0) <= 0}
+                        onClick={() => switchBlueprintPage((bpPageIndex ?? 0) - 1)}
+                        aria-label="Trang PDF trước"
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                      <select
+                        value={bpPageIndex ?? 0}
+                        disabled={bpPreviewLoading}
+                        onChange={(e) => switchBlueprintPage(Number(e.target.value))}
+                        aria-label="Chọn trang PDF"
+                      >
+                        {Array.from({ length: bpPageCount }, (_, idx) => (
+                          <option key={idx} value={idx}>
+                            Trang {idx + 1}/{bpPageCount}{idx === bpRecommendedPage ? ' (Đề xuất)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={bpPreviewLoading || (bpPageIndex ?? 0) >= bpPageCount - 1}
+                        onClick={() => switchBlueprintPage((bpPageIndex ?? 0) + 1)}
+                        aria-label="Trang PDF sau"
+                      >
+                        <ChevronRight size={14} />
+                      </button>
                     </div>
-                  </div>
-                  <div className="import-cal-canvas" onClick={(e) => handleClickCalPoint(e, setBpCalPts)}>
-                    <img src={bpPreviewUrl} alt="Bản vẽ tải lên" />
-                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="import-cal-overlay">
-                      {bpCalPts.map(([px, py], i) => <circle key={i} cx={px * 100} cy={py * 100} r="1.8" fill="#c94b2d" />)}
-                      {bpCalPts.length === 2 && (
-                        <line x1={bpCalPts[0][0] * 100} y1={bpCalPts[0][1] * 100} x2={bpCalPts[1][0] * 100} y2={bpCalPts[1][1] * 100} stroke="#c94b2d" strokeWidth="1.2" />
-                      )}
-                    </svg>
-                  </div>
+                  )}
+
+                  {bpPreviewUrl && (
+                    <>
+                      <div className="import-cal-head">
+                        <div className="import-preview-mode-pills" role="group" aria-label="Chế độ xem trước bản vẽ">
+                          <button
+                            type="button"
+                            className={bpPreviewTool === 'cal' ? 'active' : ''}
+                            onClick={() => setBpPreviewTool('cal')}
+                          >
+                            <Ruler size={12} /> Đo 2 điểm ({bpCalPts.length}/2)
+                          </button>
+                          <button
+                            type="button"
+                            className={bpPreviewTool === 'crop' ? 'active' : ''}
+                            onClick={() => setBpPreviewTool('crop')}
+                          >
+                            <Crop size={12} /> Cắt vùng
+                          </button>
+                        </div>
+                        {bpPreviewTool === 'cal' ? (
+                          <>
+                            <input type="number" step="0.1" min="0.5" max="1500" value={bpCalMeters} onChange={(e) => setBpCalMeters(e.target.value)} aria-label="Chiều dài chuẩn" />
+                            <div className="import-unit-pills" role="group" aria-label="Đơn vị hiệu chuẩn bản vẽ">
+                              {(['m', 'ft', 'in'] as CalUnit[]).map((u) => (
+                                <button key={u} type="button" className={bpCalUnit === u ? 'active' : ''} onClick={() => setBpCalUnit(u)}>{u}</button>
+                              ))}
+                            </div>
+                            {bpCalPts.length > 0 && (
+                              <button type="button" className="import-clear-mini" onClick={() => setBpCalPts([])}>Xóa điểm</button>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <span className="import-crop-hint">{bpCropBox ? 'Đã chọn vùng cắt' : 'Kéo trên ảnh để cắt vùng'}</span>
+                            {bpCropBox && (
+                              <button type="button" className="import-clear-mini" onClick={() => setBpCropBox(null)}>Xóa cắt</button>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      {(() => {
+                        const activeBox = bpCropDrag
+                          ? {
+                              x0: Math.min(bpCropDrag.startX, bpCropDrag.curX),
+                              y0: Math.min(bpCropDrag.startY, bpCropDrag.curY),
+                              x1: Math.max(bpCropDrag.startX, bpCropDrag.curX),
+                              y1: Math.max(bpCropDrag.startY, bpCropDrag.curY),
+                            }
+                          : bpCropBox;
+                        return (
+                          <div
+                            className={`import-cal-canvas${bpPreviewTool === 'crop' ? ' crop-mode' : ''}`}
+                            onClick={(e) => { if (bpPreviewTool === 'cal') handleClickCalPoint(e, setBpCalPts); }}
+                            onPointerDown={(e) => {
+                              if (bpPreviewTool !== 'crop') return;
+                              const pt = normalizedImgPt(e);
+                              if (!pt) return;
+                              e.currentTarget.setPointerCapture?.(e.pointerId);
+                              setBpCropDrag({ startX: pt[0], startY: pt[1], curX: pt[0], curY: pt[1] });
+                            }}
+                            onPointerMove={(e) => {
+                              if (bpPreviewTool !== 'crop' || !bpCropDrag) return;
+                              const pt = normalizedImgPt(e);
+                              if (!pt) return;
+                              setBpCropDrag((cur) => (cur ? { ...cur, curX: pt[0], curY: pt[1] } : null));
+                            }}
+                            onPointerUp={(e) => {
+                              if (bpPreviewTool !== 'crop' || !bpCropDrag) return;
+                              e.currentTarget.releasePointerCapture?.(e.pointerId);
+                              const x0 = Math.min(bpCropDrag.startX, bpCropDrag.curX);
+                              const y0 = Math.min(bpCropDrag.startY, bpCropDrag.curY);
+                              const x1 = Math.max(bpCropDrag.startX, bpCropDrag.curX);
+                              const y1 = Math.max(bpCropDrag.startY, bpCropDrag.curY);
+                              setBpCropDrag(null);
+                              if (x1 - x0 >= 0.03 && y1 - y0 >= 0.03) {
+                                setBpCropBox({
+                                  x0: Math.round(x0 * 1000) / 1000,
+                                  y0: Math.round(y0 * 1000) / 1000,
+                                  x1: Math.round(x1 * 1000) / 1000,
+                                  y1: Math.round(y1 * 1000) / 1000,
+                                });
+                              }
+                            }}
+                            onPointerCancel={() => setBpCropDrag(null)}
+                          >
+                            <img src={bpPreviewUrl} alt="Bản vẽ tải lên" draggable={false} />
+                            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="import-cal-overlay">
+                              {activeBox && (
+                                <>
+                                  <rect
+                                    x={activeBox.x0 * 100}
+                                    y={activeBox.y0 * 100}
+                                    width={(activeBox.x1 - activeBox.x0) * 100}
+                                    height={(activeBox.y1 - activeBox.y0) * 100}
+                                    fill="rgba(79, 121, 66, 0.14)"
+                                    stroke="#3d6329"
+                                    strokeWidth="1.2"
+                                    strokeDasharray="3 2"
+                                  />
+                                </>
+                              )}
+                              {bpCalPts.map(([px, py], i) => <circle key={i} cx={px * 100} cy={py * 100} r="1.8" fill="#c94b2d" />)}
+                              {bpCalPts.length === 2 && (
+                                <line x1={bpCalPts[0][0] * 100} y1={bpCalPts[0][1] * 100} x2={bpCalPts[1][0] * 100} y2={bpCalPts[1][1] * 100} stroke="#c94b2d" strokeWidth="1.2" />
+                              )}
+                            </svg>
+                          </div>
+                        );
+                      })()}
+                    </>
+                  )}
+
+                  {bpPreviewLoading && !bpPreviewUrl && (
+                    <p className="import-preview-status">Đang tạo ảnh xem trước…</p>
+                  )}
+                  {bpPreviewError && !bpPreviewUrl && (
+                    <p className="import-warn">{bpPreviewError}</p>
+                  )}
                 </div>
               )}
 
+              <div className="import-tier-box" role="group" aria-label="Chế độ phân tích Vision AI">
+                <div className="import-tier-head">
+                  <span className="import-tier-label">
+                    <Sparkles size={13} /> Chế độ Vision AI
+                  </span>
+                  <div className="import-tier-switch">
+                    <button
+                      type="button"
+                      className={bpVisionTier === 'standard' ? 'active' : ''}
+                      disabled={importing}
+                      onClick={() => setBpVisionTier('standard')}
+                    >
+                      Tiêu chuẩn
+                    </button>
+                    <button
+                      type="button"
+                      className={`pro${bpVisionTier === 'premium' ? ' active' : ''}`}
+                      disabled={importing}
+                      onClick={() => setBpVisionTier('premium')}
+                      title="Dùng Gemini 4 Hydrogen (tự dự phòng 3.8 Flash) cho bước tách tường & nội thất"
+                    >
+                      <Sparkles size={11} /> AI Pro
+                    </button>
+                  </div>
+                </div>
+                <span className="import-tier-hint">
+                  {bpVisionTier === 'premium'
+                    ? 'Hydrogen → dự phòng 3.8 Flash (chỉ dùng 1 lượt Pro cho bước tách chi tiết).'
+                    : '3.5 Flash Lite — nhanh, phù hợp đa số bản vẽ.'}
+                </span>
+              </div>
+
               <div className="import-action-row">
-                <button type="button" className="primary" disabled={!bpFile || importing} onClick={runBlueprintImport}>
+                <button type="button" className="primary" disabled={!bpFile || importing} onClick={() => runBlueprintImport()}>
                   {importing ? `Đang phân tích (${importProgress?.pct ?? 0}%)…` : 'Phân tích bản vẽ'}
                 </button>
                 {importing && (
@@ -1224,18 +2051,24 @@ export function CustomLayoutModal({
               importedResult={importedResult}
               editTool={previewTool}
               selectedRoomId={selectedWizardRoomId}
+              selectedObsId={selectedWizardObsId}
               showUnderlay={keepUnderlay}
               onEditTool={setPreviewTool}
               onSelectRoom={setSelectedWizardRoomId}
+              onSelectObs={setSelectedWizardObsId}
               onToggleUnderlay={setKeepUnderlay}
               onUpdateRooms={updateImportedRooms}
+              onUpdateObstacle={updateImportedObstacle}
               onDeleteObstacle={deleteImportedObstacle}
               onAddWall={addImportedWall}
+              onStampObstacle={stampImportedObstacle}
+              onRetryPremium={bpFile ? () => runBlueprintImport('premium') : undefined}
+              importing={importing}
               placeholder={
                 <div className="custom-draw-placeholder">
                   <FileUp size={24} />
                   <strong>Chưa có dữ liệu phân tích</strong>
-                  <p>Tải bản vẽ DXF, PDF hoặc PNG/JPG rồi bấm <b>Phân tích bản vẽ</b>.</p>
+                  <p>Tải bản vẽ DXF, PDF, SVG hoặc PNG/JPG rồi bấm <b>Phân tích bản vẽ</b>.</p>
                 </div>
               }
             />
@@ -1270,11 +2103,11 @@ export function CustomLayoutModal({
               <div className="row room-dim-pair">
                 <label className="field">
                   <span>Rộng ước lượng (m)</span>
-                  <input type="number" step="0.1" min="3" max="80" placeholder="Theo trần / đường chuẩn" value={phWidthOpt} onChange={(e) => setPhWidthOpt(e.target.value)} />
+                  <input type="number" step="0.1" min="3" max="150" placeholder="Theo trần / đường chuẩn" value={phWidthOpt} onChange={(e) => setPhWidthOpt(e.target.value)} />
                 </label>
                 <label className="field">
                   <span>Dài ước lượng (m)</span>
-                  <input type="number" step="0.1" min="3" max="80" placeholder="Theo trần / đường chuẩn" value={phHeightOpt} onChange={(e) => setPhHeightOpt(e.target.value)} />
+                  <input type="number" step="0.1" min="3" max="150" placeholder="Theo trần / đường chuẩn" value={phHeightOpt} onChange={(e) => setPhHeightOpt(e.target.value)} />
                 </label>
               </div>
 
@@ -1329,13 +2162,17 @@ export function CustomLayoutModal({
               importedResult={importedResult}
               editTool={previewTool}
               selectedRoomId={selectedWizardRoomId}
+              selectedObsId={selectedWizardObsId}
               showUnderlay={keepUnderlay}
               onEditTool={setPreviewTool}
               onSelectRoom={setSelectedWizardRoomId}
+              onSelectObs={setSelectedWizardObsId}
               onToggleUnderlay={setKeepUnderlay}
               onUpdateRooms={updateImportedRooms}
+              onUpdateObstacle={updateImportedObstacle}
               onDeleteObstacle={deleteImportedObstacle}
               onAddWall={addImportedWall}
+              onStampObstacle={stampImportedObstacle}
               placeholder={
                 <div className="custom-draw-placeholder">
                   <Camera size={24} />

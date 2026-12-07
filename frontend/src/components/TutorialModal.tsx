@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { SpotlightOverlay } from './SpotlightOverlay';
+import { TutorialOpticalScene } from './motion/OpticalGraphics';
 
 export interface TutorialStep {
   id: number;
@@ -268,6 +269,7 @@ export function TutorialModal({
 
         {current.visual && (
           <div className="tour-visual">
+            <TutorialOpticalScene stepId={current.id} />
             {current.visual}
           </div>
         )}

@@ -1,5 +1,6 @@
 import { Check, FastForward, X } from 'lucide-react';
 import { redKpiColor } from '../core/kpiColor';
+import { OpticalScanRadar } from './motion/OpticalGraphics';
 
 export interface OptHudState {
   phase: 'scan' | 'place' | 'move';
@@ -85,7 +86,7 @@ export function OptVisualizerHud({
 
       <div className="opt-hud-body">
         <div className="opt-hud-callout">
-          <i className="opt-hud-dot" aria-hidden="true" />
+          <OpticalScanRadar active phase={hud.phase} />
           {hud.activeCamId && <span className="opt-hud-cam-badge">{hud.activeCamId}</span>}
           <strong className="opt-hud-msg">{hud.callout}</strong>
           {hud.detail && <span className="opt-hud-detail">{hud.detail}</span>}

@@ -31,6 +31,8 @@ import '@fontsource/be-vietnam-pro/latin-600.css';
 import '@fontsource/lora/latin-400.css';
 import '@fontsource/lora/vietnamese-400.css';
 import { OptiCamCanvas, type ActiveFloorMeta, type ExtraFloorView, type OptAnimOverlay } from './components/canvas/OptiCamCanvas';
+import { FooterSignalWave, OpticalApertureMark, OpticalPipelineCard, PrioritySpectrumGraphic } from './components/motion/OpticalGraphics';
+import { useSlidingIndicator } from './components/motion/useSlidingIndicator';
 import { DORI_COLOR, PAD, priorityBand, type PriorityBand, type Segment, type Selection, type Tool, type ViewMode } from './components/canvas/shared';
 import { Inspector } from './components/Inspector';
 import { BomModal } from './components/BomModal';
@@ -93,13 +95,11 @@ function PlanSection({ id, title, icon: Icon, expanded, disableAnimation = false
   const prevExpanded = useRef(expanded);
   const collapseRef = useRef<HTMLDivElement>(null);
   const [collapsing, setCollapsing] = useState(false);
-  const [bounceKind, setBounceKind] = useState<'close' | 'open' | null>(null);
 
   useEffect(() => {
     if (import.meta.env.MODE === 'test' || disableAnimation) {
       prevExpanded.current = expanded;
       setCollapsing(false);
-      setBounceKind(null);
       const el = collapseRef.current;
       if (el) {
         el.style.height = '';
@@ -116,16 +116,14 @@ function PlanSection({ id, title, icon: Icon, expanded, disableAnimation = false
     if (!el || wasExpanded === expanded) return;
 
     let timer = 0;
-    let bounceTimer = 0;
     if (expanded) {
       setCollapsing(false);
-      setBounceKind(null);
       el.style.overflow = 'hidden';
       el.style.height = '0px';
       el.style.opacity = '0';
-      el.style.transform = 'translateY(-6px)';
+      el.style.transform = 'translateY(-4px)';
       void el.offsetHeight;
-      el.style.transition = 'height 210ms var(--ease-out), opacity 180ms var(--ease-out), transform 210ms var(--ease-out)';
+      el.style.transition = 'height 200ms var(--m-ease-enter), opacity 170ms var(--m-ease), transform 200ms var(--m-ease-enter)';
       el.style.height = `${el.scrollHeight}px`;
       el.style.opacity = '1';
       el.style.transform = 'translateY(0)';
@@ -135,21 +133,18 @@ function PlanSection({ id, title, icon: Icon, expanded, disableAnimation = false
         el.style.transform = '';
         el.style.overflow = '';
         el.style.transition = '';
-        setBounceKind('open');
-        bounceTimer = window.setTimeout(() => setBounceKind(null), 300);
-      }, 215);
+      }, 205);
     } else {
       setCollapsing(true);
-      setBounceKind(null);
       el.style.overflow = 'hidden';
       el.style.height = `${el.scrollHeight}px`;
       el.style.opacity = '1';
       el.style.transform = 'translateY(0)';
       void el.offsetHeight;
-      el.style.transition = 'height 200ms var(--ease-out), opacity 160ms var(--ease-out), transform 200ms var(--ease-out)';
+      el.style.transition = 'height 180ms var(--m-ease), opacity 150ms var(--m-ease), transform 180ms var(--m-ease)';
       el.style.height = '0px';
       el.style.opacity = '0';
-      el.style.transform = 'translateY(-6px)';
+      el.style.transform = 'translateY(-4px)';
       timer = window.setTimeout(() => {
         el.style.height = '';
         el.style.opacity = '';
@@ -157,18 +152,15 @@ function PlanSection({ id, title, icon: Icon, expanded, disableAnimation = false
         el.style.overflow = '';
         el.style.transition = '';
         setCollapsing(false);
-        setBounceKind('close');
-        bounceTimer = window.setTimeout(() => setBounceKind(null), 300);
-      }, 205);
+      }, 185);
     }
     return () => {
       window.clearTimeout(timer);
-      if (bounceTimer) window.clearTimeout(bounceTimer);
     };
   }, [expanded, disableAnimation]);
 
   const showBody = expanded || collapsing;
-  return <section className={`sidebar-group${bounceKind === 'close' ? ' is-bouncing' : bounceKind === 'open' ? ' is-bouncing-open' : ''}`}>
+  return <section className="sidebar-group">
     <h3 className="sidebar-group-heading">
       <button type="button" id={`group-${id}`} className="sidebar-group-toggle" aria-expanded={expanded} aria-controls={`section-${id}`} onClick={onToggle}>
         <span className="sidebar-group-icon"><Icon size={17} aria-hidden="true" /></span>
@@ -264,7 +256,7 @@ export default function App() {
     }
     setShowTutorial(false);
   }, []);
-  const [pendingLayout, setPendingLayout] = useState<{ layout: Layout; goPlan: boolean } | null>(null);
+  const [pendingLayout, setPendingLayout] = useState<{ layout: Layout; goPlan: boolean; underlayDataUrl?: string | null } | null>(null);
   const [placing, setPlacing] = useState<PlacementDraft | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<{
     title: string;
@@ -600,8 +592,12 @@ export default function App() {
     h.last = { layout: nextLayout, people: nextPeople }; h.ignoreNext = true;
     setUndoReady(false); setRedoReady(false);
   };
-  const applyLayout = (l: Layout, goPlan = false) => {
+  const applyLayout = (l: Layout, goPlan = false, nextUnderlay?: string | null) => {
     const commit = () => {
+      if (nextUnderlay !== undefined) {
+        setUnderlayUrl(nextUnderlay);
+        setShowUnderlay(Boolean(nextUnderlay));
+      }
       const next = withDualHeight(l);
       optimizationController.current?.abort();
       setBrush(null); setTool('select'); setMeasure(null); setRiskFilter(null); setFocusCell(null);
@@ -662,8 +658,8 @@ export default function App() {
       }
     }, 24);
   };
-  const loadLayout = (l: Layout, goPlan = false) => {
-    setPendingLayout({ layout: l, goPlan });
+  const loadLayout = (l: Layout, goPlan = false, underlayDataUrl: string | null = null) => {
+    setPendingLayout({ layout: l, goPlan, underlayDataUrl });
     return false;
   };
 
@@ -928,7 +924,7 @@ export default function App() {
     setPlacing(null);
     setBrush(null);
     setSel(null);
-    applyLayout(blank.layout, true);
+    applyLayout(blank.layout, true, null);
     setTool('polygon');
     flash('Chấm các góc tường bao trên sơ đồ rồi bấm Hoàn tất khung.');
   };
@@ -1075,7 +1071,6 @@ export default function App() {
       }
       event.preventDefault();
       details.dataset.animating = '1';
-      details.classList.remove('is-bouncing', 'is-bouncing-open');
 
       if (details.open) {
         details.classList.add('is-collapsing');
@@ -1086,20 +1081,18 @@ export default function App() {
         body.style.opacity = '1';
         body.style.transform = 'translateY(0)';
         void body.offsetHeight;
-        body.style.transition = 'height 200ms var(--ease-out), opacity 160ms var(--ease-out), transform 200ms var(--ease-out), padding-top 200ms var(--ease-out), padding-bottom 200ms var(--ease-out)';
+        body.style.transition = 'height 180ms var(--m-ease), opacity 150ms var(--m-ease), transform 180ms var(--m-ease), padding-top 180ms var(--m-ease), padding-bottom 180ms var(--m-ease)';
         body.style.height = '0px';
         body.style.paddingTop = '0px';
         body.style.paddingBottom = '0px';
         body.style.opacity = '0';
-        body.style.transform = 'translateY(-6px)';
+        body.style.transform = 'translateY(-4px)';
         window.setTimeout(() => {
           details.classList.remove('is-collapsing');
           details.open = false;
           body.style.cssText = '';
           delete details.dataset.animating;
-          details.classList.add('is-bouncing');
-          window.setTimeout(() => details.classList.remove('is-bouncing'), 300);
-        }, 205);
+        }, 185);
       } else {
         details.open = true;
         const targetH = body.scrollHeight;
@@ -1109,9 +1102,9 @@ export default function App() {
         body.style.paddingTop = '0px';
         body.style.paddingBottom = '0px';
         body.style.opacity = '0';
-        body.style.transform = 'translateY(-6px)';
+        body.style.transform = 'translateY(-4px)';
         void body.offsetHeight;
-        body.style.transition = 'height 210ms var(--ease-out), opacity 180ms var(--ease-out), transform 210ms var(--ease-out), padding-top 210ms var(--ease-out), padding-bottom 210ms var(--ease-out)';
+        body.style.transition = 'height 200ms var(--m-ease-enter), opacity 170ms var(--m-ease), transform 200ms var(--m-ease-enter), padding-top 200ms var(--m-ease-enter), padding-bottom 200ms var(--m-ease-enter)';
         body.style.height = `${targetH}px`;
         body.style.paddingTop = '';
         body.style.paddingBottom = '';
@@ -1120,9 +1113,7 @@ export default function App() {
         window.setTimeout(() => {
           body.style.cssText = '';
           delete details.dataset.animating;
-          details.classList.add('is-bouncing-open');
-          window.setTimeout(() => details.classList.remove('is-bouncing-open'), 300);
-        }, 215);
+        }, 205);
       }
     };
     document.addEventListener('click', onSummaryClick);
@@ -2115,11 +2106,18 @@ export default function App() {
     if (brush !== null) setBrush(null);
   };
   const selectedPreset = PRESETS.findIndex((preset) => preset.name === layout.name);
+  const exportMenuRef = useRef<HTMLDetailsElement>(null);
+  const closeExportMenu = () => exportMenuRef.current?.removeAttribute('open');
+  const workflowSlide = useSlidingIndicator<HTMLElement>(step);
+  const layerSlide = useSlidingIndicator<HTMLDivElement>(view);
+  const dimSlide = useSlidingIndicator<HTMLDivElement>(dimension);
+  const resultsFloorSlide = useSlidingIndicator<HTMLDivElement>(isPlanning || floors.length <= 1 ? null : resultsTab);
   return (
     <div className={`app${showTutorial ? ' is-tutorial-active' : ''}`}>
       <header className="app-header">
+        <a className="skip-link" href="#studio-main">Bỏ qua đến không gian làm việc</a>
         <a className="brand-lockup" href="#" onClick={(event) => { event.preventDefault(); goStep('plan'); }} aria-label="OptiCam Studio, về mặt bằng">
-          <span className="brand-mark"><ScanLine size={21} strokeWidth={1.5} /></span>
+          <span className="brand-mark"><OpticalApertureMark /></span>
           <span className="wordmark">OptiCam<span>STUDIO</span></span>
         </a>
         <span className="header-divider" />
@@ -2142,8 +2140,16 @@ export default function App() {
             <FilePlus2 size={15} /><span>Tạo layout</span>
           </button>
         </div>
-        <nav className="workflow" aria-label="Quy trình thiết kế">
-          {STEPS.map(({ id, title, icon: Icon }) => <button key={id} className={`workflow-step${step === id ? ' current' : ''}`} aria-current={step === id ? 'step' : undefined} onClick={() => { if (step !== id) goStep(id); }}>
+        <nav
+          ref={workflowSlide.containerRef}
+          className="workflow m-slide-host"
+          data-slide-ready={workflowSlide.hasIndicator ? 'true' : undefined}
+          aria-label="Quy trình thiết kế"
+        >
+          {workflowSlide.hasIndicator && (
+            <span ref={workflowSlide.pillRef} className="m-slide-pill" style={workflowSlide.indicatorStyle} aria-hidden="true" />
+          )}
+          {STEPS.map(({ id, title, icon: Icon }) => <button key={id} data-slide-active={step === id ? 'true' : undefined} className={`workflow-step${step === id ? ' current' : ''}`} aria-current={step === id ? 'step' : undefined} onClick={() => { if (step !== id) goStep(id); }}>
             <Icon size={16} aria-hidden="true" /><strong>{title}</strong>
           </button>)}
         </nav>
@@ -2153,23 +2159,24 @@ export default function App() {
         </div>
         <div className="header-actions">
           <button type="button" onClick={() => setShowTutorial(true)} title="Hướng dẫn nhanh" aria-label="Hướng dẫn nhanh"><HelpCircle size={17} /></button>
-          <details className="export-menu"><summary aria-label="Xuất dự án"><Download size={15} /><span>Xuất dự án</span><ChevronDown size={13} /></summary>
+          <details ref={exportMenuRef} className="export-menu"><summary aria-label="Xuất dự án"><Download size={15} /><span>Xuất dự án</span><ChevronDown size={13} /></summary>
             <div className="menu-popover">
               <button onClick={() => {
+                closeExportMenu();
                 download('opticam_layout.json', exportBundle({ ...layout, people }, score));
                 setExportState('done-json');
                 flash('Đã lưu dự án JSON ✓');
                 setTimeout(() => setExportState(s => s === 'done-json' ? 'idle' : s), 1800);
               }}><FileJson size={14} /> {exportState === 'done-json' ? 'Đã lưu JSON ✓' : 'Lưu dự án JSON'}</button>
-              <button disabled={exportState === 'png'} onClick={() => savePng().catch(() => { setExportState('idle'); flash('Không thể xuất ảnh PNG.', 'error'); })}><ImageDown size={14} /> {exportState === 'png' ? 'Đang xuất PNG…' : exportState === 'done-png' ? 'Đã tải PNG ✓' : 'Xuất bản vẽ PNG'}</button>
-              <button onClick={() => setBom(true)}><Download size={14} /> Bảng thông số lắp đặt (CSV)</button>
-              <label className="btn"><FolderOpen size={14} /> Mở dự án JSON<input type="file" accept=".json" hidden onChange={openProject} /></label>
+              <button disabled={exportState === 'png'} onClick={() => { closeExportMenu(); savePng().catch(() => { setExportState('idle'); flash('Không thể xuất ảnh PNG.', 'error'); }); }}><ImageDown size={14} /> {exportState === 'png' ? 'Đang xuất PNG…' : exportState === 'done-png' ? 'Đã tải PNG ✓' : 'Xuất bản vẽ PNG'}</button>
+              <button onClick={() => { closeExportMenu(); setBom(true); }}><Download size={14} /> Bảng thông số lắp đặt (CSV)</button>
+              <label className="btn" onClick={() => closeExportMenu()}><FolderOpen size={14} /> Mở dự án JSON<input type="file" accept=".json" hidden onChange={openProject} /></label>
             </div>
           </details>
           {optimizing && <button onClick={() => optimizationController.current?.abort()}>Hủy</button>}
         </div>
       </header>
-      <main className={`planner${dimension === '3d' ? ' planner-3d' : ''}`}>
+      <main id="studio-main" className={`planner${dimension === '3d' ? ' planner-3d' : ''}`}>
         <section className="workspace" aria-label="Không gian thiết kế">
           <div className="workspace-heading">
             <h1>{dimension === '3d' ? 'Không gian cửa hàng' : 'Mặt bằng cửa hàng'}</h1>
@@ -2179,16 +2186,34 @@ export default function App() {
             </span>
           </div>
           <div className="workspace-controls" data-tour="workspace-layers">
-            <div className="layer-switch" role="group" aria-label="Lớp phân tích">
-              {(['off', 'dori', 'risk'] as ViewMode[]).map((mode) => <button key={mode} disabled={optimizing || threeBusy} className={view === mode ? 'on' : ''} aria-pressed={view === mode} onClick={() => setView(mode)}>
+            <div
+              ref={layerSlide.containerRef}
+              className="layer-switch m-slide-host"
+              data-slide-ready={layerSlide.hasIndicator ? 'true' : undefined}
+              role="group"
+              aria-label="Lớp phân tích"
+            >
+              {layerSlide.hasIndicator && (
+                <span ref={layerSlide.pillRef} className="m-slide-pill" style={layerSlide.indicatorStyle} aria-hidden="true" />
+              )}
+              {(['off', 'dori', 'risk'] as ViewMode[]).map((mode) => <button key={mode} data-slide-active={view === mode ? 'true' : undefined} disabled={optimizing || threeBusy} className={view === mode ? 'on' : ''} aria-pressed={view === mode} onClick={() => setView(mode)}>
                 {mode === 'off' ? <Map size={14} /> : mode === 'dori' ? <Layers size={14} /> : <ShieldCheck size={14} />}
                 {{ off: 'Mặt bằng', dori: 'Chất lượng DORI', risk: 'Vùng ưu tiên' }[mode]}
               </button>)}
             </div>
             <div className="canvas-options">
-              <div className="dimension-switch" role="group" aria-label="Chế độ hiển thị">
-                <button disabled={optimizing || threeBusy} className={dimension === 'plan' ? 'on' : ''} aria-pressed={dimension === 'plan'} onClick={() => setDimension('plan')}>2.5D</button>
-                <button disabled={optimizing || threeBusy} className={dimension === '3d' ? 'on' : ''} aria-pressed={dimension === '3d'} onClick={() => { setDimension('3d'); setPlacing(null); setBrush(null); setTool('select'); setMeasure(null); }}>
+              <div
+                ref={dimSlide.containerRef}
+                className="dimension-switch m-slide-host"
+                data-slide-ready={dimSlide.hasIndicator ? 'true' : undefined}
+                role="group"
+                aria-label="Chế độ hiển thị"
+              >
+                {dimSlide.hasIndicator && (
+                  <span ref={dimSlide.pillRef} className="m-slide-pill" style={dimSlide.indicatorStyle} aria-hidden="true" />
+                )}
+                <button data-slide-active={dimension === 'plan' ? 'true' : undefined} disabled={optimizing || threeBusy} className={dimension === 'plan' ? 'on' : ''} aria-pressed={dimension === 'plan'} onClick={() => setDimension('plan')}>2.5D</button>
+                <button data-slide-active={dimension === '3d' ? 'true' : undefined} disabled={optimizing || threeBusy} className={dimension === '3d' ? 'on' : ''} aria-pressed={dimension === '3d'} onClick={() => { setDimension('3d'); setPlacing(null); setBrush(null); setTool('select'); setMeasure(null); }}>
                   3D{prewarmEnabled && warmupStep < TOTAL_WARMUP_STEPS && <span className="ready-dot" title="Đang nạp sẵn 3D trong nền…" aria-hidden="true" />}
                 </button>
               </div>
@@ -2250,20 +2275,20 @@ export default function App() {
             </button>
           </div>
           <div className="drawing-area">
-            {dimension === 'plan' && isPlanning && !optHud && <nav className="tool-rail" data-tour="tool-rail" aria-label="Công cụ mặt bằng">
-              <button className={`rail-button${tool === 'select' && brush === null && !placing ? ' active' : ''}`} aria-pressed={tool === 'select' && brush === null && !placing} title="Chọn và kéo đối tượng" onClick={() => { setPlacing(null); setBrush(null); setTool('select'); }}><MousePointer2 size={19} /><small>Chọn</small></button>
-              <button className={`rail-button${placing?.type === 'shelf' && !placing.fixture ? ' active' : ''}`} disabled={showBefore} title="Đặt kệ hàng lên mặt bằng" onClick={() => startPlacing('shelf')}><Columns3 size={19} /><small>Kệ</small></button>
-              <button className={`rail-button${placing?.type === 'pos' ? ' active' : ''}`} disabled={showBefore} title="Đặt quầy POS lên mặt bằng" onClick={() => startPlacing('pos')}><Monitor size={19} /><small>POS</small></button>
-              <button className={`rail-button${placing?.type === 'entrance' ? ' active' : ''}`} disabled={showBefore} title="Đặt cửa ra vào lên tường" onClick={() => startPlacing('entrance')}><DoorOpen size={19} /><small>Cửa</small></button>
-              <button className={`rail-button${tool === 'wall' ? ' active' : ''}`} disabled={showBefore} aria-pressed={tool === 'wall'} aria-label="Tự dựng tường vách" title="Tự dựng tường / vách ngăn (W)" onClick={() => { setPlacing(null); setBrush(null); setMeasure(null); setTool(tool === 'wall' ? 'select' : 'wall'); }}><BrickWall size={19} /><small>Dựng vách</small></button>
-              <button className={`rail-button${tool === 'measure' ? ' active' : ''}`} aria-pressed={tool === 'measure'} title="Đo khoảng cách" onClick={() => { setPlacing(null); setTool(tool === 'measure' ? 'select' : 'measure'); setBrush(null); setMeasure(null); }}><Ruler size={19} /><small>Đo</small></button>
-              <button className="rail-button" title="Thêm camera (C)" aria-label="Thêm camera trên tường" onClick={addCamera}><CameraIcon size={19} /><small>Tường</small></button>
-              <button className="rail-button" title="Thêm camera trên trần" onClick={addCeilingCamera}><CameraIcon size={19} /><small>Trần</small></button>
-              <button className={`rail-button${tool === 'person' ? ' active' : ''}`} disabled={showBefore} aria-pressed={tool === 'person'} title="Đặt người kiểm tra DORI" onClick={() => { setPlacing(null); setTool(tool === 'person' ? 'select' : 'person'); setBrush(null); }}><UserRound size={19} /><small>Kiểm tra</small></button>
-              <button type="button" className="rail-button" disabled={showBefore} title="Đặt nhân viên thu ngân cạnh quầy POS" onClick={() => addPersonInFreeSpace('cashier')}><ShieldCheck size={19} /><small>Thu ngân</small></button>
-            </nav>}
             <div className="plan-viewport" hidden={dimension !== 'plan'}>
               <div className="plan-canvas-host">
+                {dimension === 'plan' && isPlanning && !optHud && <nav className="tool-rail" data-tour="tool-rail" aria-label="Công cụ mặt bằng">
+                  <button className={`rail-button${tool === 'select' && brush === null && !placing ? ' active' : ''}`} aria-pressed={tool === 'select' && brush === null && !placing} title="Chọn và kéo đối tượng" onClick={() => { setPlacing(null); setBrush(null); setTool('select'); }}><MousePointer2 size={18} /><small>Chọn</small></button>
+                  <button className={`rail-button${placing?.type === 'shelf' && !placing.fixture ? ' active' : ''}`} disabled={showBefore} title="Đặt kệ hàng lên mặt bằng" onClick={() => startPlacing('shelf')}><Columns3 size={18} /><small>Kệ</small></button>
+                  <button className={`rail-button${placing?.type === 'pos' ? ' active' : ''}`} disabled={showBefore} title="Đặt quầy POS lên mặt bằng" onClick={() => startPlacing('pos')}><Monitor size={18} /><small>POS</small></button>
+                  <button className={`rail-button${placing?.type === 'entrance' ? ' active' : ''}`} disabled={showBefore} title="Đặt cửa ra vào lên tường" onClick={() => startPlacing('entrance')}><DoorOpen size={18} /><small>Cửa</small></button>
+                  <button className={`rail-button${tool === 'wall' ? ' active' : ''}`} disabled={showBefore} aria-pressed={tool === 'wall'} aria-label="Tự dựng tường vách" title="Tự dựng tường / vách ngăn (W)" onClick={() => { setPlacing(null); setBrush(null); setMeasure(null); setTool(tool === 'wall' ? 'select' : 'wall'); }}><BrickWall size={18} /><small>Dựng vách</small></button>
+                  <button className={`rail-button${tool === 'measure' ? ' active' : ''}`} aria-pressed={tool === 'measure'} title="Đo khoảng cách" onClick={() => { setPlacing(null); setTool(tool === 'measure' ? 'select' : 'measure'); setBrush(null); setMeasure(null); }}><Ruler size={18} /><small>Đo</small></button>
+                  <button className="rail-button" title="Thêm camera (C)" aria-label="Thêm camera trên tường" onClick={addCamera}><CameraIcon size={18} /><small>Tường</small></button>
+                  <button className="rail-button" title="Thêm camera trên trần" onClick={addCeilingCamera}><CameraIcon size={18} /><small>Trần</small></button>
+                  <button className={`rail-button${tool === 'person' ? ' active' : ''}`} disabled={showBefore} aria-pressed={tool === 'person'} title="Đặt người kiểm tra DORI" onClick={() => { setPlacing(null); setTool(tool === 'person' ? 'select' : 'person'); setBrush(null); }}><UserRound size={18} /><small>Kiểm tra</small></button>
+                  <button type="button" className="rail-button" disabled={showBefore} title="Đặt nhân viên thu ngân cạnh quầy POS" onClick={() => addPersonInFreeSpace('cashier')}><ShieldCheck size={18} /><small>Thu ngân</small></button>
+                </nav>}
                 <OptiCamCanvas hidden={dimension !== 'plan'} layout={displayedLayout} cells={displayedCells} view={view} tool={tool} brush={brush} selected={sel} people={people} riskFilter={riskFilter} focusCell={focusCell} readOnly={showBefore} optAnim={optAnim}
                   extraFloors={extraFloorViews} activeFloorMeta={activeFloorMeta} activeDoriHidden={doriRevealCount !== null && activeFloorIndex >= doriRevealCount} focusAllFloors={focusAllFloors} onFocusFloor={focusFloor}
                   placing={placing} onPlaceObstacle={placeObstacleAt} onCancelPlacing={() => setPlacing(null)}
@@ -2395,6 +2420,7 @@ export default function App() {
                 )}
               </PlanSection>
               <PlanSection id="priority" title="Vùng ưu tiên" icon={ShieldCheck} expanded={group === 'priority'} disableAnimation={showTutorial} onToggle={() => toggleGroup('priority')}>
+                <PrioritySpectrumGraphic activeBrush={brush} strokeCount={layout.riskStrokes.length} />
                 <section className="panel priority-editor">
                   <h3>Cọ vùng ưu tiên</h3>
                   <div className="brush-options">
@@ -2426,6 +2452,7 @@ export default function App() {
                   onFloorBudgetChange={handleFloorBudgetChange}
                   onResetFloorBudgets={() => setFloorBudgetOverrides({})}
                   redPct={score.red} yellowPct={score.yellow} handPct={score.handCoverage} currentCams={layout.cameras.length}
+                  areaM2={floorArea(layout)} widthM={layout.widthM} heightM={layout.heightM}
                   onInvalid={() => { setGroup('camera'); setBrush(null); }} disabled={optimizing}
                   onMounts={mounts => patch({ optimization: { algorithm: layout.optimization?.algorithm ?? 'kpi_hybrid', mounts, dualHeight: true } })}
                   onDualHeight={() => patch({ optimization: { algorithm: layout.optimization?.algorithm ?? 'kpi_hybrid', mounts: layout.optimization?.mounts ?? 'mixed', dualHeight: true } })} />
@@ -2446,6 +2473,21 @@ export default function App() {
                 <button onClick={() => rotate(1)} disabled={sel.kind === 'person'}><RotateCw size={14} /> Xoay 15°</button>
                 <button onClick={deleteSelected}><Trash2 size={14} /> Xóa</button>
               </div>}
+              {group === null && (
+                <OpticalPipelineCard
+                  variant="overview"
+                  areaM2={floorArea(displayedLayout)}
+                  widthM={displayedLayout.widthM}
+                  heightM={displayedLayout.heightM}
+                  cameraCount={displayedLayout.cameras.length}
+                  highRiskCount={riskMetrics.highTotal}
+                  redPct={score.red}
+                  yellowPct={score.yellow}
+                  handPct={score.handCoverage}
+                  onJumpSection={(nextGroup) => setGroup(nextGroup)}
+                  onOpenResults={() => goStep('results')}
+                />
+              )}
             </> : (() => {
               const isMultiFloor = floors.length > 1;
               const isCombinedResults = isMultiFloor && resultsTab === 'all';
@@ -2471,10 +2513,20 @@ export default function App() {
               };
               return <>
                 {isMultiFloor && (
-                  <div className="results-floor-tabs" role="tablist" aria-label="Đánh giá theo tầng">
+                  <div
+                    ref={resultsFloorSlide.containerRef}
+                    className="results-floor-tabs m-slide-host"
+                    data-slide-ready={resultsFloorSlide.hasIndicator ? 'true' : undefined}
+                    role="tablist"
+                    aria-label="Đánh giá theo tầng"
+                  >
+                    {resultsFloorSlide.hasIndicator && (
+                      <span ref={resultsFloorSlide.pillRef} className="m-slide-pill" style={resultsFloorSlide.indicatorStyle} aria-hidden="true" />
+                    )}
                     <button
                       type="button"
                       role="tab"
+                      data-slide-active={resultsTab === 'all' ? 'true' : undefined}
                       aria-selected={resultsTab === 'all'}
                       className={`results-floor-tab${resultsTab === 'all' ? ' active' : ''}`}
                       onClick={() => {
@@ -2490,6 +2542,7 @@ export default function App() {
                         key={f.id}
                         type="button"
                         role="tab"
+                        data-slide-active={resultsTab === idx ? 'true' : undefined}
                         aria-selected={resultsTab === idx}
                         className={`results-floor-tab${resultsTab === idx ? ' active' : ''}`}
                         onClick={() => focusFloor(idx)}
@@ -2564,7 +2617,9 @@ export default function App() {
         </aside>
       </main>
       <footer className="studio-status">
-        <span><i className="status-dot" /> {showBefore ? 'Trước tối ưu' : 'Phân tích trực tiếp'}</span>
+        <span className="status-telemetry-pill">
+          <FooterSignalWave live={!showBefore} /> {showBefore ? 'Trước tối ưu' : 'Phân tích trực tiếp'}
+        </span>
         <span className="status-shortcuts">{isPlanning && <><kbd>O</kbd> tối ưu </>}<kbd>G</kbd> lưới <kbd>Esc</kbd> bỏ chọn</span>
       </footer>
       {bom && <BomModal layout={layout} score={score} onClose={closeBom} />}
@@ -2597,9 +2652,7 @@ export default function App() {
           onCreate={(built) => {
             setShowCustomBuilder(false);
             setBuilderTourOnOpen(false);
-            setUnderlayUrl(built.underlayDataUrl ?? null);
-            setShowUnderlay(Boolean(built.underlayDataUrl));
-            loadLayout({ ...built.layout, people: built.people }, true);
+            loadLayout({ ...built.layout, people: built.people }, true, built.underlayDataUrl ?? null);
           }}
         />
       )}
@@ -2621,7 +2674,7 @@ export default function App() {
             <p className="confirm-body">Các thay đổi chưa xuất trên mặt bằng <strong>{layout.name}</strong> sẽ bị mất khi chuyển sang <strong>{pendingLayout.layout.name}</strong>.</p>
             <div className="confirm-actions">
               <button type="button" onClick={() => setPendingLayout(null)}>Hủy</button>
-              <button type="button" className="primary" onClick={() => { const next = pendingLayout; setPendingLayout(null); applyLayout(next.layout, next.goPlan); }}>Đổi mặt bằng</button>
+              <button type="button" className="primary" onClick={() => { const next = pendingLayout; setPendingLayout(null); applyLayout(next.layout, next.goPlan, next.underlayDataUrl); }}>Đổi mặt bằng</button>
             </div>
           </div>
         </div>
@@ -2650,7 +2703,7 @@ export default function App() {
           <button type="button" className="primary" onClick={() => {
             const restored = recoverableDraft;
             setRecoverableDraft(null);
-            applyLayout(restored, true);
+            applyLayout(restored, true, null);
             flash(`Đã khôi phục bản nháp ${restored.name}`);
           }}>Khôi phục</button>
           <button type="button" onClick={() => {

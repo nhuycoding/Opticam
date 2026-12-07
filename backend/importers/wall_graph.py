@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import re
 from typing import Any
 
 import cv2
@@ -11,19 +10,12 @@ import numpy as np
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 from shapely.ops import polygonize, unary_union
 
-# kind -> (default_english_name, monitor, default_risk_weight, default_dori_target)
-ROOM_PROFILES: dict[str, tuple[str, bool, float, str]] = {
-    "retail": ("Sales Floor", True, 1.5, "recognize"),
-    "cashier": ("Cashier", True, 3.5, "identify"),
-    "lobby": ("Lobby", True, 2.5, "identify"),
-    "corridor": ("Corridor", True, 2.0, "recognize"),
-    "storage": ("Storage", True, 2.5, "recognize"),
-    "backroom": ("Backroom", True, 2.0, "observe"),
-    "office": ("Office", True, 1.5, "observe"),
-    "restroom": ("Restroom", False, 0.0, "none"),
-    "changing_room": ("Changing Room", False, 0.0, "none"),
-    "other": ("Zone", True, 1.0, "observe"),
-}
+from .classify import (
+    ROOM_PROFILES,
+    classify_room_zone,
+    has_retail_cues,
+    is_restroom_label,
+)
 
 
 def _round2(v: float) -> float:
@@ -706,6 +698,7 @@ def extract_wall_segments_from_mask(
         diag_merged = _merge_collinear_segments(diag_raw)
         snap_targets = _perim_edges_from_poly(floor_poly, width_m, height_m) + [(a, b) for a, b, _ in wall_segments]
         max_ray_steps = max(24, int(min(rw_px, rh_px) * 0.08))
+        diag_extended: list[tuple[tuple[float, float], tuple[float, float], float]] = []
         for a, b, thick in diag_merged:
             adx, ady = b[0] - a[0], b[1] - a[1]
             alen = math.hypot(adx, ady)
@@ -715,6 +708,12 @@ def extract_wall_segments_from_mask(
                 b = _extend_point_along_ink(b, aux, auy, ink_crop, rw_px, rh_px, width_m, height_m, max_ray_steps)
             sa = _snap_endpoint_to_segments(a, snap_targets, max_dist_m=0.30)
             sb = _snap_endpoint_to_segments(b, snap_targets, max_dist_m=0.30)
+            if math.hypot(sb[0] - sa[0], sb[1] - sa[1]) >= 0.70:
+                diag_extended.append((sa, sb, thick))
+        diag_final = _merge_collinear_segments(diag_extended, ang_tol_deg=4.5, perp_tol_m=0.18, gap_tol_m=0.30)
+        for sa, sb, thick in diag_final:
+            sa = _snap_endpoint_to_segments(sa, snap_targets, max_dist_m=0.30)
+            sb = _snap_endpoint_to_segments(sb, snap_targets, max_dist_m=0.30)
             seg_len = math.hypot(sb[0] - sa[0], sb[1] - sa[1])
             if seg_len < 0.90:
                 continue
@@ -777,42 +776,17 @@ def classify_commercial_room(
     texts_inside: list[str],
     adj_doors: int,
     total_area: float,
+    has_retail_context: bool = False,
 ) -> tuple[str, list[float]]:
-    """Classify a room polygon into a commercial room kind using OCR tokens & geometry."""
-    joined = " ".join(texts_inside).upper()
-    is_minority = area_m2 <= 42.0 and (area_m2 <= total_area * 0.55 or total_area <= 30.0)
-    if is_minority and any(k in joined for k in ("WHEEL", "CHAIR", "TURNING", "RADIUS", "RESTROOM", "REST ROOM", "TOILET", "WC", "BATH", "LAVATORY", "VE SINH", "VỆ SINH", "MEN", "WOMEN")):
-        return "restroom", []
-    if is_minority and any(k in joined for k in ("CHANGING", "FITTING", "THU DO", "THỬ ĐỒ", "PHONG THU", "PHÒNG THỬ")):
-        return "changing_room", []
-    if area_m2 <= 38.0 and (area_m2 <= total_area * 0.35 or total_area <= 30.0) and any(
-        k in joined for k in ("THU NGAN", "THU NGÂN", "KVTHU", "CASHIER", "CHECKOUT", "QUAY TIEN", "QUẦY TIỀN")
-    ):
-        return "cashier", []
-    if area_m2 <= 65.0 and any(k in joined for k in ("LOBBY", "SANH", "SẢNH", "RECEPTION", "LE TAN", "LỄ TÂN", "WAITING")):
-        return "lobby", []
-    if area_m2 <= 60.0 and any(k in joined for k in ("CORRIDOR", "HALLWAY", "HANH LANG", "HÀNH LANG", "PASSAGE")):
-        return "corridor", []
-    if area_m2 <= 45.0 and any(k in joined for k in ("STORAGE", "STOCK", "KHO", "WAREHOUSE", "CHUA HANG")):
-        return "storage", []
-    if area_m2 <= 40.0 and any(k in joined for k in ("BACKROOM", "BACK ROOM", "HAU CAN", "HẬU CẦN", "KITCHEN", "BEP", "BẾP", "PREP", "UTILITY", "SERVER")):
-        return "backroom", []
-    if area_m2 <= 35.0 and any(k in joined for k in ("OFFICE", "VAN PHONG", "VĂN PHÒNG", "MANAGER", "MEETING", "HOP")):
-        return "office", []
-    if any(k in joined for k in ("SALES", "STORE", "BAN HANG", "BÁN HÀNG", "SHOWROOM", "SHOP")):
-        return "retail", []
-
-    # Geometric heuristic fallback when labels are sparse
-    if len(poly_pts) >= 3:
-        pts_np = np.array(poly_pts, dtype=np.float32)
-        (_, _), (rw, rh), _ = cv2.minAreaRect(pts_np)
-        rect_aspect = max(rw, rh) / max(0.1, min(rw, rh))
-        if rect_aspect >= 3.2 and adj_doors >= 2 and area_m2 <= total_area * 0.35:
-            return "corridor", []
-
-    if area_m2 >= total_area * 0.40:
-        return "retail", []
-    return "retail", []
+    """Classify a room polygon into a building-agnostic RoomKind using word-boundary tokens & geometry."""
+    return classify_room_zone(
+        poly_pts,
+        area_m2,
+        texts_inside,
+        adj_doors,
+        total_area,
+        has_retail_context=has_retail_context,
+    )
 
 
 def polygonize_rooms_from_wall_graph(
@@ -850,46 +824,48 @@ def polygonize_rooms_from_wall_graph(
 
     # Snap interior wall endpoints cleanly onto floor perimeter vertices / transverse edges & other walls
     perim_snap_targets = _perim_edges_from_poly(outer_pts, width_m, height_m)
+    working_walls: list[tuple[tuple[float, float], tuple[float, float], float]] = [
+        (a, b, thick) for a, b, thick in wall_segments if math.hypot(b[0] - a[0], b[1] - a[1]) >= 0.20
+    ]
     snapped_walls: list[tuple[tuple[float, float], tuple[float, float], float]] = []
-    for idx_w, (a, b, thick) in enumerate(wall_segments):
+    for idx_w, (a, b, thick) in enumerate(working_walls):
         dx, dy = b[0] - a[0], b[1] - a[1]
         slen = math.hypot(dx, dy)
         if slen < 0.20:
             continue
         ux, uy = dx / slen, dy / slen
-        other_walls = [(oa, ob) for j_w, (oa, ob, _) in enumerate(wall_segments) if j_w != idx_w]
+        other_walls = [(oa, ob) for j_w, (oa, ob, _) in enumerate(working_walls) if j_w != idx_w]
         all_targets = perim_snap_targets + other_walls
 
         def _snap_junction(pt: tuple[float, float]) -> tuple[float, float]:
             best = pt
             best_d = 0.26
             px, py = pt
-            # Prefer snapping near a corner/wall vertex first
             for ta, tb in all_targets:
                 for ep in (ta, tb):
                     de = math.hypot(px - ep[0], py - ep[1])
                     if de < best_d:
                         best_d = de
                         best = ep
-            # Or snap onto a transverse (non-parallel) segment
             for ta, tb in all_targets:
                 vx, vy = tb[0] - ta[0], tb[1] - ta[1]
                 vlen = math.hypot(vx, vy)
                 if vlen < 1e-4:
                     continue
-                if abs((ux * vx + uy * vy) / vlen) > 0.65:
-                    continue
+                dot_abs = abs((ux * vx + uy * vy) / vlen)
+                max_snap_dp = 0.14 if dot_abs > 0.65 else 0.25
                 t = ((px - ta[0]) * vx + (py - ta[1]) * vy) / (vlen * vlen)
                 if 0.0 <= t <= 1.0:
                     proj = (ta[0] + t * vx, ta[1] + t * vy)
                     dp = math.hypot(px - proj[0], py - proj[1])
-                    if dp < min(best_d, 0.25):
+                    if dp < min(best_d, max_snap_dp):
                         best_d = dp
                         best = proj
             return best
 
         sa = _snap_junction(a)
         sb = _snap_junction(b)
+        working_walls[idx_w] = (sa, sb, thick)
         snapped_walls.append((sa, sb, thick))
         sdx, sdy = sb[0] - sa[0], sb[1] - sa[1]
         sslen = math.hypot(sdx, sdy)
@@ -911,12 +887,16 @@ def polygonize_rooms_from_wall_graph(
         dcx, dcy = dx + dw * 0.5, dy + dh * 0.5
         if floor_geom.boundary.distance(Point(dcx, dcy)) < 0.22:
             continue
+        ang_rad = math.radians(float(d.get("angle", 0.0)))
+        ca, sa_ang = abs(math.cos(ang_rad)), abs(math.sin(ang_rad))
+        eff_w = dw * ca + dh * sa_ang
+        eff_h = dw * sa_ang + dh * ca
+        hx, hy = eff_w * 0.5, eff_h * 0.5
         near_eps = [
             ep for ep in wall_eps
-            if (dx - 0.35) <= ep[0] <= (dx + dw + 0.35) and (dy - 0.35) <= ep[1] <= (dy + dh + 0.35)
+            if (dcx - hx - 0.35) <= ep[0] <= (dcx + hx + 0.35) and (dcy - hy - 0.35) <= ep[1] <= (dcy + hy + 0.35)
         ]
         if len(near_eps) >= 2:
-            # Connect the two farthest distinct wall endpoints flanking the doorway (handles H, V, and angled doors)
             best_pair = max(
                 ((near_eps[i], near_eps[j]) for i in range(len(near_eps)) for j in range(i + 1, len(near_eps))),
                 key=lambda pr: math.hypot(pr[1][0] - pr[0][0], pr[1][1] - pr[0][1]),
@@ -924,14 +904,14 @@ def polygonize_rooms_from_wall_graph(
             if math.hypot(best_pair[1][0] - best_pair[0][0], best_pair[1][1] - best_pair[0][1]) >= 0.38:
                 line_geoms.append(LineString([best_pair[0], best_pair[1]]))
                 continue
-        if dw >= dh:
+        if eff_w >= eff_h:
             if len(near_eps) == 1:
                 dcy = near_eps[0][1]
-            line_geoms.append(LineString([(dx - 0.26, dcy), (dx + dw + 0.26, dcy)]))
+            line_geoms.append(LineString([(dcx - hx - 0.26, dcy), (dcx + hx + 0.26, dcy)]))
         else:
             if len(near_eps) == 1:
                 dcx = near_eps[0][0]
-            line_geoms.append(LineString([(dcx, dy - 0.26), (dcx, dy + dh + 0.26)]))
+            line_geoms.append(LineString([(dcx, dcy - hy - 0.26), (dcx, dcy + hy + 0.26)]))
 
     # Bridge collinear open cased doorways (wall ends aligned across an open doorway without a door arc)
     for i in range(len(snapped_walls)):
@@ -1042,6 +1022,7 @@ def polygonize_rooms_from_wall_graph(
         ocr_m.append((xm, ym, word))
 
     total_area = max(1.0, sum(f.area for f in large_faces))
+    retail_ctx = has_retail_cues([word for _, _, word in raw_ocr_words])
     rooms_raw: list[tuple[float, dict[str, Any]]] = []
 
     for face in large_faces:
@@ -1058,8 +1039,7 @@ def polygonize_rooms_from_wall_graph(
         for xm, ym, word in ocr_m:
             if buffered_face.contains(Point(xm, ym)):
                 texts_inside.append(word)
-                wu = word.upper()
-                if any(k in wu for k in ("WHEEL", "CHAIR", "TURNING", "RESTROOM", "TOILET", "WC", "VE SINH", "VỆ SINH")):
+                if is_restroom_label(word):
                     rr_xs.append(xm)
 
         adj_doors = 0
@@ -1069,7 +1049,9 @@ def polygonize_rooms_from_wall_graph(
             if face.boundary.distance(Point(dcx, dcy)) <= 0.38:
                 adj_doors += 1
 
-        kind, _ = classify_commercial_room(coords, float(face.area), texts_inside, adj_doors, total_area)
+        kind, _ = classify_commercial_room(
+            coords, float(face.area), texts_inside, adj_doors, total_area, has_retail_context=retail_ctx
+        )
         rooms_raw.append((
             float(face.area),
             {
@@ -1095,7 +1077,7 @@ def polygonize_rooms_from_wall_graph(
     if restroom_faces:
         for area_m2, rm in rooms_raw:
             if (
-                rm["kind"] == "retail"
+                rm["kind"] in ("retail", "other")
                 and not rm["_has_text"]
                 and area_m2 <= 6.5
                 and rm["_adj_doors"] <= 1
@@ -1132,14 +1114,17 @@ def polygonize_rooms_from_wall_graph(
         split_rooms.append((area_m2, rm))
     rooms_raw = split_rooms
 
-    # Build standardized commercial RoomZone objects
+    # Build standardized building-agnostic RoomZone objects
     counters: dict[str, int] = {}
     rooms: list[dict[str, Any]] = []
     for idx, (_, rm) in enumerate(rooms_raw):
         k = rm["kind"] if rm["kind"] in ROOM_PROFILES else "other"
         base_name, default_monitor, default_w, default_dori = ROOM_PROFILES[k]
         counters[k] = counters.get(k, 0) + 1
-        rname = base_name if counters[k] == 1 else f"{base_name} {counters[k]}"
+        if k == "other":
+            rname = f"Room {counters[k]}"
+        else:
+            rname = base_name if counters[k] == 1 else f"{base_name} {counters[k]}"
         rooms.append({
             "id": f"ROOM-{idx + 1}",
             "name": rname,

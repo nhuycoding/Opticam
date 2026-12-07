@@ -43,25 +43,25 @@ export function PresetPickerModal({
   return (
     <div className="modal" role="presentation" onClick={onClose}>
       <div
-        className="modal-box"
+        className="modal-box preset-modal"
         role="dialog"
         aria-modal="true"
         aria-label="Thư viện mẫu mặt bằng"
-        style={{ width: 'min(1100px, 95vw)', maxHeight: '88vh', display: 'flex', flexDirection: 'column', gap: 14, padding: 20 }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <div className="preset-modal-head">
           <div>
-            <h2 style={{ margin: 0, fontSize: 18 }}>Chọn mẫu mặt bằng ({presets.length})</h2>
-            <p style={{ margin: '2px 0 0', fontSize: 12, color: '#6b7060' }}>Phân loại theo cấu trúc kiến trúc và diện tích</p>
+            <span className="eyebrow">THƯ VIỆN MẪU CỬA HÀNG</span>
+            <h2>Chọn mẫu mặt bằng ({presets.length})</h2>
+            <p>Phân loại theo cấu trúc kiến trúc và diện tích</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Đóng chọn mặt bằng" style={{ padding: 8 }}>
+          <button type="button" className="tutorial-close" onClick={onClose} aria-label="Đóng chọn mặt bằng">
             <X size={16} />
           </button>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
-          <div className="segmented-pills" role="group" aria-label="Lọc theo diện tích" style={{ display: 'inline-flex', width: 'auto' }}>
+        <div className="preset-toolbar">
+          <div className="segmented-pills preset-filter-pills" role="group" aria-label="Lọc theo diện tích">
             {([
               ['all', `Tất cả (${presets.length})`],
               ['small', 'Nhỏ (≤80 m²)'],
@@ -73,7 +73,6 @@ export function PresetPickerModal({
                 type="button"
                 className={filter === key ? 'active' : ''}
                 onClick={() => setFilter(key)}
-                style={{ paddingInline: 12 }}
               >
                 {label}
               </button>
@@ -81,24 +80,18 @@ export function PresetPickerModal({
           </div>
           <input
             type="search"
+            className="preset-search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tìm theo cấu trúc hoặc diện tích…"
             aria-label="Tìm mẫu mặt bằng"
-            style={{ width: 'min(260px, 100%)', minHeight: 36 }}
           />
         </div>
 
         <div
           role="listbox"
           aria-label="Danh sách mẫu mặt bằng"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(225px, 1fr))',
-            gap: 12,
-            overflowY: 'auto',
-            paddingRight: 4,
-          }}
+          className="preset-grid"
         >
           {items.map(({ preset, index, area }) => {
             const active = index === selectedIndex;
@@ -113,40 +106,16 @@ export function PresetPickerModal({
                 role="option"
                 aria-label={preset.name}
                 aria-selected={active}
+                className={`preset-card${active ? ' is-selected' : ''}`}
                 onClick={() => {
                   onClose();
                   onSelect(index);
                 }}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                  padding: 10,
-                  textAlign: 'left',
-                  borderRadius: 'var(--radius-sm)',
-                  border: active ? '1.5px solid #4d6b47' : '1px solid #dfdcd0',
-                  background: active ? '#eef2e7' : '#fbfaf4',
-                  cursor: 'pointer',
-                  minHeight: 186,
-                }}
               >
-                <div
-                  style={{
-                    position: 'relative',
-                    height: 118,
-                    width: '100%',
-                    flexShrink: 0,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    background: '#f2eee0',
-                    border: '1px solid #e4dfc9',
-                    borderRadius: 6,
-                    padding: 8,
-                    boxSizing: 'border-box',
-                    overflow: 'hidden',
-                  }}
-                >
+                <div className="preset-preview">
+                  <div className="preset-scan-overlay" aria-hidden="true">
+                    <span className="preset-scan-beam" />
+                  </div>
                   <span className="preset-floor-badge" aria-label={`${floorCount} tầng`}>
                     {floorCount} tầng
                   </span>
@@ -155,11 +124,11 @@ export function PresetPickerModal({
                       <polygon
                         points={preset.floorPolygon.map(([x, y]) => `${x * scale},${y * scale}`).join(' ')}
                         fill="#fcfaf0"
-                        stroke="#4f5d43"
+                        stroke="#765d42"
                         strokeWidth={1.6}
                       />
                     ) : (
-                      <rect x={0} y={0} width={svgW} height={svgH} fill="#fcfaf0" stroke="#4f5d43" strokeWidth={1.6} />
+                      <rect x={0} y={0} width={svgW} height={svgH} fill="#fcfaf0" stroke="#765d42" strokeWidth={1.6} />
                     )}
                     {(preset.rooms ?? []).map((rm) => (
                       <polygon
@@ -214,11 +183,35 @@ export function PresetPickerModal({
                         />
                       );
                     })}
+                    {preset.cameras?.length ? (() => {
+                      let conesPath = '';
+                      let dotsPath = '';
+                      for (const cam of preset.cameras) {
+                        const cx = cam.x * scale;
+                        const cy = cam.y * scale;
+                        const r = Math.min(20, Math.max(9, cam.range * scale * 0.55));
+                        const half = Math.max(15, Math.min(140, cam.fov)) / 2;
+                        const rad1 = ((cam.pan - half) * Math.PI) / 180;
+                        const rad2 = ((cam.pan + half) * Math.PI) / 180;
+                        const x1 = cx + r * Math.cos(rad1);
+                        const y1 = cy + r * Math.sin(rad1);
+                        const x2 = cx + r * Math.cos(rad2);
+                        const y2 = cy + r * Math.sin(rad2);
+                        conesPath += `M${cx.toFixed(1)} ${cy.toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}A${r.toFixed(1)} ${r.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}Z`;
+                        dotsPath += `M${(cx - 1.8).toFixed(1)} ${cy.toFixed(1)}a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0`;
+                      }
+                      return (
+                        <>
+                          <path d={conesPath} fill="rgba(118, 93, 66, 0.16)" />
+                          <path d={dotsPath} fill="#765d42" />
+                        </>
+                      );
+                    })() : null}
                   </svg>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <strong style={{ display: 'block', fontSize: 13, color: '#2b3328', lineHeight: 1.25 }}>{preset.name}</strong>
-                  <small style={{ color: '#6b7060', fontSize: 11 }}>
+                <div className="preset-meta">
+                  <strong>{preset.name}</strong>
+                  <small>
                     {preset.widthM}×{preset.heightM} m · {area} m² · {preset.obstacles.length} vật thể
                   </small>
                 </div>

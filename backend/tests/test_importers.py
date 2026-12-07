@@ -99,7 +99,7 @@ def test_import_raster_blueprint_with_calibration():
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert data["meta"]["mode"] == "local-opencv"
+    assert data["meta"]["mode"] in ("local-opencv", "local-cubicasa+opencv")
     assert 8.8 <= data["layout"]["widthM"] <= 9.3
     assert len(data["layout"]["obstacles"]) >= 1
     assert data["meta"]["underlayDataUrl"].startswith("data:image/jpeg;base64,")
@@ -392,7 +392,7 @@ def test_area_sqm_scaling_short_stubs_and_interior_door_risk():
     assert by_name["Door"]["riskWmax"] == 1.0
     assert by_name["Main Entrance"]["riskWmax"] == 5
     assert by_name["Table"]["elev"] <= 0.75 and by_name["Table"]["riskWmax"] == 1.5
-    assert "Wall Shelf" not in by_name
+    assert by_name["Wall Shelf"]["fixture"] == "wall-shelf"
 
 
 def test_import_dark_mode_and_colored_raster_blueprints():
@@ -668,10 +668,10 @@ def test_convenience_store_furniture_recognition():
     assert "endcap" in geom_fixtures
     assert "gondola" in geom_fixtures
 
-    # Ensure multi-room false sub-room cleanup handles tuple wall_segments without TypeError
-    assert _classify_label("Aice") == ("shelf", "freezer")
+    # Ensure general neutral/multilingual labels classify cleanly without store-specific brand hacks
+    assert _classify_label("Ice Cream Freezer") == ("shelf", "freezer")
     assert _classify_label("Showcase 2 Pintu") == ("shelf", "fridge")
-    assert _classify_label("Rak Rokok") == ("shelf", "locked-cabinet")
+    assert _classify_label("Locked Cabinet") == ("shelf", "locked-cabinet")
 
     up_img = cv2.resize(img, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
     # Draw a solid dark false sub-room enclosure to exercise false_room_polys cleanup on tuple wall_segments

@@ -2,6 +2,7 @@ import { ArrowLeftRight, ChevronRight, FilePlus2, Grid2X2 } from 'lucide-react';
 import type { Layout } from '../types';
 import { ceilingHeightFor } from '../core/camera';
 import { floorArea } from '../core/footprint';
+import { RoomElevationGraphic } from './motion/OpticalGraphics';
 import { NumberField } from './NumberField';
 
 const ROOM_PRESETS = [
@@ -173,6 +174,13 @@ export function PlanningSettings({ layout, disabled, onRoom, onSwapRoom, onOpenC
             }}
           />
         </div>
+
+        <RoomElevationGraphic
+          widthM={layout.widthM}
+          heightM={layout.heightM}
+          ceilingM={ceiling}
+          gridM={layout.gridM}
+        />
 
         {(layout.floorPolygon || minBounds.w > 3 || minBounds.h > 3) && (
           <p className="room-bounds-hint">

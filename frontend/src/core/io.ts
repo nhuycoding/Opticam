@@ -4,7 +4,7 @@ import { PERSON_TARGETS, type Camera, type Layout, type Obstacle, type Person, t
 import { buildCameraSchedule } from './bom';
 import { isFixtureName } from './fixtures';
 import { GOODS_BY_ID } from './craved';
-import { clamp, distToObs, norm360, obstacleFitsRoom } from './geometry';
+import { clamp, distToObs, norm360, obstacleFitsRoom, round2 } from './geometry';
 import { SHELF_RISK_PROFILES } from './optics';
 import { canPlacePerson, MAX_PEOPLE } from './person';
 import { ceilingHeightFor, normalizeCameraPlacement } from './camera';
@@ -101,10 +101,19 @@ function normalizeLayoutInternal(raw: any, depth: number): Layout {
               : [],
           }))
       : undefined;
+    const obsW = num(o.w ?? o.width, 1);
+    const obsH = num(o.h ?? o.height, 1);
+    const obsPolygon: [number, number][] | undefined = Array.isArray(o.polygon)
+      ? o.polygon
+          .filter((pt: any) => Array.isArray(pt) && pt.length >= 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1]))
+          .slice(0, 32)
+          .map(([px, py]: [number, number]) => [clamp(px, 0, Math.max(0.2, obsW)), clamp(py, 0, Math.max(0.2, obsH))] as [number, number])
+      : undefined;
     const obstacle: Obstacle = {
       ...(isFixtureName(o.fixture) ? { fixture: o.fixture as Fixture } : {}),
       id, type: o.type, label: String(o.label ?? o.name ?? o.type),
-      x: num(o.x, 0), y: num(o.y, 0), w: num(o.w ?? o.width, 1), h: num(o.h ?? o.height, 1),
+      x: num(o.x, 0), y: num(o.y, 0), w: obsW, h: obsH,
+      ...(obsPolygon && obsPolygon.length >= 3 ? { polygon: obsPolygon } : {}),
       elev: num(o.elev ?? o.elevation, o.type === 'shelf' ? 1.8 : 1.1), angle: num(o.angle, 0),
       ...(riskCategory ? { riskCategory } : {}),
       ...(tiers?.length ? { tiers } : {}),
@@ -160,16 +169,21 @@ function normalizeLayoutInternal(raw: any, depth: number): Layout {
       !Number.isFinite(bg.widthM) || bg.widthM <= 0 || !Number.isFinite(bg.opacity))) {
     throw new Error('Ảnh nền trong file không hợp lệ.');
   }
+  const VALID_ROOM_KINDS = ['retail', 'cashier', 'lobby', 'corridor', 'storage', 'backroom', 'office', 'restroom', 'changing_room', 'other'];
+  const VALID_DORI_TARGETS = ['identify', 'recognize', 'observe', 'detect', 'none'];
   const rooms = Array.isArray(L.rooms)
     ? L.rooms
       .filter((r: any) => r && typeof r.name === 'string' && Array.isArray(r.polygon) && r.polygon.length >= 3)
+      .slice(0, 64)
       .map((r: any, idx: number) => ({
         id: String(r.id || `ROOM-${idx + 1}`),
         name: String(r.name).slice(0, 40),
-        kind: (['retail', 'restroom', 'storage', 'office', 'other'].includes(r.kind) ? r.kind : 'retail') as any,
-        polygon: r.polygon.map((p: any) => [clamp(num(p[0], 0), 0, widthM), clamp(num(p[1], 0), 0, heightM)] as [number, number]),
+        kind: (VALID_ROOM_KINDS.includes(r.kind) ? r.kind : 'other') as any,
+        polygon: r.polygon.slice(0, 32).map((p: any) => [clamp(num(p[0], 0), 0, widthM), clamp(num(p[1], 0), 0, heightM)] as [number, number]),
         monitor: r.monitor !== false,
         ...(Number.isFinite(r.areaM2) ? { areaM2: Number(r.areaM2) } : {}),
+        ...(typeof r.riskWeight === 'number' && Number.isFinite(r.riskWeight) ? { riskWeight: clamp(r.riskWeight, 0, 5) } : {}),
+        ...(VALID_DORI_TARGETS.includes(r.doriTarget) ? { doriTarget: r.doriTarget as any } : {}),
       }))
     : undefined;
   const normalizedFloors = depth === 0 && Array.isArray(L.floors) && L.floors.length > 0
@@ -183,9 +197,25 @@ function normalizeLayoutInternal(raw: any, depth: number): Layout {
     : parsedFloorCount && parsedFloorCount > 1
       ? parsedFloorCount
       : undefined;
+  const windows = Array.isArray(L.windows)
+    ? L.windows
+      .filter((w: any) => w && [w.x1, w.y1, w.x2, w.y2].every((v) => typeof v === 'number' && Number.isFinite(v)) && Math.hypot(w.x2 - w.x1, w.y2 - w.y1) >= 0.35)
+      .slice(0, 64)
+      .map((w: any, idx: number) => ({
+        id: typeof w.id === 'string' && w.id.trim() ? w.id.trim().slice(0, 64) : `WIN-${idx + 1}`,
+        x1: round2(clamp(w.x1, 0, widthM)),
+        y1: round2(clamp(w.y1, 0, heightM)),
+        x2: round2(clamp(w.x2, 0, widthM)),
+        y2: round2(clamp(w.y2, 0, heightM)),
+        sillM: typeof w.sillM === 'number' && Number.isFinite(w.sillM) ? round2(clamp(w.sillM, 0, Math.max(0, ceilingHeight - 0.6))) : 0.6,
+        heightM: typeof w.heightM === 'number' && Number.isFinite(w.heightM) ? round2(clamp(w.heightM, 0.3, Math.max(0.4, ceilingHeight - 0.12))) : 1.85,
+        ...(typeof w.label === 'string' && w.label.trim() ? { label: w.label.trim().slice(0, 32) } : {}),
+      }))
+    : undefined;
   return {
     floorPolygon,
     ...(rooms?.length ? { rooms } : {}),
+    ...(windows?.length ? { windows } : {}),
     ceilingHeight,
     ...(derivedFloorCount ? { floorCount: derivedFloorCount } : {}),
     ...(normalizedFloors?.length ? { floors: normalizedFloors } : {}),

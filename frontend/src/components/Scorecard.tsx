@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import type { Score } from '../types';
 import { redKpiColor, redKpiLabel } from '../core/kpiColor';
+import { KpiArcGauge, RollingNumber } from './motion/OpticalGraphics';
 import type { ViewMode } from './canvas/shared';
 
 export interface Compare { before?: Score; manual: Score; live: Score; unweighted: Score | null; solveMs: number; renderMs: number; heatMs: number }
@@ -33,7 +34,36 @@ export function Scorecard({ d, preview, view, riskMetrics, onFocusHighUncovered,
         <div><span className="eyebrow">PHÂN TÍCH HIỆU SUẤT</span><h3>{preview ? 'Trước tối ưu' : 'Hiệu quả phương án'}</h3></div>
         <span className="live-indicator"><i /> {preview ? 'BẢN GỐC' : 'LIVE'}</span>
       </div>
-      {d.before && <div className="comparison-summary"><div><span>Số camera · trước → sau</span><strong>{d.before.cams} → {d.live.cams}</strong></div><div><span>Điểm Σ W × DORI</span><strong>{d.before.weighted} → {d.live.weighted}</strong></div></div>}
+      {d.before && (() => {
+        const camDelta = d.live.cams - d.before.cams;
+        const scoreDelta = Math.round((d.live.weighted - d.before.weighted) * 10) / 10;
+        return (
+          <div className="comparison-summary">
+            <div>
+              <span>Số camera · trước → sau</span>
+              <strong>
+                {d.before.cams} → {d.live.cams}
+                {camDelta !== 0 && (
+                  <span className={`comparison-delta-chip${camDelta < 0 ? ' is-pass' : ''}`}>
+                    {camDelta > 0 ? `+${camDelta}` : camDelta}
+                  </span>
+                )}
+              </strong>
+            </div>
+            <div>
+              <span>Điểm Σ W × DORI</span>
+              <strong>
+                {d.before.weighted} → {d.live.weighted}
+                {scoreDelta !== 0 && (
+                  <span className={`comparison-delta-chip${scoreDelta > 0 ? ' is-pass' : ''}`}>
+                    {scoreDelta > 0 ? `+${scoreDelta}` : scoreDelta}
+                  </span>
+                )}
+              </strong>
+            </div>
+          </div>
+        );
+      })()}
       {view === 'risk' ? (
         <div className="risk-score-panel">
           <div className="risk-area-stats">
@@ -70,9 +100,14 @@ export function Scorecard({ d, preview, view, riskMetrics, onFocusHighUncovered,
               return (
                 <div className={`kpi-tile${wide ? ' kpi-tile-wide' : ''}`} key={label}>
                   <div className="kpi-label">{label}<span>Mục tiêu {target}%</span></div>
-                  <div className="kpi-value-row">
-                    <strong className={count === 0 ? 'muted' : ok(value, target)} style={smoothColor ? { color: smoothColor } : undefined}>{count === 0 ? '—' : <>{value}<small>%</small></>}</strong>
-                    <span className={`kpi-state ${count === 0 ? 'muted' : ok(value, target)}`} style={smoothColor ? { color: smoothColor } : undefined}>{stateLabel}</span>
+                  <div className="kpi-arc-wrap">
+                    <div className="kpi-value-row">
+                      <strong className={count === 0 ? 'muted' : ok(value, target)} style={smoothColor ? { color: smoothColor } : undefined}>
+                        {count === 0 ? '—' : <><RollingNumber value={value} /><small>%</small></>}
+                      </strong>
+                      <span className={`kpi-state ${count === 0 ? 'muted' : ok(value, target)}`} style={smoothColor ? { color: smoothColor } : undefined}>{stateLabel}</span>
+                    </div>
+                    <KpiArcGauge value={value} target={target} color={smoothColor ?? undefined} muted={count === 0} />
                   </div>
                   {count !== 0 && <div className="kpi-track" role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-valuetext={`${value}% · mục tiêu ${target}%`}>
                     <span className={ok(value, target)} style={{ width: `${Math.min(100, Math.max(0, value))}%`, ...(smoothColor ? { backgroundColor: smoothColor } : {}) }} />

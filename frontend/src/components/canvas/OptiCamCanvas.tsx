@@ -223,6 +223,7 @@ export interface CanvasProps {
 function OptiCamCanvasInner(p: CanvasProps) {
   const { layout: L } = p, ppm = L.pixelsPerMeter, cellPx = L.gridM * ppm, cols = Math.round(L.widthM / L.gridM);
   const hoverBus = useMemo(() => createHoverBus(), []);
+  const resizingObsRef = useRef(false);
   const painting = useRef(false), measuring = useRef(false);
   const panStart = useRef<{ x: number; y: number; panX: number; panY: number; dx: number; dy: number } | null>(null);
   const zoomSyncTimer = useRef<number | null>(null);
@@ -784,6 +785,10 @@ function OptiCamCanvasInner(p: CanvasProps) {
         }
         hoverCacheRef.current = { key: cacheKey, r: h.r, c: h.c, source, distance };
       }
+      if (resizingObsRef.current) {
+        if (hoverBus.get()) hoverBus.set(null);
+        return;
+      }
       hoverBus.set({ cell: h.cell, x: h.x, y: h.y, worldX: h.world.x, worldY: h.world.y, source, distance });
     });
   };
@@ -810,14 +815,14 @@ function OptiCamCanvasInner(p: CanvasProps) {
 
   return (
     <div className="canvas-stack">
-    <div className="canvas-view-controls" role="group" aria-label="Thu phóng sơ đồ">
-      <button title="Thu nhỏ" aria-label="Thu nhỏ" onClick={() => zoomAt(0.85)}>−</button>
-      <span ref={zoomLabelRef}>{Math.round(zoom * 100)}%</span>
-      <button title="Phóng to" aria-label="Phóng to" onClick={() => zoomAt(1.18)}>+</button>
-      <button onClick={fitView}>Vừa khung</button>
-      <button onClick={resetView}>100%</button>
-    </div>
     <div ref={viewportRef} className="stage-wrap" aria-label="Sơ đồ bố trí camera và mặt bằng cửa hàng" style={{ cursor: isPanning ? 'grabbing' : p.placing || p.tool === 'wall' || p.tool === 'polygon' || p.tool === 'measure' || p.tool === 'person' && !p.readOnly || p.brush !== null ? 'crosshair' : 'grab' }}>
+      <div className="canvas-view-controls" role="group" aria-label="Thu phóng sơ đồ">
+        <button title="Thu nhỏ" aria-label="Thu nhỏ" onClick={() => zoomAt(0.85)}>−</button>
+        <span ref={zoomLabelRef}>{Math.round(zoom * 100)}%</span>
+        <button title="Phóng to" aria-label="Phóng to" onClick={() => zoomAt(1.18)}>+</button>
+        <button onClick={fitView}>Vừa khung</button>
+        <button onClick={resetView}>100%</button>
+      </div>
       {viewport.width > 0 && viewport.height > 0 && (
         <div
           aria-label="Bản đồ thu nhỏ"
@@ -1036,6 +1041,17 @@ function OptiCamCanvasInner(p: CanvasProps) {
           </Layer>
         )}
         <BaseGridLayer layout={L} showGrid={p.showGrid && p.view !== 'risk'} showAnchors={p.showAnchors} anchors={anchors} hasUnderlay={Boolean(underlayImg)} offsetX={activeOffX} offsetY={activeOffY} />
+        {L.windows && L.windows.length > 0 && (
+          <Layer x={activeOffX} y={activeOffY} listening={false}>
+            {L.windows.map((win) => (
+              <Group key={win.id}>
+                <Line points={[PAD + win.x1 * ppm, PAD + win.y1 * ppm, PAD + win.x2 * ppm, PAD + win.y2 * ppm]} stroke="#e6f6fc" strokeWidth={7} lineCap="butt" />
+                <Line points={[PAD + win.x1 * ppm, PAD + win.y1 * ppm, PAD + win.x2 * ppm, PAD + win.y2 * ppm]} stroke="#3c8dad" strokeWidth={3.5} lineCap="butt" />
+                <Line points={[PAD + win.x1 * ppm, PAD + win.y1 * ppm, PAD + win.x2 * ppm, PAD + win.y2 * ppm]} stroke="#d9f2fb" strokeWidth={1.2} lineCap="butt" />
+              </Group>
+            ))}
+          </Layer>
+        )}
         {L.rooms && L.rooms.length > 0 && (
           <Layer x={activeOffX} y={activeOffY} listening={false}>
             {L.rooms.map((rm) => {
@@ -1092,6 +1108,7 @@ function OptiCamCanvasInner(p: CanvasProps) {
           {(stage25d < 4 ? L.obstacles.filter((o) => obstacleBuildStage(o) <= stage25d) : L.obstacles).map((o) => (
             <ObstacleNode floorPolygon={L.floorPolygon} key={o.id} obs={o} all={L.obstacles} ppm={ppm} roomW={L.widthM} roomH={L.heightM} grid={L.gridM}
               labelScale={labelScale} onRotate={p.onRotate}
+              onResizeActive={(active) => { resizingObsRef.current = active; if (active) hoverBus.set(null); }}
               stairDirection={stairDirectionForFloor(p.activeFloorMeta?.floorIndex ?? 0, p.activeFloorMeta?.totalFloors ?? 1)}
               selected={p.selected?.kind === 'obs' && p.selected.id === o.id} onSelect={p.onSelect} onObstacle={p.onObstacle} />
           ))}

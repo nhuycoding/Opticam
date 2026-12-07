@@ -10,14 +10,19 @@ import re
 import threading
 import time
 import tempfile
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile
+import cv2
+import ezdxf
+import fitz
+from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
+from PIL import UnidentifiedImageError
 try:
     from pydantic.v1 import BaseModel, Field, ValidationError, root_validator, validator, conint
 except ImportError:
@@ -26,11 +31,11 @@ except ImportError:
 if __package__:
     from .footprint import validate_polygon, boundary_anchors, point_in_floor
     from .greedy_optimizer import OptiCamGreedy, camera_ppm, _distance_to_obstacle
-    from .importers import import_blueprint_bytes, import_photos_bytes
+    from .importers import import_blueprint_bytes, import_photos_bytes, preview_blueprint_bytes
 else:
     from footprint import validate_polygon, boundary_anchors, point_in_floor
     from greedy_optimizer import OptiCamGreedy, camera_ppm, _distance_to_obstacle
-    from importers import import_blueprint_bytes, import_photos_bytes
+    from importers import import_blueprint_bytes, import_photos_bytes, preview_blueprint_bytes
 
 
 def _load_local_env() -> None:
@@ -62,7 +67,8 @@ def _warmup_importers_bg() -> None:
                 from importers.blueprint import _get_ocr
             _get_ocr()
             _load_wall_model()
-            _load_door_model()
+            if os.getenv("OPTICAM_ENABLE_RTDETR_DOORS", "").strip().lower() in ("1", "true", "yes"):
+                _load_door_model()
         except Exception:
             pass
     threading.Thread(target=_warm, daemon=True).start()
@@ -201,6 +207,17 @@ class RoomZone(FiniteModel):
     doriTarget: Literal["identify", "recognize", "observe", "detect", "none"] | None = None
 
 
+class WallWindow(FiniteModel):
+    id: str = Field(default="WIN-1", min_length=1, max_length=64)
+    x1: float = Field(ge=0, le=150)
+    y1: float = Field(ge=0, le=150)
+    x2: float = Field(ge=0, le=150)
+    y2: float = Field(ge=0, le=150)
+    sillM: float = Field(default=0.6, ge=0, le=5)
+    heightM: float = Field(default=1.85, ge=0.2, le=5.8)
+    label: str | None = Field(default=None, max_length=64)
+
+
 class LayoutData(FiniteModel):
     version: str = "1.0"
     name: str = "Layout"
@@ -209,6 +226,7 @@ class LayoutData(FiniteModel):
     gridM: float = Field(default=0.5, ge=0.1, le=2)
     floorPolygon: list[tuple[float, float]] | None = Field(default=None, min_items=3, max_items=64)
     rooms: list[RoomZone] | None = Field(default=None, max_items=64)
+    windows: list[WallWindow] | None = Field(default=None, max_items=64)
     targetHeight: float = Field(default=1.6, ge=0.5, le=2)
     ceilingHeight: float = Field(default=3.2, ge=2.4, le=6)
     optimization: OptimizationSettings = Field(default_factory=OptimizationSettings)
@@ -306,13 +324,36 @@ class ProjectExportRequest(FiniteModel):
     score: dict[str, Any] = Field(default_factory=dict)
 
 
-def _wall_anchors(width: float, height: float, step: float, floor_polygon=None) -> list[tuple[float, float]]:
+def _point_on_window(x: float, y: float, windows: list[Any] | None, margin: float = 0.15) -> bool:
+    if not windows:
+        return False
+    for win in windows:
+        wx1 = float(win.x1 if hasattr(win, "x1") else win.get("x1", 0.0))
+        wy1 = float(win.y1 if hasattr(win, "y1") else win.get("y1", 0.0))
+        wx2 = float(win.x2 if hasattr(win, "x2") else win.get("x2", 0.0))
+        wy2 = float(win.y2 if hasattr(win, "y2") else win.get("y2", 0.0))
+        dx, dy = wx2 - wx1, wy2 - wy1
+        seg_len = math.hypot(dx, dy)
+        if seg_len < 0.2:
+            continue
+        t = ((x - wx1) * dx + (y - wy1) * dy) / (seg_len * seg_len)
+        pad_t = margin / seg_len
+        if -pad_t <= t <= 1.0 + pad_t:
+            px, py = wx1 + max(0.0, min(1.0, t)) * dx, wy1 + max(0.0, min(1.0, t)) * dy
+            if math.hypot(x - px, y - py) <= 0.25:
+                return True
+    return False
+
+
+def _wall_anchors(width: float, height: float, step: float, floor_polygon=None, windows=None) -> list[tuple[float, float]]:
     if floor_polygon:
-        return boundary_anchors(floor_polygon, step)
+        pts = boundary_anchors(floor_polygon, step)
+        return [p for p in pts if not _point_on_window(p[0], p[1], windows)] if windows else pts
     points = {}
     def add(x, y):
         x, y = round(x, 2), round(y, 2)
-        points[(x, y)] = (x, y)
+        if not _point_on_window(x, y, windows):
+            points[(x, y)] = (x, y)
     for i in range(math.floor(width / step) + 1):
         add(i * step, 0)
         add(i * step, height)
@@ -422,7 +463,7 @@ def _camera_configurations(layout, profile, spacing, pan_step=30, tilt_cap=99, t
             for pan in range(0, 360, pan_step):
                 configurations.append({**profile, "x": x, "y": y, "pan": float((pan + phase) % 360), "tilt": tilt, "mount": mount, "height": height, **({"ceilingDrop": drop} if mount == "ceiling" else {})})
     if mode != "ceiling":
-        for x, y in _wall_anchors(layout.widthM, layout.heightM, spacing, layout.floorPolygon):
+        for x, y in _wall_anchors(layout.widthM, layout.heightM, spacing, layout.floorPolygon, layout.windows):
             add(x, y, "wall", wall_tilts)
         for x, y in aisle_wall:
             add(x, y, "wall", wall_tilts)
@@ -917,10 +958,40 @@ async def import_project(file: UploadFile = File(...)) -> dict[str, Any]:
 
 MAX_MEDIA_UPLOAD_BYTES = 20 * 1024 * 1024
 
+_BLUEPRINT_IMPORT_EXCEPTIONS = (
+    ValueError,
+    KeyError,
+    TypeError,
+    ValidationError,
+    ezdxf.DXFError,
+    fitz.FileDataError,
+    cv2.error,
+    UnidentifiedImageError,
+    ET.ParseError,
+)
+
+
+def _validate_blueprint_form_overrides(
+    width_m: float | None,
+    height_m: float | None,
+    ceiling_height: float,
+    page_index: int | None = None,
+) -> None:
+    if width_m is not None and (not math.isfinite(width_m) or width_m < 3.0 or width_m > 150.0):
+        raise HTTPException(status_code=422, detail="Chiều rộng widthM phải là số hữu hạn trong khoảng [3.0, 150.0] m.")
+    if height_m is not None and (not math.isfinite(height_m) or height_m < 3.0 or height_m > 150.0):
+        raise HTTPException(status_code=422, detail="Chiều dài heightM phải là số hữu hạn trong khoảng [3.0, 150.0] m.")
+    if not math.isfinite(ceiling_height) or ceiling_height < 2.4 or ceiling_height > 6.0:
+        raise HTTPException(status_code=422, detail="Chiều cao trần ceilingHeight phải là số hữu hạn trong khoảng [2.4, 6.0] m.")
+    if page_index is not None and page_index < 0:
+        raise HTTPException(status_code=422, detail="pageIndex phải >= 0.")
+
 
 async def _prepare_blueprint_upload(
-    file: UploadFile, calibration_line: str | None
-) -> tuple[str, bytes, dict[str, Any] | None]:
+    file: UploadFile,
+    calibration_line: str | None,
+    crop_box: str | None = None,
+) -> tuple[str, bytes, dict[str, Any] | None, dict[str, Any] | None]:
     if not file.filename:
         raise HTTPException(status_code=400, detail="Thiếu tên file bản vẽ.")
     raw = await file.read(MAX_MEDIA_UPLOAD_BYTES + 1)
@@ -932,7 +1003,36 @@ async def _prepare_blueprint_upload(
             cal_obj = json.loads(calibration_line)
         except json.JSONDecodeError as exc:
             raise HTTPException(status_code=422, detail="calibrationLine JSON không hợp lệ.") from exc
-    return file.filename, raw, cal_obj
+    crop_obj = None
+    if crop_box:
+        try:
+            crop_obj = json.loads(crop_box)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=422, detail="cropBox JSON không hợp lệ.") from exc
+    return file.filename, raw, cal_obj, crop_obj
+
+
+@app.post("/api/v1/import/blueprint/preview")
+async def preview_blueprint_endpoint(
+    file: UploadFile = File(...),
+    pageIndex: int | None = Form(default=None),
+) -> dict[str, Any]:
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Thiếu tên file bản vẽ.")
+    raw = await file.read(MAX_MEDIA_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_MEDIA_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File bản vẽ vượt quá giới hạn 20 MB.")
+    if pageIndex is not None and pageIndex < 0:
+        raise HTTPException(status_code=422, detail="pageIndex phải >= 0.")
+    try:
+        return await asyncio.to_thread(
+            preview_blueprint_bytes,
+            file.filename,
+            raw,
+            page_index=pageIndex,
+        )
+    except _BLUEPRINT_IMPORT_EXCEPTIONS as exc:
+        raise HTTPException(status_code=422, detail=str(exc) or exc.__class__.__name__) from exc
 
 
 @app.post("/api/v1/import/blueprint")
@@ -943,10 +1043,15 @@ async def import_blueprint_endpoint(
     ceilingHeight: float = Form(default=3.2),
     calibrationLine: str | None = Form(default=None),
     preferOffline: bool = Form(default=False),
+    pageIndex: int | None = Form(default=None),
+    cropBox: str | None = Form(default=None),
+    visionTier: str = Form(default="standard"),
 ) -> dict[str, Any]:
-    filename, raw, cal_obj = await _prepare_blueprint_upload(file, calibrationLine)
+    _validate_blueprint_form_overrides(widthM, heightM, ceilingHeight, pageIndex)
+    filename, raw, cal_obj, crop_obj = await _prepare_blueprint_upload(file, calibrationLine, cropBox)
     try:
-        result = import_blueprint_bytes(
+        result = await asyncio.to_thread(
+            import_blueprint_bytes,
             filename,
             raw,
             width_m=widthM,
@@ -954,28 +1059,39 @@ async def import_blueprint_endpoint(
             ceiling_height=ceilingHeight,
             calibration_line=cal_obj,
             prefer_offline=preferOffline,
+            page_index=pageIndex,
+            crop_box=crop_obj,
+            vision_tier=visionTier,
         )
         LayoutData.parse_obj(result["layout"])
         return result
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except _BLUEPRINT_IMPORT_EXCEPTIONS as exc:
+        raise HTTPException(status_code=422, detail=str(exc) or exc.__class__.__name__) from exc
 
 
 @app.post("/api/v1/import/blueprint/stream")
 async def import_blueprint_stream_endpoint(
+    request: Request,
     file: UploadFile = File(...),
     widthM: float | None = Form(default=None),
     heightM: float | None = Form(default=None),
     ceilingHeight: float = Form(default=3.2),
     calibrationLine: str | None = Form(default=None),
     preferOffline: bool = Form(default=False),
+    pageIndex: int | None = Form(default=None),
+    cropBox: str | None = Form(default=None),
+    visionTier: str = Form(default="standard"),
 ) -> StreamingResponse:
     """Stream real-time NDJSON progress events followed by final blueprint result."""
-    filename, raw, cal_obj = await _prepare_blueprint_upload(file, calibrationLine)
+    _validate_blueprint_form_overrides(widthM, heightM, ceilingHeight, pageIndex)
+    filename, raw, cal_obj, crop_obj = await _prepare_blueprint_upload(file, calibrationLine, cropBox)
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue[str | None] = asyncio.Queue()
+    cancel_event = threading.Event()
 
     def _emit(payload: dict[str, Any]) -> None:
+        if cancel_event.is_set():
+            return
         line = json.dumps(payload, ensure_ascii=False) + "\n"
         loop.call_soon_threadsafe(queue.put_nowait, line)
 
@@ -989,6 +1105,10 @@ async def import_blueprint_stream_endpoint(
                 ceiling_height=ceilingHeight,
                 calibration_line=cal_obj,
                 prefer_offline=preferOffline,
+                page_index=pageIndex,
+                crop_box=crop_obj,
+                vision_tier=visionTier,
+                cancel_event=cancel_event,
                 progress_cb=lambda stage, pct, message: _emit(
                     {"type": "progress", "stage": stage, "pct": int(pct), "message": str(message)}
                 ),
@@ -1003,11 +1123,20 @@ async def import_blueprint_stream_endpoint(
     async def _stream_events():
         worker = threading.Thread(target=_worker, daemon=True)
         worker.start()
-        while True:
-            item = await queue.get()
-            if item is None:
-                break
-            yield item
+        try:
+            while True:
+                if await request.is_disconnected():
+                    cancel_event.set()
+                    break
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=0.35)
+                except asyncio.TimeoutError:
+                    continue
+                if item is None:
+                    break
+                yield item
+        finally:
+            cancel_event.set()
 
     return StreamingResponse(
         _stream_events(),
@@ -1027,6 +1156,7 @@ async def import_photos_endpoint(
 ) -> dict[str, Any]:
     if not files:
         raise HTTPException(status_code=400, detail="Cần ít nhất 1 ảnh chụp.")
+    _validate_blueprint_form_overrides(widthM, heightM, ceilingHeight)
     loaded: list[tuple[str, bytes]] = []
     for f in files[:20]:
         raw = await f.read(MAX_MEDIA_UPLOAD_BYTES + 1)
@@ -1040,7 +1170,8 @@ async def import_photos_endpoint(
         except json.JSONDecodeError as exc:
             raise HTTPException(status_code=422, detail="photoScaleLine JSON không hợp lệ.") from exc
     try:
-        result = import_photos_bytes(
+        result = await asyncio.to_thread(
+            import_photos_bytes,
             loaded,
             width_m=widthM,
             height_m=heightM,
@@ -1050,5 +1181,5 @@ async def import_photos_endpoint(
         )
         LayoutData.parse_obj(result["layout"])
         return result
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except _BLUEPRINT_IMPORT_EXCEPTIONS as exc:
+        raise HTTPException(status_code=422, detail=str(exc) or exc.__class__.__name__) from exc

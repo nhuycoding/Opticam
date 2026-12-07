@@ -1,4 +1,5 @@
 import type { Layout } from '../../types';
+import { obsPoly } from '../../core/geometry';
 import { wallSegments } from './sceneGeometry';
 
 export type LodLevel = 0 | 1 | 2 | 3;
@@ -117,7 +118,15 @@ export function buildOccluderSegments(layout: Layout, wallHeight: number): Occlu
   }
   for (const o of layout.obstacles) {
     if (o.fixture === 'partition') {
-      segments.push(centerLineSegment(o.x, o.y, o.w, o.h, o.angle, o.elev, o.id));
+      if (o.polygon && o.polygon.length >= 3) {
+        const poly = obsPoly(o);
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i], b = poly[(i + 1) % poly.length];
+          segments.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], maxY: o.elev, id: o.id });
+        }
+      } else {
+        segments.push(centerLineSegment(o.x, o.y, o.w, o.h, o.angle, o.elev, o.id));
+      }
     } else if (o.fixture === 'column') {
       const cx = o.x + o.w / 2;
       const cz = o.y + o.h / 2;
@@ -137,7 +146,15 @@ export function buildOccluderSegments(layout: Layout, wallHeight: number): Occlu
       (o.fixture === 'fridge' || o.fixture === 'locked-cabinet' || o.fixture === 'locker') &&
       o.elev >= 2.0
     ) {
-      segments.push(centerLineSegment(o.x, o.y, o.w, o.h, o.angle, o.elev, o.id));
+      if (o.polygon && o.polygon.length >= 3) {
+        const poly = obsPoly(o);
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i], b = poly[(i + 1) % poly.length];
+          segments.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], maxY: o.elev, id: o.id });
+        }
+      } else {
+        segments.push(centerLineSegment(o.x, o.y, o.w, o.h, o.angle, o.elev, o.id));
+      }
     }
   }
   return segments;

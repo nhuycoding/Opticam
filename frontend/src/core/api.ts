@@ -103,6 +103,16 @@ export interface ImportProgressEvent {
   message: string;
 }
 
+export interface BlueprintPreviewResponse {
+  pageCount: number;
+  recommendedPage: number;
+  pageIndex: number;
+  widthPx: number;
+  heightPx: number;
+  previewDataUrl: string;
+  format: 'pdf' | 'raster' | 'svg' | 'dxf';
+}
+
 async function postImportForm(endpoint: string, formData: FormData, timeoutMs: number, signal?: AbortSignal): Promise<ImportedLayoutResponse> {
   if (signal?.aborted) throw new DOMException('Đã hủy nhập dữ liệu.', 'AbortError');
   const ctl = new AbortController();
@@ -208,6 +218,37 @@ export async function importBlueprintStream(
     if (signal?.aborted) throw new DOMException('Đã hủy nhập dữ liệu.', 'AbortError');
     if (err instanceof Error && err.message && !err.message.includes('aborted')) throw err;
     throw new Error(ctl.signal.reason instanceof Error ? ctl.signal.reason.message : 'Kết nối tới máy chủ bị ngắt.');
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+export async function previewBlueprintFile(
+  file: File,
+  pageIndex?: number,
+  signal?: AbortSignal,
+): Promise<BlueprintPreviewResponse> {
+  if (signal?.aborted) throw new DOMException('Đã hủy xem trước bản vẽ.', 'AbortError');
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(new Error('Quá thời gian tạo bản xem trước bản vẽ.')), 35000);
+  const abort = () => ctl.abort(signal?.reason ?? new DOMException('Đã hủy xem trước bản vẽ.', 'AbortError'));
+  signal?.addEventListener('abort', abort, { once: true });
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (pageIndex !== undefined && Number.isInteger(pageIndex) && pageIndex >= 0) {
+      fd.append('pageIndex', String(pageIndex));
+    }
+    const res = await fetch('/api/v1/import/blueprint/preview', { method: 'POST', body: fd, signal: ctl.signal });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(body?.detail || `Lỗi xem trước bản vẽ (${res.status}).`);
+    if (!body?.previewDataUrl) throw new Error('Máy chủ không trả về ảnh xem trước hợp lệ.');
+    return body as BlueprintPreviewResponse;
+  } catch (err: any) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    if (err instanceof Error && err.message && !err.message.includes('aborted')) throw err;
+    throw new Error(ctl.signal.reason instanceof Error ? ctl.signal.reason.message : 'Không thể tải bản xem trước bản vẽ.');
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', abort);

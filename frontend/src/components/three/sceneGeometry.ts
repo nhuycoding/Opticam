@@ -19,6 +19,7 @@ export interface WallSegment {
   end: Pt;
   outward: Pt;
   opening: boolean;
+  window?: { sillM: number; heightM: number };
 }
 
 /** Orient the open face of wall shelving, coolers, lockers, and wall furniture toward the shop interior. */
@@ -35,6 +36,7 @@ export function wallSegments(layout: Layout): WallSegment[] {
   }, 0);
   const winding = Math.sign(area);
   const doors = layout.obstacles.filter(o => o.type === 'entrance');
+  const windows = layout.windows ?? [];
   return outline.flatMap((a, i) => {
     const b = outline[(i + 1) % outline.length];
     const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
@@ -47,14 +49,25 @@ export function wallSegments(layout: Layout): WallSegment[] {
       const from = Math.max(0, Math.min(...projected)), to = Math.min(1, Math.max(...projected));
       return to > from ? [[from, to]] : [];
     });
-    const cuts = [...new Set([0, 1, ...openings.flat()])].sort((x, y) => x - y);
+    const winSpans = windows.flatMap(win => {
+      const midPt: Pt = [(win.x1 + win.x2) / 2, (win.y1 + win.y2) / 2];
+      if (projectToSegment(midPt, a, b).distance > 0.30) return [];
+      const t1 = ((win.x1 - a[0]) * dx + (win.y1 - a[1]) * dz) / (length * length);
+      const t2 = ((win.x2 - a[0]) * dx + (win.y2 - a[1]) * dz) / (length * length);
+      const from = Math.max(0, Math.min(t1, t2)), to = Math.min(1, Math.max(t1, t2));
+      return to > from + 0.005 ? [{ from, to, sillM: win.sillM ?? 0.6, heightM: win.heightM ?? 1.85 }] : [];
+    });
+    const cuts = [...new Set([0, 1, ...openings.flat(), ...winSpans.flatMap(w => [w.from, w.to])])].sort((x, y) => x - y);
     const point = (t: number): Pt => [a[0] + dx * t, a[1] + dz * t];
     return cuts.slice(0, -1).map((from, j) => {
       const to = cuts[j + 1], mid = (from + to) / 2;
+      const isDoor = openings.some(([lo, hi]) => mid >= lo && mid <= hi);
+      const winHit = !isDoor ? winSpans.find(w => mid >= w.from && mid <= w.to) : undefined;
       return {
         start: point(from), end: point(to),
         outward: [winding * dz / length, -winding * dx / length] as Pt,
-        opening: openings.some(([lo, hi]) => mid >= lo && mid <= hi)
+        opening: isDoor,
+        ...(winHit ? { window: { sillM: winHit.sillM, heightM: winHit.heightM } } : {}),
       };
     }).filter(segment => Math.hypot(segment.end[0] - segment.start[0], segment.end[1] - segment.start[1]) > 0.001);
   });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Layout, Score } from '../types';
 import { buildCameraSchedule, scheduleToCsv } from '../core/bom';
 import { download } from '../core/io';
+import { CameraFovCompass } from './motion/OpticalGraphics';
 
 export function BomModal({ layout, score, onClose }: { layout: Layout; score?: Score; onClose: () => void }) {
   const schedule = buildCameraSchedule(layout, score);
@@ -50,7 +51,7 @@ export function BomModal({ layout, score, onClose }: { layout: Layout; score?: S
   return (
     <div className="modal" role="presentation" onClick={onClose}>
       <div
-        className="modal-box"
+        className="modal-box bom-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="bom-title"
@@ -58,8 +59,35 @@ export function BomModal({ layout, score, onClose }: { layout: Layout; score?: S
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id="bom-title">Bảng thông số lắp đặt camera</h2>
-        <p id="bom-description" className="muted">{layout.name} · tiêu chuẩn IEC 62676-4 DORI</p>
+        <div className="bom-head">
+          <div>
+            <span className="eyebrow">HỒ SƠ LẮP ĐẶT KỸ THUẬT</span>
+            <h2 id="bom-title">Bảng thông số lắp đặt camera</h2>
+            <p id="bom-description" className="muted">{layout.name} · tiêu chuẩn IEC 62676-4 DORI</p>
+          </div>
+        </div>
+        <div className="bom-summary-strip" aria-label="Tóm tắt thông số hệ thống">
+          <div className="bom-stat-card">
+            <span>Tổng camera</span>
+            <strong>{summary.totalCameras} ({summary.wallCameras} tường / {summary.ceilingCameras} trần)</strong>
+          </div>
+          <div className="bom-stat-card">
+            <span>Độ phủ Đỏ / Vàng</span>
+            <strong className={summary.redPct >= 95 ? 'pass' : undefined}>
+              {summary.redPct.toFixed(1)}% / {summary.yellowPct.toFixed(1)}%
+            </strong>
+          </div>
+          <div className="bom-stat-card">
+            <span>Tầm tay 1.0 m</span>
+            <strong className={(summary.handCoveragePct ?? 0) >= 80 ? 'pass' : undefined}>
+              {summary.handCoveragePct != null ? `${summary.handCoveragePct.toFixed(1)}%` : '—'}
+            </strong>
+          </div>
+          <div className="bom-stat-card">
+            <span>Điểm Σ W × DORI</span>
+            <strong>{summary.weightedScore.toFixed(1)}</strong>
+          </div>
+        </div>
         <div className="scroll-x">
           <table aria-label="Bảng thông số lắp đặt camera">
             <thead>
@@ -82,7 +110,12 @@ export function BomModal({ layout, score, onClose }: { layout: Layout; score?: S
                   <td>{r.name}</td>
                   <td>{r.mountLabel}</td>
                   <td>({r.x.toFixed(1)}, {r.y.toFixed(1)}, {r.z.toFixed(1)}) m</td>
-                  <td>{r.pan}°</td>
+                  <td>
+                    <span className="bom-compass-cell">
+                      <CameraFovCompass size={22} pan={r.pan} fov={r.fov} mount={r.mount} />
+                      {r.pan}°
+                    </span>
+                  </td>
                   <td>{r.tilt}°</td>
                   <td>{r.fov}°</td>
                   <td>{r.res} px</td>
@@ -92,19 +125,17 @@ export function BomModal({ layout, score, onClose }: { layout: Layout; score?: S
             </tbody>
           </table>
         </div>
-        <p>
-          <b>{summary.totalCameras}</b> camera ({summary.wallCameras} tường / {summary.ceilingCameras} trần)
-          {' · '}Đỏ <b>{summary.redPct.toFixed(1)}%</b>
-          {' · '}Vàng <b>{summary.yellowPct.toFixed(1)}%</b>
-          {summary.handCoveragePct != null && <> · Tầm tay 1.0 m <b>{summary.handCoveragePct.toFixed(1)}%</b></>}
-          {' · '}Điểm <b>{summary.weightedScore.toFixed(1)}</b>
-        </p>
-        <div className="row">
-          <button onClick={() => {
-            download('opticam_camera_schedule.csv', scheduleToCsv(layout, score), 'text/csv;charset=utf-8');
-            setCsvSaved(true);
-            setTimeout(() => setCsvSaved(false), 1800);
-          }}>{csvSaved ? 'Đã tải CSV ✓' : 'Tải CSV'}</button>
+        <div className="bom-footer">
+          <button
+            className="primary"
+            onClick={() => {
+              download('opticam_camera_schedule.csv', scheduleToCsv(layout, score), 'text/csv;charset=utf-8');
+              setCsvSaved(true);
+              setTimeout(() => setCsvSaved(false), 1800);
+            }}
+          >
+            {csvSaved ? 'Đã tải CSV ✓' : 'Tải CSV'}
+          </button>
           <button ref={closeButton} onClick={onClose}>Đóng</button>
         </div>
       </div>

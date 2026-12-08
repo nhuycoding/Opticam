@@ -760,7 +760,18 @@ function ImportedPreviewWizard({
         </strong>
         {importedResult && (
           <div className="import-preview-badges">
-            <span className="import-mode-badge">{importedResult.meta.mode}</span>
+            <span className="import-mode-badge">
+              {(() => {
+                const m = importedResult.meta.mode || '';
+                if (m.includes('gemini-4-hydrogen') || m.includes('gemini-3.8-flash')) return 'AI Pro';
+                if (m.startsWith('vision-first')) return 'Vision AI';
+                if (m.includes('dxf')) return 'DXF';
+                if (m.includes('pdf')) return 'Vector PDF';
+                if (m.includes('svg')) return 'SVG';
+                if (m.includes('photo')) return 'AI Ảnh chụp';
+                return 'Tự động';
+              })()}
+            </span>
             {onRetryPremium &&
               !importedResult.meta.mode.includes('gemini-4-hydrogen') &&
               !importedResult.meta.mode.includes('gemini-3.8-flash') && (
@@ -769,7 +780,7 @@ function ImportedPreviewWizard({
                   className="import-pro-rerun-btn"
                   disabled={importing}
                   onClick={onRetryPremium}
-                  title="Chạy lại bước tách chi tiết bằng Gemini 4 Hydrogen (tự dự phòng 3.8 Flash)"
+                  title="Chạy lại bước tách chi tiết bằng AI Pro"
                 >
                   <Sparkles size={12} /> Chạy lại AI Pro
                 </button>
@@ -2010,7 +2021,7 @@ export function CustomLayoutModal({
                       className={`pro${bpVisionTier === 'premium' ? ' active' : ''}`}
                       disabled={importing}
                       onClick={() => setBpVisionTier('premium')}
-                      title="Dùng Gemini 4 Hydrogen (tự dự phòng 3.8 Flash) cho bước tách tường & nội thất"
+                      title="Dùng AI Pro cho bước tách tường & nội thất chi tiết hơn"
                     >
                       <Sparkles size={11} /> AI Pro
                     </button>
@@ -2018,8 +2029,8 @@ export function CustomLayoutModal({
                 </div>
                 <span className="import-tier-hint">
                   {bpVisionTier === 'premium'
-                    ? 'Hydrogen → dự phòng 3.8 Flash (chỉ dùng 1 lượt Pro cho bước tách chi tiết).'
-                    : '3.5 Flash Lite — nhanh, phù hợp đa số bản vẽ.'}
+                    ? 'Chính xác cao hơn cho bản vẽ phức tạp (tự động dự phòng nếu quá tải).'
+                    : 'Nhanh, phù hợp cho đa số bản vẽ mặt bằng.'}
                 </span>
               </div>
 

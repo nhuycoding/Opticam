@@ -925,7 +925,7 @@ def extract_blueprint_vision_first(
         progress_cb(
             "vision",
             50,
-            "Bước 2/3: AI Pro (Hydrogen → 3.8 Flash) đang tách phòng, tường ngăn, hướng cửa & nội thất…"
+            "Bước 2/3: AI Pro đang tách phòng, tường ngăn, hướng cửa & nội thất…"
             if use_premium
             else "Bước 2/3: Vision AI đang tách phòng, tường ngăn, hướng cửa & nội thất…",
         )
@@ -1549,7 +1549,7 @@ def extract_blueprint_vision_first(
     underlay_url = f"data:image/jpeg;base64,{base64.b64encode(enc_crop.tobytes()).decode('ascii')}" if ok_crop else None
 
     if progress_cb:
-        progress_cb("done", 98, f"Hoàn tất trích xuất Vision-First ({used_model})…")
+        progress_cb("done", 98, "Hoàn tất trích xuất bản vẽ…")
 
     return normalize_layout_draft(
         name=name,

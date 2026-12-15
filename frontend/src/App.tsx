@@ -49,6 +49,7 @@ import { evaluateInWorker } from './core/asyncEval';
 import { requestOptimize } from './core/api';
 import { addObstacle, buildCustomLayout, makePlacementDraft, moveObstacle, removeObstacle, resizeObstacle, resizeRoom, rotateLayout90, rotateObstacle, type PlacementDraft } from './core/editor';
 import { exportBundle, download, parseBundle } from './core/io';
+import { exportBlackWhiteFloorplanPng, sanitizeExportFilename } from './core/floorplanExport';
 import { snapAngle, wallAnchors, type Pt } from './core/geometry';
 import { canPlacePerson, findCashierSpot, MAX_PEOPLE } from './core/person';
 import { SceneInspector } from './components/three/SceneInspector';
@@ -222,7 +223,7 @@ export default function App() {
   const [showPresetPicker, setShowPresetPicker] = useState(false);
   const [builderDraft, setBuilderDraft] = useState<CustomBuilderDraft | null>(null);
   const [builderTourOnOpen, setBuilderTourOnOpen] = useState(false);
-  const [exportState, setExportState] = useState<'idle' | 'png' | 'done-png' | 'done-json'>('idle');
+  const [exportState, setExportState] = useState<'idle' | 'png' | 'done-png' | 'bw' | 'done-bw' | 'done-json'>('idle');
   const [recoverableDraft, setRecoverableDraft] = useState<Layout | null>(() => {
     if (!canUseDraftStorage()) return null;
     try {
@@ -1899,6 +1900,23 @@ export default function App() {
       imageStage.destroy();
     }
   };
+  const saveFloorplanBw = async () => {
+    if (exportState === 'bw') return;
+    setExportState('bw');
+    publishLoadingSlot('export', { steps: PNG_STEPS, activeStep: 0, label: 'Đang dựng mặt bằng kiến trúc trắng đen…', pct: 32 });
+    try {
+      publishLoadingSlot('export', { steps: PNG_STEPS, activeStep: 1, label: 'Đang kết xuất mặt bằng & ký hiệu camera…', pct: 76 });
+      const blob = await exportBlackWhiteFloorplanPng(displayedLayout, { pixelRatio: 2 });
+      download(sanitizeExportFilename(displayedLayout.name), blob);
+      publishLoadingSlot('export', null);
+      setExportState('done-bw');
+      flash('Đã tải mặt bằng trắng đen (CAD) ✓');
+      setTimeout(() => setExportState(s => s === 'done-bw' ? 'idle' : s), 1800);
+    } finally {
+      publishLoadingSlot('export', null);
+      setExportState(s => s === 'bw' ? 'idle' : s);
+    }
+  };
   const benchmark = async () => {
     stress(); setBrush(null); setTool('select');
     publishLoadingSlot('export', { label: 'Đang đo hiệu năng 20 camera…', pct: 4 });
@@ -2169,6 +2187,7 @@ export default function App() {
                 setTimeout(() => setExportState(s => s === 'done-json' ? 'idle' : s), 1800);
               }}><FileJson size={14} /> {exportState === 'done-json' ? 'Đã lưu JSON ✓' : 'Lưu dự án JSON'}</button>
               <button disabled={exportState === 'png'} onClick={() => { closeExportMenu(); savePng().catch(() => { setExportState('idle'); flash('Không thể xuất ảnh PNG.', 'error'); }); }}><ImageDown size={14} /> {exportState === 'png' ? 'Đang xuất PNG…' : exportState === 'done-png' ? 'Đã tải PNG ✓' : 'Xuất bản vẽ PNG'}</button>
+              <button disabled={exportState === 'bw'} onClick={() => { closeExportMenu(); saveFloorplanBw().catch(() => { setExportState('idle'); flash('Không thể xuất mặt bằng trắng đen.', 'error'); }); }}><Map size={14} /> {exportState === 'bw' ? 'Đang xuất mặt bằng…' : exportState === 'done-bw' ? 'Đã tải mặt bằng ✓' : 'Xuất mặt bằng trắng đen (CAD)'}</button>
               <button onClick={() => { closeExportMenu(); setBom(true); }}><Download size={14} /> Bảng thông số lắp đặt (CSV)</button>
               <label className="btn" onClick={() => closeExportMenu()}><FolderOpen size={14} /> Mở dự án JSON<input type="file" accept=".json" hidden onChange={openProject} /></label>
             </div>

@@ -871,7 +871,8 @@ def extract_blueprint_vision_first(
             "1. `buildingBox`: [ymin, xmin, ymax, xmax] tightly enclosing ONLY the physical outer walls of the building. "
             "STRICTLY EXCLUDE outer dimension lines/numbers ('10m', '6m', '903', '650'), titles ('BẢN VẼ MẶT BẰNG', '50 SQM TEA LAYOUT'), "
             "A3 sheet borders, and right/bottom legend/title blocks ('CHÚ THÍCH').\n"
-            "2. `floorPolygon`: ONLY if the building footprint is clearly non-rectangular (L/U/T-shaped), provide [[x,y],...] vertices in 0..1000; otherwise null.\n"
+            "2. `floorPolygon`: ONLY if the building footprint is clearly non-rectangular (L/U/T-shaped with a real recessed outdoor cutout), "
+            'provide clockwise outer-wall vertices as objects `[{"x": int, "y": int}, ...]` in 0..1000 (where `x` is horizontal left..right and `y` is vertical top..bottom); otherwise null.\n'
             "3. `widthM` and `heightM`: physical outer width and height of `buildingBox` in METERS "
             "(convert mm/1000, cm/100, ft*0.3048; e.g. '903' x '650' cm -> 9.03 x 6.50; '12.0m' -> 12.0; if only area like '50 SQM' is given, match buildingBox aspect ratio). "
             "Set null ONLY if no dimension or area clue exists.\n"
@@ -1127,15 +1128,49 @@ def extract_blueprint_vision_first(
     ]
     raw_fp = macro_parsed.get("floorPolygon") if isinstance(macro_parsed, dict) else None
     if isinstance(raw_fp, list) and 4 <= len(raw_fp) <= 24:
-        fp_pts: list[list[float]] = []
+        raw_pairs: list[tuple[float, float]] = []
+        is_named_xy = False
         for pt in raw_fp:
-            if isinstance(pt, list) and len(pt) == 2:
+            if isinstance(pt, dict) and "x" in pt and "y" in pt:
                 try:
-                    mx, my = _macro_to_m(float(pt[0]), float(pt[1]))
-                    fp_pts.append([_round2(mx), _round2(my)])
+                    raw_pairs.append((float(pt["x"]), float(pt["y"])))
+                    is_named_xy = True
                 except (TypeError, ValueError):
                     pass
-        if len(fp_pts) >= 4:
+            elif isinstance(pt, list) and len(pt) == 2:
+                try:
+                    raw_pairs.append((float(pt[0]), float(pt[1])))
+                except (TypeError, ValueError):
+                    pass
+        if len(raw_pairs) >= 4:
+            # Guard against [y, x] transposition when model returns bare 2-element arrays
+            if not is_named_xy:
+                xs0 = [p[0] for p in raw_pairs]
+                ys0 = [p[1] for p in raw_pairs]
+                err_xy = (
+                    abs(min(xs0) - nb_x0) + abs(max(xs0) - (nb_x0 + nb_w))
+                    + abs(min(ys0) - nb_y0) + abs(max(ys0) - (nb_y0 + nb_h))
+                )
+                err_yx = (
+                    abs(min(ys0) - nb_x0) + abs(max(ys0) - (nb_x0 + nb_w))
+                    + abs(min(xs0) - nb_y0) + abs(max(xs0) - (nb_y0 + nb_h))
+                )
+                if err_yx + 20.0 < err_xy:
+                    raw_pairs = [(y, x) for (x, y) in raw_pairs]
+            fp_pts: list[list[float]] = []
+            edge_tol_x = width_m * 0.03
+            edge_tol_y = height_m * 0.03
+            for nx, ny in raw_pairs:
+                mx, my = _macro_to_m(nx, ny)
+                if mx <= edge_tol_x:
+                    mx = 0.0
+                elif mx >= width_m - edge_tol_x:
+                    mx = width_m
+                if my <= edge_tol_y:
+                    my = 0.0
+                elif my >= height_m - edge_tol_y:
+                    my = height_m
+                fp_pts.append([_round2(mx), _round2(my)])
             fp_geom = Polygon(fp_pts)
             if not fp_geom.is_valid:
                 fp_geom = fp_geom.buffer(0)

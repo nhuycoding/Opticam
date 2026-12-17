@@ -1,0 +1,105 @@
+{
+  "stores": 16,
+  "results": [
+    {
+      "k": 3,
+      "label": "(1, 1, 1) Uniform",
+      "red_pct": 89.83,
+      "yel_pct": 97.01,
+      "hand_pct": 71.73,
+      "floor_pct": 98.19,
+      "head_only_pct": 26.08,
+      "pass3_pct": 0.0
+    },
+    {
+      "k": 3,
+      "label": "(4, 2, 1) Linear Mid",
+      "red_pct": 91.76,
+      "yel_pct": 96.61,
+      "hand_pct": 78.95,
+      "floor_pct": 97.57,
+      "head_only_pct": 19.26,
+      "pass3_pct": 31.2
+    },
+    {
+      "k": 3,
+      "label": "(5, 3, 1) OptiCam",
+      "red_pct": 94.18,
+      "yel_pct": 95.33,
+      "hand_pct": 83.7,
+      "floor_pct": 96.99,
+      "head_only_pct": 13.44,
+      "pass3_pct": 43.8
+    },
+    {
+      "k": 3,
+      "label": "(8, 3, 1) High POS",
+      "red_pct": 93.17,
+      "yel_pct": 95.83,
+      "hand_pct": 83.81,
+      "floor_pct": 97.35,
+      "head_only_pct": 13.45,
+      "pass3_pct": 43.8
+    },
+    {
+      "k": 3,
+      "label": "(12, 3, 1) Extreme POS",
+      "red_pct": 94.76,
+      "yel_pct": 94.7,
+      "hand_pct": 83.21,
+      "floor_pct": 96.54,
+      "head_only_pct": 13.55,
+      "pass3_pct": 43.8
+    },
+    {
+      "k": 4,
+      "label": "(1, 1, 1) Uniform",
+      "red_pct": 95.25,
+      "yel_pct": 97.81,
+      "hand_pct": 78.17,
+      "floor_pct": 98.85,
+      "head_only_pct": 19.98,
+      "pass3_pct": 12.5
+    },
+    {
+      "k": 4,
+      "label": "(4, 2, 1) Linear Mid",
+      "red_pct": 91.92,
+      "yel_pct": 97.78,
+      "hand_pct": 85.81,
+      "floor_pct": 98.75,
+      "head_only_pct": 12.79,
+      "pass3_pct": 43.8
+    },
+    {
+      "k": 4,
+      "label": "(5, 3, 1) OptiCam",
+      "red_pct": 95.98,
+      "yel_pct": 97.05,
+      "hand_pct": 92.54,
+      "floor_pct": 98.29,
+      "head_only_pct": 5.65,
+      "pass3_pct": 62.5
+    },
+    {
+      "k": 4,
+      "label": "(8, 3, 1) High POS",
+      "red_pct": 96.21,
+      "yel_pct": 97.06,
+      "hand_pct": 92.15,
+      "floor_pct": 98.4,
+      "head_only_pct": 5.99,
+      "pass3_pct": 62.5
+    },
+    {
+      "k": 4,
+      "label": "(12, 3, 1) Extreme POS",
+      "red_pct": 95.92,
+      "yel_pct": 96.13,
+      "hand_pct": 91.14,
+      "floor_pct": 97.62,
+      "head_only_pct": 6.45,
+      "pass3_pct": 62.5
+    }
+  ]
+}

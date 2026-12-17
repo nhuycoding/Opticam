@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { Plane, Vector3 } from 'three';
 import type { Selection } from '../canvas/shared';
@@ -16,7 +16,7 @@ export function DraggableObject3D({ children, center, selection, enabled, onSele
   onMove: (x: number, y: number) => void;
   onInteraction: (active: boolean) => void;
 }) {
-  const plane = new Plane(new Vector3(0, 1, 0), -planeHeight);
+  const plane = useMemo(() => new Plane(new Vector3(0, 1, 0), -planeHeight), [planeHeight]);
   const drag = useRef<{
     offsetX: number; offsetY: number; centerX: number; centerY: number;
     nextX: number; nextY: number; moved: boolean; pointer: number; target: CaptureTarget;
@@ -33,6 +33,7 @@ export function DraggableObject3D({ children, center, selection, enabled, onSele
     if (!cancel && current.moved) onMove(current.nextX, current.nextY);
   };
   useEffect(() => {
+    if (!enabled) return;
     const up = () => finish();
     const cancel = () => finish(true);
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') cancel(); };

@@ -1,7 +1,12 @@
-import type { MinimumCameraSolution } from './optimizer';
+import type { MinimumCameraSolution, OptTraceStep } from './optimizer';
 import type { SolverRequest } from './optimizer.worker';
 
-export function solveLocally(request: SolverRequest, signal?: AbortSignal): Promise<MinimumCameraSolution> {
+export function solveLocally(
+  request: SolverRequest,
+  signal?: AbortSignal,
+  onProgress?: (progress: { pct: number; label: string }) => void,
+  onStep?: (step: OptTraceStep) => void
+): Promise<MinimumCameraSolution> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(new DOMException('Đã hủy tối ưu.', 'AbortError'));
@@ -18,6 +23,14 @@ export function solveLocally(request: SolverRequest, signal?: AbortSignal): Prom
     };
     signal?.addEventListener('abort', abort, { once: true });
     worker.onmessage = ({ data }) => {
+      if (data.progress) {
+        onProgress?.(data.progress);
+        return;
+      }
+      if (data.step) {
+        onStep?.(data.step as OptTraceStep);
+        return;
+      }
       cleanup();
       if (data.error) reject(new Error(data.error));
       else resolve(data.result);

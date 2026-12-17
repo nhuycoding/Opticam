@@ -1,0 +1,157 @@
+/* OptiCam Studio custom optical cursor — Tasteskill 2.5 micro-motion layer */
+
+@media (hover: hover) and (pointer: fine) {
+  html.opticam-cursor-active,
+  html.opticam-cursor-active *,
+  html.opticam-cursor-active *::before,
+  html.opticam-cursor-active *::after {
+    cursor: none !important;
+  }
+}
+
+.opticam-cursor-layer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 99999;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+  transition: opacity var(--m-out, 120ms) var(--m-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.opticam-cursor-layer.is-visible {
+  opacity: 1;
+}
+
+.opticam-cursor-anchor {
+  position: relative;
+  will-change: transform;
+}
+
+.opticam-cursor-motion {
+  transform-origin: 6px 6px;
+  filter: drop-shadow(0 2px 4px rgba(31, 35, 31, 0.24)) drop-shadow(0 0 1px rgba(255, 253, 248, 0.55));
+  transition: transform var(--m-in, 150ms) var(--m-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.opticam-cursor-layer.is-pressed .opticam-cursor-motion {
+  transform: scale(0.9);
+  transition-duration: var(--m-press, 90ms);
+}
+
+.opticam-cursor-layer[data-cursor-kind="crosshair"].is-pressed .oc-reticle-breathe {
+  transform: scale(0.84);
+  transition: transform var(--m-press, 90ms) var(--m-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.oc-svg {
+  display: block;
+  overflow: visible;
+}
+
+/* Optical aperture symbol micro-animations */
+@keyframes ocSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ocCorePulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.84; }
+  50% { transform: scale(1.22); opacity: 1; }
+}
+
+@keyframes ocReticleBreathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(0.93); }
+}
+
+@keyframes ocNudgeX {
+  0%, 100% { transform: scaleX(1); }
+  50% { transform: scaleX(1.07); }
+}
+
+@keyframes ocNudgeAll {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+@keyframes ocClickRipple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.55);
+    opacity: 0;
+  }
+}
+
+.oc-spin-slow {
+  transform-origin: 0 0;
+  animation: ocSpin 14s linear infinite;
+}
+
+.oc-spin-active {
+  transform-origin: 0 0;
+  animation: ocSpin 6s linear infinite;
+}
+
+.oc-spin-fast {
+  transform-origin: 0 0;
+  animation: ocSpin 1.35s linear infinite;
+}
+
+.oc-core-pulse {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: ocCorePulse var(--m-cycle, 3.2s) var(--m-ease-io, cubic-bezier(0.65, 0, 0.35, 1)) infinite;
+}
+
+.oc-reticle-breathe {
+  transform-origin: 18px 18px;
+  animation: ocReticleBreathe var(--m-cycle, 3.2s) var(--m-ease-io, cubic-bezier(0.65, 0, 0.35, 1)) infinite;
+}
+
+.oc-nudge-x {
+  transform-origin: 18px 18px;
+  animation: ocNudgeX 2.4s var(--m-ease-io, cubic-bezier(0.65, 0, 0.35, 1)) infinite;
+}
+
+.oc-nudge-all {
+  transform-origin: 18px 18px;
+  animation: ocNudgeAll 2.6s var(--m-ease-io, cubic-bezier(0.65, 0, 0.35, 1)) infinite;
+}
+
+.oc-grabbing-tight {
+  transform: scale(0.95);
+}
+
+/* Subtle expanding optical click ring */
+.opticam-cursor-ripple {
+  position: fixed;
+  z-index: 99998;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1.5px solid var(--accent, #765d42);
+  box-shadow: 0 0 0 1px rgba(255, 253, 248, 0.45);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: ocClickRipple 320ms var(--m-ease-enter, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oc-spin-slow,
+  .oc-spin-active,
+  .oc-spin-fast,
+  .oc-core-pulse,
+  .oc-reticle-breathe,
+  .oc-nudge-x,
+  .oc-nudge-all {
+    animation: none;
+  }
+  .opticam-cursor-ripple {
+    display: none;
+  }
+}

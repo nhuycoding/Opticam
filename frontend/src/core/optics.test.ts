@@ -143,4 +143,21 @@ describe('Solver', () => {
     const s = (n: number) => evaluate({ ...l, cameras: l.cameras.slice(0, n) }, z).score.weighted;
     for (let n = 1; n < 4; n++) expect(s(n + 1)).toBeGreaterThanOrEqual(s(n));
   });
+  it('enforces compulsory 1.0m hand-coverage threshold when dualHeight is enabled in minimumCamerasForTargets', () => {
+    const l = {
+      ...withManualCams(PRESETS[0]),
+      ceilingHeight: 3.5,
+      optimization: { algorithm: 'kpi_hybrid' as const, mounts: 'mixed' as const, dualHeight: true, handTarget: 90 },
+    };
+    const z = buildZones(l);
+    const profiles = l.cameras.slice(0, 4);
+    const attainable = minimumCamerasForTargets(l, z, profiles, 0, 0, { handTarget: 50 });
+    expect(attainable.metTargets).toBe(true);
+    expect(attainable.hand).toBeGreaterThanOrEqual(50);
+
+    const impossible = minimumCamerasForTargets(l, z, profiles.slice(0, 1), 0, 0, { handTarget: 101 });
+    expect(impossible.metTargets).toBe(false);
+    expect(impossible.hand).toBeDefined();
+    expect(impossible.hand!).toBeLessThan(101);
+  });
 });

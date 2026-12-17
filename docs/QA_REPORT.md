@@ -1,5 +1,7 @@
 # Kiểm thử và cải tiến OptiCam
 
+> **Cập nhật hiện trạng (03/12/2026):** Báo cáo lịch sử bên dưới ghi nhận đợt kiểm thử Studio ngày 12/11/2026 (`73` frontend tests). Hiện tại hệ thống đã mở rộng lên **2 bước (`Mặt bằng` → `Kết quả`)**, 4 hộp thiết lập riêng (`Kích thước`, `Nội thất`, `Vùng ưu tiên`, `Camera và tối ưu`), **34 mẫu cửa hàng (`28–10,000 m²`, gồm cả mẫu 2 tầng, 5 tầng và siêu thị 10.000 m² giờ cao điểm 200 người)**, kích thước phòng `3–150 m`, hỗ trợ **tối đa `250` người/tầng** (`MAX_PEOPLE = 250`, giữ `role`), ngân sách **không giới hạn `K = 1..100+` camera**, trình tạo layout đa giác & dựng vách (`CustomLayoutModal`, `PresetPickerModal`, `rotateLayout90()`, `Dựng vách (W)`), **21 mục thư viện nội thất (`19` loại chuyên dụng + POS/Cửa)** + CRAVED theo tầng (`ShelfTierFolders`), cảnh **3D tối ưu với nhân vật/nội thất `.glb` có xương, gộp hàng & tem giá toàn tầng (`FloorShelfProducts3D` / `FloorShelfPriceTags3D`), `N8AO halfRes`**, tối ưu **2.5D (`HoverBus` tách render hover, giảm overscan buffer, cache `HeatmapLayer`)**, bộ tối ưu `kpi_hybrid` `v2` (`1.6 m / 1.0 m`, `λ_Hand = 0.85`, `λ_HO = 0.35`, `Tầm tay ≥ 80%`), và **Bảng thông số lắp đặt camera**. Xem tổng quan cập nhật tại [PROJECT_OVERVIEW.md](../PROJECT_OVERVIEW.md), danh sách tính năng tại [FEATURES.md](FEATURES.md), và giải thích thuật ngữ tại [GLOSSARY.md](../GLOSSARY.md).
+
 Ngày thực hiện 12/11/2026, giờ Việt Nam.
 
 ## Cập nhật giao diện Studio

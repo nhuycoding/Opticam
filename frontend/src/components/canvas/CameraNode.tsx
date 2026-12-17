@@ -19,17 +19,36 @@ interface Props {
 /** Shared mounting rules keep wall cameras on the boundary and ceiling cameras inside the shop. */
 export const CameraNode = memo(function CameraNode({ floorPolygon, targetHeight = 1.6, ceilingHeight, obstacles = [], labelScale = 1, number, cam, ppm, roomW, roomH, grid, selected, onSelect, onCamera }: Props) {
   const lastValid = useRef(cam);
+  const polyCacheRef = useRef<{ src?: [number, number][]; ppm: number; mapped?: [number, number][] }>({ ppm: -1 });
+  if (polyCacheRef.current.src !== floorPolygon || polyCacheRef.current.ppm !== ppm) {
+    polyCacheRef.current = {
+      src: floorPolygon,
+      ppm,
+      mapped: floorPolygon?.map(([x, y]) => [x * ppm, y * ppm]),
+    };
+  }
   const layout: Layout = { version: '1', name: '', widthM: roomW, heightM: roomH, gridM: grid, pixelsPerMeter: ppm,
     targetHeight, ceilingHeight, floorPolygon, obstacles, cameras: [cam], risk: {}, riskStrokes: [] };
   const cx = cam.x * ppm, cy = cam.y * ppm, a = (cam.pan * Math.PI) / 180;
   const hx = cx + HANDLE * Math.cos(a), hy = cy + HANDLE * Math.sin(a);
   return (
     <Group>
-      <FovCone camera={cam} ppm={ppm} targetHeight={targetHeight} roomWidthPx={roomW * ppm} roomHeightPx={roomH * ppm} floorPolygon={floorPolygon?.map(([x, y]) => [x * ppm, y * ppm])} selected={selected} />
-      <Group x={cx} y={cy} scaleX={labelScale} scaleY={labelScale} rotation={cam.pan} listening={false}>
-        <Rect x={5} y={-5} width={18} height={10} cornerRadius={3} fill="#45513f" stroke="#fff" strokeWidth={1} />
-        <Circle x={21} y={0} radius={2.2} fill="#d6dcbf" />
-      </Group>
+      <FovCone camera={cam} ppm={ppm} targetHeight={targetHeight} roomWidthPx={roomW * ppm} roomHeightPx={roomH * ppm} floorPolygon={polyCacheRef.current.mapped} selected={selected} />
+      {cameraMount(cam) === 'ceiling' ? (
+        <Group x={cx} y={cy} scaleX={labelScale} scaleY={labelScale} rotation={cam.pan} listening={false}>
+          <Circle radius={15.5} fill="#eef1ea" stroke="#5f7154" strokeWidth={1.1} />
+          <Circle radius={11.5} fill="#263834" stroke="#85978d" strokeWidth={0.8} />
+          <Line points={[8, -5, 20, -8, 20, 8, 8, 5]} closed fill="rgba(79, 201, 117, 0.24)" stroke="#4d6752" strokeWidth={0.9} />
+          <Circle x={6.5} y={0} radius={2.2} fill="#88b4b8" />
+        </Group>
+      ) : (
+        <Group x={cx} y={cy} scaleX={labelScale} scaleY={labelScale} rotation={cam.pan} listening={false}>
+          <Rect x={4} y={-5.5} width={18} height={11} cornerRadius={3} fill="#eef1e9" stroke="#53614d" strokeWidth={1.1} />
+          <Rect x={18} y={-4.8} width={5.5} height={9.6} cornerRadius={1.5} fill="#2d3f3b" />
+          <Circle x={22.2} y={0} radius={2} fill="#9bc7cf" />
+          <Circle x={9.5} y={-3} radius={1.1} fill="#4fc975" />
+        </Group>
+      )}
       <Circle x={cx} y={cy} radius={13 * labelScale} hitStrokeWidth={12 * labelScale} fill={selected ? '#765d42' : '#fffef8'} stroke={selected ? '#60492f' : '#627054'} strokeWidth={2} draggable
         dragBoundFunc={function (pos) {
           const transform = this.getParent()!.getAbsoluteTransform();

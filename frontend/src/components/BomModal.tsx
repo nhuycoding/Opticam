@@ -1,11 +1,14 @@
-import { useEffect, useRef } from 'react';
-import type { Layout } from '../types';
-import { bomToCsv, buildBom } from '../core/bom';
+import { useEffect, useRef, useState } from 'react';
+import type { Layout, Score } from '../types';
+import { buildCameraSchedule, scheduleToCsv } from '../core/bom';
 import { download } from '../core/io';
+import { CameraFovCompass } from './motion/OpticalGraphics';
 
-export function BomModal({ layout, onClose }: { layout: Layout; onClose: () => void }) {
-  const b = buildBom(layout);
+export function BomModal({ layout, score, onClose }: { layout: Layout; score?: Score; onClose: () => void }) {
+  const schedule = buildCameraSchedule(layout, score);
+  const { summary } = schedule;
   const closeButton = useRef<HTMLButtonElement>(null);
+  const [csvSaved, setCsvSaved] = useState(false);
 
   useEffect(() => {
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -48,7 +51,7 @@ export function BomModal({ layout, onClose }: { layout: Layout; onClose: () => v
   return (
     <div className="modal" role="presentation" onClick={onClose}>
       <div
-        className="modal-box"
+        className="modal-box bom-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="bom-title"
@@ -56,19 +59,83 @@ export function BomModal({ layout, onClose }: { layout: Layout; onClose: () => v
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id="bom-title">Bảng dự toán vật tư & lắp đặt (BOM)</h2>
-        <p id="bom-description" className="muted">{layout.name} · tiêu chuẩn IEC 62676-4 DORI</p>
+        <div className="bom-head">
+          <div>
+            <span className="eyebrow">HỒ SƠ LẮP ĐẶT KỸ THUẬT</span>
+            <h2 id="bom-title">Bảng thông số lắp đặt camera</h2>
+            <p id="bom-description" className="muted">{layout.name} · tiêu chuẩn IEC 62676-4 DORI</p>
+          </div>
+        </div>
+        <div className="bom-summary-strip" aria-label="Tóm tắt thông số hệ thống">
+          <div className="bom-stat-card">
+            <span>Tổng camera</span>
+            <strong>{summary.totalCameras} ({summary.wallCameras} tường / {summary.ceilingCameras} trần)</strong>
+          </div>
+          <div className="bom-stat-card">
+            <span>Độ phủ Đỏ / Vàng</span>
+            <strong className={summary.redPct >= 95 ? 'pass' : undefined}>
+              {summary.redPct.toFixed(1)}% / {summary.yellowPct.toFixed(1)}%
+            </strong>
+          </div>
+          <div className="bom-stat-card">
+            <span>Tầm tay 1.0 m</span>
+            <strong className={(summary.handCoveragePct ?? 0) >= 80 ? 'pass' : undefined}>
+              {summary.handCoveragePct != null ? `${summary.handCoveragePct.toFixed(1)}%` : '—'}
+            </strong>
+          </div>
+          <div className="bom-stat-card">
+            <span>Điểm Σ W × DORI</span>
+            <strong>{summary.weightedScore.toFixed(1)}</strong>
+          </div>
+        </div>
         <div className="scroll-x">
-          <table aria-label="Danh sách thiết bị và thông số lắp đặt">
-            <thead><tr><th scope="col">Mã</th><th scope="col">Tọa độ (m)</th><th scope="col">Kiểu lắp</th><th scope="col">Cao độ</th><th scope="col">Góc chúc</th><th scope="col">Góc xoay</th><th scope="col">FOV</th><th scope="col">Mục tiêu</th><th scope="col">Model</th><th scope="col">Cáp (m)</th></tr></thead>
-            <tbody>{b.rows.map((r) => (
-              <tr key={r.id}><td>{r.id}</td><td>({r.x.toFixed(1)}, {r.y.toFixed(1)})</td><td>{r.mount === 'ceiling' ? 'Trần' : 'Tường'}</td><td>{r.height} m</td><td>{r.tilt}°</td><td>{r.pan}°</td><td>{r.fov}°</td><td>{r.target}</td><td>{r.model}</td><td>{r.cableM}</td></tr>
-            ))}</tbody>
+          <table aria-label="Bảng thông số lắp đặt camera">
+            <thead>
+              <tr>
+                <th scope="col">Mã</th>
+                <th scope="col">Tên / Model</th>
+                <th scope="col">Kiểu lắp</th>
+                <th scope="col">Tọa độ (X, Y, Z)</th>
+                <th scope="col">Pan°</th>
+                <th scope="col">Tilt°</th>
+                <th scope="col">FOV°</th>
+                <th scope="col">Độ phân giải</th>
+                <th scope="col">Tầm xa</th>
+              </tr>
+            </thead>
+            <tbody>
+              {schedule.rows.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.id}</td>
+                  <td>{r.name}</td>
+                  <td>{r.mountLabel}</td>
+                  <td>({r.x.toFixed(1)}, {r.y.toFixed(1)}, {r.z.toFixed(1)}) m</td>
+                  <td>
+                    <span className="bom-compass-cell">
+                      <CameraFovCompass size={22} pan={r.pan} fov={r.fov} mount={r.mount} />
+                      {r.pan}°
+                    </span>
+                  </td>
+                  <td>{r.tilt}°</td>
+                  <td>{r.fov}°</td>
+                  <td>{r.res} px</td>
+                  <td>{r.range} m</td>
+                </tr>
+              ))}
+            </tbody>
           </table>
         </div>
-        <p><b>{b.totalCameras}</b> camera IP PoE · <b>{b.totalCableM} m</b> cáp · dự toán phần cứng <b>~{b.totalCostVnd.toLocaleString('vi-VN')} VNĐ</b></p>
-        <div className="row">
-          <button onClick={() => download('opticam_bom.csv', bomToCsv(layout), 'text/csv;charset=utf-8')}>Tải CSV</button>
+        <div className="bom-footer">
+          <button
+            className="primary"
+            onClick={() => {
+              download('opticam_camera_schedule.csv', scheduleToCsv(layout, score), 'text/csv;charset=utf-8');
+              setCsvSaved(true);
+              setTimeout(() => setCsvSaved(false), 1800);
+            }}
+          >
+            {csvSaved ? 'Đã tải CSV ✓' : 'Tải CSV'}
+          </button>
           <button ref={closeButton} onClick={onClose}>Đóng</button>
         </div>
       </div>

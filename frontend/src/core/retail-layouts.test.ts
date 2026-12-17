@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import cs20Sample from '../../../data_samples/cstore_60x40_223m2.json';
+import exp2000Sample from '../../../data_samples/supermarket_2000m2_exp.json';
 import { PRESETS, withManualCams } from '../data/presets';
 import { addObstacle, resizeRoom } from './editor';
 import { floorArea, floorOutline, footprintFits, pointInFloor, projectToSegment, segmentInFloor } from './footprint';
@@ -63,7 +65,7 @@ describe('Vietnamese convenience store templates', () => {
     });
     it('optimizes using cameras on the actual boundary', () => {
       const polygon=floorOutline(layout);
-      const cameras=greedyPlace(layout,buildZones(layout),2,true,{anchorStep:3,angleStep:45});
+      const cameras=greedyPlace(layout,buildZones(layout),2,true,{anchorStep:3,angleStep:45,mounts:'wall'});
       expect(cameras.length).toBe(2);
       expect(cameras.every(c=>pointInFloor([c.x,c.y],polygon))).toBe(true);
       expect(cameras.every(c=>polygon.some((a,i)=>projectToSegment([c.x,c.y],a,polygon[(i+1)%polygon.length]).distance<1e-6))).toBe(true);
@@ -103,5 +105,49 @@ describe('Concave floor geometry', () => {
     const result=resizeRoom({...layout,obstacles:[],cameras:[]},12,10);
     expect(floorArea(result)).toBeCloseTo(70*1.2*10/9,1);
     expect(result.walkways).toBeUndefined();
+  });
+});
+
+describe('CS 20 layout enclosed backrooms', () => {
+  it('excludes out-of-view enclosed back rooms from coverage grading', () => {
+    const layout = normalizeLayout(cs20Sample);
+    const backRooms = (layout.rooms ?? []).filter(r => ['ROOM-COLD', 'ROOM-BRK', 'ROOM-OFF', 'ROOM-WC'].includes(r.id));
+    expect(backRooms).toHaveLength(4);
+    expect(backRooms.every(r => r.monitor === false)).toBe(true);
+
+    const zones = buildZones(layout);
+    const coldCells = zones.filter(c => c.cx > 3.5 && c.cx < 13.0 && c.cy > 0.3 && c.cy < 2.8);
+    expect(coldCells.length).toBeGreaterThan(0);
+    expect(coldCells.every(c => c.solid)).toBe(true);
+    const brkCells = zones.filter(c => c.cx > 15.6 && c.cx < 18.0 && c.cy > 0.3 && c.cy < 2.8);
+    expect(brkCells.length).toBeGreaterThan(0);
+    expect(brkCells.every(c => c.solid)).toBe(true);
+  });
+});
+
+describe('Experimental 2000 m² supermarket template', () => {
+  it('validates 2000 m² polygon, 11 distinct rooms, non-overlapping fixtures, and clear walkways', () => {
+    const layout = normalizeLayout(exp2000Sample);
+    expect(floorArea(layout)).toBe(2000);
+    expect(layout.rooms).toHaveLength(11);
+    const roomAreaSum = (layout.rooms ?? []).reduce((sum, r) => sum + floorArea({ widthM: layout.widthM, heightM: layout.heightM, floorPolygon: r.polygon }), 0);
+    expect(roomAreaSum).toBe(2000);
+    for (const obs of layout.obstacles) {
+      expect(footprintFits(obs, layout.floorPolygon), obs.id).toBe(true);
+    }
+    for (let i = 0; i < layout.obstacles.length; i++) {
+      for (let j = i + 1; j < layout.obstacles.length; j++) {
+        expect(satCollide(obsPoly(layout.obstacles[i]), obsPoly(layout.obstacles[j])), `${layout.obstacles[i].id} vs ${layout.obstacles[j].id}`).toBe(false);
+      }
+    }
+    for (const route of layout.walkways ?? []) {
+      for (let i = 1; i < route.points.length; i++) {
+        const a = route.points[i - 1], b = route.points[i];
+        for (let t = 0; t <= 1; t += 0.05) {
+          const x = a[0] + t * (b[0] - a[0]), y = a[1] + t * (b[1] - a[1]);
+          expect(canPlacePerson(x, y, layout.widthM, layout.heightM, layout.obstacles, layout.floorPolygon)).toBe(true);
+        }
+      }
+    }
   });
 });

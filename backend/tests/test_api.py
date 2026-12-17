@@ -343,7 +343,7 @@ def test_bom_spreadsheet_strings_are_literal():
     response = client.post("/api/v1/bom/export?format=xlsx", json=layout)
     workbook = load_workbook(io.BytesIO(response.content))
     sheet = workbook.active
-    model_column = next(cell.column for cell in sheet[1] if cell.value == "Model")
+    model_column = next(cell.column for cell in sheet[1] if cell.value == "Tên / Model")
     model_cell = sheet.cell(row=2, column=model_column)
     assert model_cell.data_type == "s"
     assert model_cell.value == "'=SUM(1,2)"

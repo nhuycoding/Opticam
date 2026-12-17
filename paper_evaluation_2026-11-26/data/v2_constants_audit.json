@@ -1,0 +1,377 @@
+{
+  "craved_ols": {
+    "n_items": 16,
+    "intercept": -0.3802,
+    "axis_weights_craved": {
+      "C": 0.14,
+      "R": 0.102,
+      "A": 0.2013,
+      "V": 0.3684,
+      "E": 0.1224,
+      "D": 0.1551
+    },
+    "r2_6axis": 0.9941,
+    "rmse_6axis": 0.0842,
+    "max_abs_err": 0.2133,
+    "r2_mean_craved": 0.966,
+    "rmse_mean_craved": 0.2027,
+    "mean_craved_slope": 1.0647,
+    "spearman_rho": 0.9859,
+    "spearman_p": 2.8100355913298065e-12,
+    "residuals": [
+      {
+        "id": "cosmetics",
+        "category": "high",
+        "wmax": 4.7,
+        "pred": 4.71,
+        "err": -0.01
+      },
+      {
+        "id": "alcohol-tobacco",
+        "category": "high",
+        "wmax": 4.8,
+        "pred": 4.725,
+        "err": 0.075
+      },
+      {
+        "id": "accessories",
+        "category": "high",
+        "wmax": 4.6,
+        "pred": 4.575,
+        "err": 0.025
+      },
+      {
+        "id": "pharma-otc",
+        "category": "high",
+        "wmax": 4.5,
+        "pred": 4.485,
+        "err": 0.015
+      },
+      {
+        "id": "razors-personal",
+        "category": "high",
+        "wmax": 4.5,
+        "pred": 4.42,
+        "err": 0.08
+      },
+      {
+        "id": "milk-formula",
+        "category": "high",
+        "wmax": 4.3,
+        "pred": 4.36,
+        "err": -0.06
+      },
+      {
+        "id": "snacks-candy",
+        "category": "standard",
+        "wmax": 3.4,
+        "pred": 3.409,
+        "err": -0.009
+      },
+      {
+        "id": "beverages",
+        "category": "standard",
+        "wmax": 3.2,
+        "pred": 3.269,
+        "err": -0.069
+      },
+      {
+        "id": "coffee-tea",
+        "category": "standard",
+        "wmax": 3.5,
+        "pred": 3.468,
+        "err": 0.032
+      },
+      {
+        "id": "fresh-food",
+        "category": "standard",
+        "wmax": 3.3,
+        "pred": 3.216,
+        "err": 0.084
+      },
+      {
+        "id": "home-care-small",
+        "category": "standard",
+        "wmax": 3.1,
+        "pred": 3.313,
+        "err": -0.213
+      },
+      {
+        "id": "stationery",
+        "category": "standard",
+        "wmax": 2.9,
+        "pred": 2.962,
+        "err": -0.062
+      },
+      {
+        "id": "detergent-jug",
+        "category": "bulky",
+        "wmax": 2,
+        "pred": 1.86,
+        "err": 0.14
+      },
+      {
+        "id": "tissue-diapers",
+        "category": "bulky",
+        "wmax": 1.8,
+        "pred": 1.86,
+        "err": -0.06
+      },
+      {
+        "id": "rice-grain",
+        "category": "bulky",
+        "wmax": 1.7,
+        "pred": 1.757,
+        "err": -0.057
+      },
+      {
+        "id": "water-pack",
+        "category": "bulky",
+        "wmax": 1.6,
+        "pred": 1.512,
+        "err": 0.088
+      }
+    ]
+  },
+  "bom_24_presets": {
+    "mean_cable_per_cam_m": 14.59,
+    "min_cable_per_cam_m": 11.0,
+    "max_cable_per_cam_m": 45.7,
+    "slack_m": 3.0,
+    "margin_mult": 1.1,
+    "items": [
+      {
+        "name": "circle_k_75m2.json",
+        "areaM2": 75.0,
+        "perimM": 37.0,
+        "k": 4,
+        "totalCableM": 54,
+        "cablePerCamM": 13.5,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "cstore_60x40_223m2.json",
+        "areaM2": 223.3,
+        "perimM": 61.0,
+        "k": 6,
+        "totalCableM": 87,
+        "cablePerCamM": 14.5,
+        "totalCostM_Vnd": 9.0
+      },
+      {
+        "name": "cstore_lshape_40x33_108m2.json",
+        "areaM2": 123.2,
+        "perimM": 44.6,
+        "k": 5,
+        "totalCableM": 69,
+        "cablePerCamM": 13.8,
+        "totalCostM_Vnd": 7.75
+      },
+      {
+        "name": "mini_mart_58m2_sea.json",
+        "areaM2": 58.5,
+        "perimM": 31.0,
+        "k": 4,
+        "totalCableM": 47,
+        "cablePerCamM": 11.75,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "ministop_50m2.json",
+        "areaM2": 51.0,
+        "perimM": 29.0,
+        "k": 4,
+        "totalCableM": 49,
+        "cablePerCamM": 12.25,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "store_60m2.json",
+        "areaM2": 60,
+        "perimM": 32,
+        "k": 4,
+        "totalCableM": 51,
+        "cablePerCamM": 12.75,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "supermarket_2000m2_exp.json",
+        "areaM2": 2240,
+        "perimM": 192,
+        "k": 20,
+        "totalCableM": 914,
+        "cablePerCamM": 45.7,
+        "totalCostM_Vnd": 26.5
+      },
+      {
+        "name": "tea_cafe_50m2.json",
+        "areaM2": 50.1,
+        "perimM": 28.3,
+        "k": 4,
+        "totalCableM": 47,
+        "cablePerCamM": 11.75,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "vn_24h_cafe_84m2.json",
+        "areaM2": 80,
+        "perimM": 36,
+        "k": 4,
+        "totalCableM": 47,
+        "cablePerCamM": 11.75,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "vn_chu_l_70m2.json",
+        "areaM2": 90,
+        "perimM": 38,
+        "k": 5,
+        "totalCableM": 70,
+        "cablePerCamM": 14.0,
+        "totalCostM_Vnd": 7.75
+      },
+      {
+        "name": "vn_chu_l_ngatu_88m2.json",
+        "areaM2": 75,
+        "perimM": 40,
+        "k": 4,
+        "totalCableM": 72,
+        "cablePerCamM": 18.0,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "vn_co_nguoi_78m2.json",
+        "areaM2": 80,
+        "perimM": 36,
+        "k": 5,
+        "totalCableM": 60,
+        "cablePerCamM": 12.0,
+        "totalCostM_Vnd": 7.75
+      },
+      {
+        "name": "vn_goc_pho_78m2.json",
+        "areaM2": 80,
+        "perimM": 36,
+        "k": 5,
+        "totalCableM": 65,
+        "cablePerCamM": 13.0,
+        "totalCostM_Vnd": 7.75
+      },
+      {
+        "name": "vn_goc_vat_2cot_102m2.json",
+        "areaM2": 99,
+        "perimM": 40,
+        "k": 4,
+        "totalCableM": 45,
+        "cablePerCamM": 11.25,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "vn_hinh_thang_67m2.json",
+        "areaM2": 81,
+        "perimM": 36,
+        "k": 4,
+        "totalCableM": 52,
+        "cablePerCamM": 13.0,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "vn_mat_tien_xeo_85m2.json",
+        "areaM2": 93.5,
+        "perimM": 39.0,
+        "k": 4,
+        "totalCableM": 53,
+        "cablePerCamM": 13.25,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "vn_nha_ong_72m2.json",
+        "areaM2": 72.0,
+        "perimM": 39.6,
+        "k": 4,
+        "totalCableM": 62,
+        "cablePerCamM": 15.5,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "vn_nha_thuoc_66m2.json",
+        "areaM2": 64,
+        "perimM": 32,
+        "k": 4,
+        "totalCableM": 44,
+        "cablePerCamM": 11.0,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "vn_sieu_thi_chu_u_108m2.json",
+        "areaM2": 108,
+        "perimM": 42,
+        "k": 4,
+        "totalCableM": 60,
+        "cablePerCamM": 15.0,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "vn_sieuthi_mini_96m2.json",
+        "areaM2": 60,
+        "perimM": 34,
+        "k": 4,
+        "totalCableM": 47,
+        "cablePerCamM": 11.75,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "vn_thuc_pham_sach_77m2.json",
+        "areaM2": 90,
+        "perimM": 42,
+        "k": 4,
+        "totalCableM": 55,
+        "cablePerCamM": 13.75,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "vn_tram_xang_90m2.json",
+        "areaM2": 96,
+        "perimM": 40,
+        "k": 4,
+        "totalCableM": 55,
+        "cablePerCamM": 13.75,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "vn_van_phong_pham_80m2.json",
+        "areaM2": 108,
+        "perimM": 42,
+        "k": 4,
+        "totalCableM": 52,
+        "cablePerCamM": 13.0,
+        "totalCostM_Vnd": 6.5
+      },
+      {
+        "name": "vn_vinatech_mart_91m2.json",
+        "areaM2": 101.2,
+        "perimM": 40.8,
+        "k": 5,
+        "totalCableM": 71,
+        "cablePerCamM": 14.2,
+        "totalCostM_Vnd": 7.75
+      }
+    ]
+  },
+  "dualHeightDefaults": {
+    "handMinPpm": 62.5,
+    "handFullPpm": 125,
+    "handDetectPpm": 25,
+    "handTierMultipliers": [
+      0,
+      0.5,
+      0.85,
+      1
+    ],
+    "redFaceShare": 0.65,
+    "yellowFaceShare": 0.8,
+    "minWeightForHandCheck": 3,
+    "handTargetPct": 80,
+    "lambdaHand": 0.5
+  }
+}

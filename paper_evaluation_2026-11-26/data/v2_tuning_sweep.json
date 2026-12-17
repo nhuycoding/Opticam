@@ -1,0 +1,518 @@
+{
+  "stage1_2_sweep": [
+    {
+      "cfg_id": "00_base_cur",
+      "p24_red": 96.8,
+      "p24_yel": 97.69,
+      "p24_hand": 91.9,
+      "p24_headOnly": 6.62,
+      "p24_W": 94.47,
+      "p24_kpiRY": 91.7,
+      "p24_kpiAll": 87.5,
+      "p24_minK": 3.435,
+      "tu_red": 98.11,
+      "tu_yel": 99.81,
+      "tu_hand": 97.87,
+      "tu_headOnly": 4.6,
+      "tu_W": 97.51,
+      "tu_kpiRY": 96.7,
+      "tu_kpiAll": 96.7,
+      "tu_minK": 3.267
+    },
+    {
+      "cfg_id": "01_aisle_only",
+      "p24_red": 97.05,
+      "p24_yel": 97.28,
+      "p24_hand": 91.62,
+      "p24_headOnly": 6.83,
+      "p24_W": 94.24,
+      "p24_kpiRY": 91.7,
+      "p24_kpiAll": 87.5,
+      "p24_minK": 3.478,
+      "tu_red": 98.09,
+      "tu_yel": 99.85,
+      "tu_hand": 97.72,
+      "tu_headOnly": 4.85,
+      "tu_W": 97.43,
+      "tu_kpiRY": 96.7,
+      "tu_kpiAll": 96.7,
+      "tu_minK": 3.267
+    },
+    {
+      "cfg_id": "02_ho035",
+      "p24_red": 96.61,
+      "p24_yel": 96.29,
+      "p24_hand": 94.03,
+      "p24_headOnly": 4.42,
+      "p24_W": 93.98,
+      "p24_kpiRY": 87.5,
+      "p24_kpiAll": 83.3,
+      "p24_minK": 3.478,
+      "tu_red": 98.36,
+      "tu_yel": 99.68,
+      "tu_hand": 99.06,
+      "tu_headOnly": 4.72,
+      "tu_W": 97.32,
+      "tu_kpiRY": 100.0,
+      "tu_kpiAll": 100.0,
+      "tu_minK": 3.367
+    },
+    {
+      "cfg_id": "03_ho070",
+      "p24_red": 96.55,
+      "p24_yel": 95.05,
+      "p24_hand": 94.15,
+      "p24_headOnly": 3.2,
+      "p24_W": 93.17,
+      "p24_kpiRY": 87.5,
+      "p24_kpiAll": 87.5,
+      "p24_minK": 3.478,
+      "tu_red": 98.15,
+      "tu_yel": 99.68,
+      "tu_hand": 99.13,
+      "tu_headOnly": 4.48,
+      "tu_W": 97.11,
+      "tu_kpiRY": 96.7,
+      "tu_kpiAll": 96.7,
+      "tu_minK": 3.533
+    },
+    {
+      "cfg_id": "04_yfs65_lam75_ho35",
+      "p24_red": 96.83,
+      "p24_yel": 96.41,
+      "p24_hand": 94.38,
+      "p24_headOnly": 3.91,
+      "p24_W": 94.0,
+      "p24_kpiRY": 87.5,
+      "p24_kpiAll": 83.3,
+      "p24_minK": 3.522,
+      "tu_red": 98.24,
+      "tu_yel": 99.68,
+      "tu_hand": 98.97,
+      "tu_headOnly": 4.7,
+      "tu_W": 97.19,
+      "tu_kpiRY": 100.0,
+      "tu_kpiAll": 100.0,
+      "tu_minK": 3.367
+    },
+    {
+      "cfg_id": "05_yfs60_lam85_ho50",
+      "p24_red": 97.01,
+      "p24_yel": 95.77,
+      "p24_hand": 94.2,
+      "p24_headOnly": 3.59,
+      "p24_W": 93.42,
+      "p24_kpiRY": 83.3,
+      "p24_kpiAll": 83.3,
+      "p24_minK": 3.522,
+      "tu_red": 98.14,
+      "tu_yel": 99.67,
+      "tu_hand": 99.04,
+      "tu_headOnly": 4.8,
+      "tu_W": 97.13,
+      "tu_kpiRY": 100.0,
+      "tu_kpiAll": 100.0,
+      "tu_minK": 3.5
+    },
+    {
+      "cfg_id": "06_yfs70_lam85_ho35",
+      "p24_red": 96.9,
+      "p24_yel": 96.39,
+      "p24_hand": 94.27,
+      "p24_headOnly": 4.1,
+      "p24_W": 94.11,
+      "p24_kpiRY": 91.7,
+      "p24_kpiAll": 87.5,
+      "p24_minK": 3.478,
+      "tu_red": 98.3,
+      "tu_yel": 99.68,
+      "tu_hand": 98.89,
+      "tu_headOnly": 4.84,
+      "tu_W": 97.24,
+      "tu_kpiRY": 100.0,
+      "tu_kpiAll": 100.0,
+      "tu_minK": 3.333
+    },
+    {
+      "cfg_id": "07_yfs70_lam100_ho50",
+      "p24_red": 97.14,
+      "p24_yel": 96.06,
+      "p24_hand": 94.4,
+      "p24_headOnly": 3.8,
+      "p24_W": 93.81,
+      "p24_kpiRY": 91.7,
+      "p24_kpiAll": 91.7,
+      "p24_minK": 3.478,
+      "tu_red": 98.13,
+      "tu_yel": 99.74,
+      "tu_hand": 98.94,
+      "tu_headOnly": 4.57,
+      "tu_W": 97.17,
+      "tu_kpiRY": 100.0,
+      "tu_kpiAll": 100.0,
+      "tu_minK": 3.433
+    },
+    {
+      "cfg_id": "08_yfs55_lam100_ho70",
+      "p24_red": 96.46,
+      "p24_yel": 95.32,
+      "p24_hand": 94.51,
+      "p24_headOnly": 3.04,
+      "p24_W": 93.18,
+      "p24_kpiRY": 79.2,
+      "p24_kpiAll": 79.2,
+      "p24_minK": 3.565,
+      "tu_red": 98.15,
+      "tu_yel": 99.6,
+      "tu_hand": 99.21,
+      "tu_headOnly": 4.36,
+      "tu_W": 97.07,
+      "tu_kpiRY": 96.7,
+      "tu_kpiAll": 96.7,
+      "tu_minK": 3.533
+    },
+    {
+      "cfg_id": "09_minW35_yfs65_ho50",
+      "p24_red": 96.97,
+      "p24_yel": 97.33,
+      "p24_hand": 88.03,
+      "p24_headOnly": 9.96,
+      "p24_W": 93.67,
+      "p24_kpiRY": 91.7,
+      "p24_kpiAll": 79.2,
+      "p24_minK": 3.913,
+      "tu_red": 98.59,
+      "tu_yel": 99.78,
+      "tu_hand": 96.35,
+      "tu_headOnly": 6.95,
+      "tu_W": 97.05,
+      "tu_kpiRY": 96.7,
+      "tu_kpiAll": 96.7,
+      "tu_minK": 3.433
+    },
+    {
+      "cfg_id": "10_hinge_10_05_50",
+      "p24_red": 96.98,
+      "p24_yel": 96.22,
+      "p24_hand": 94.52,
+      "p24_headOnly": 3.49,
+      "p24_W": 94.16,
+      "p24_kpiRY": 83.3,
+      "p24_kpiAll": 83.3,
+      "p24_minK": 3.652,
+      "tu_red": 98.07,
+      "tu_yel": 99.48,
+      "tu_hand": 99.37,
+      "tu_headOnly": 4.04,
+      "tu_W": 97.09,
+      "tu_kpiRY": 100.0,
+      "tu_kpiAll": 100.0,
+      "tu_minK": 3.333
+    },
+    {
+      "cfg_id": "11_hinge_20_10_67",
+      "p24_red": 97.1,
+      "p24_yel": 96.05,
+      "p24_hand": 93.93,
+      "p24_headOnly": 4.23,
+      "p24_W": 93.81,
+      "p24_kpiRY": 95.8,
+      "p24_kpiAll": 91.7,
+      "p24_minK": 3.348,
+      "tu_red": 98.24,
+      "tu_yel": 99.73,
+      "tu_hand": 98.82,
+      "tu_headOnly": 4.77,
+      "tu_W": 97.19,
+      "tu_kpiRY": 100.0,
+      "tu_kpiAll": 100.0,
+      "tu_minK": 3.333
+    },
+    {
+      "cfg_id": "12_hinge_15_075_50",
+      "p24_red": 97.02,
+      "p24_yel": 96.63,
+      "p24_hand": 94.33,
+      "p24_headOnly": 3.8,
+      "p24_W": 94.29,
+      "p24_kpiRY": 87.5,
+      "p24_kpiAll": 83.3,
+      "p24_minK": 3.609,
+      "tu_red": 98.1,
+      "tu_yel": 99.52,
+      "tu_hand": 99.26,
+      "tu_headOnly": 4.43,
+      "tu_W": 97.06,
+      "tu_kpiRY": 100.0,
+      "tu_kpiAll": 100.0,
+      "tu_minK": 3.3
+    }
+  ],
+  "stage3_highk_spread": [
+    {
+      "cfg_id": "sp0_cur_045_058_035",
+      "mean_W": 82.94,
+      "mean_red": 87.7,
+      "mean_hand": 89.3,
+      "mean_headOnly": 4.75,
+      "mean_minPairM": 2.58,
+      "worst_minPairM": 1.52,
+      "unique_xy_pct": 100.0,
+      "mean_ms": 176.0
+    },
+    {
+      "cfg_id": "sp1_loose_035_040_015",
+      "mean_W": 82.94,
+      "mean_red": 87.7,
+      "mean_hand": 89.3,
+      "mean_headOnly": 4.75,
+      "mean_minPairM": 2.58,
+      "worst_minPairM": 1.52,
+      "unique_xy_pct": 100.0,
+      "mean_ms": 143.5
+    },
+    {
+      "cfg_id": "sp2_tight_055_070_055",
+      "mean_W": 82.94,
+      "mean_red": 87.7,
+      "mean_hand": 89.3,
+      "mean_headOnly": 4.75,
+      "mean_minPairM": 2.58,
+      "worst_minPairM": 1.52,
+      "unique_xy_pct": 100.0,
+      "mean_ms": 148.4
+    },
+    {
+      "cfg_id": "sp3_mod_045_058_020",
+      "mean_W": 82.94,
+      "mean_red": 87.7,
+      "mean_hand": 89.3,
+      "mean_headOnly": 4.75,
+      "mean_minPairM": 2.58,
+      "worst_minPairM": 1.52,
+      "unique_xy_pct": 100.0,
+      "mean_ms": 163.8
+    },
+    {
+      "cfg_id": "sp4_no_spread_0_0_0",
+      "mean_W": 82.84,
+      "mean_red": 87.8,
+      "mean_hand": 87.8,
+      "mean_headOnly": 7.05,
+      "mean_minPairM": 0.38,
+      "worst_minPairM": 0.0,
+      "unique_xy_pct": 97.5,
+      "mean_ms": 153.8
+    }
+  ],
+  "configs_meta": [
+    {
+      "id": "00_base_cur",
+      "aisleAnchors": false,
+      "dualConfig": {
+        "redFaceShare": 0.65,
+        "yellowFaceShare": 0.8,
+        "lambdaHand": 0.5,
+        "lambdaHeadOnly": 0.0,
+        "minWeightForHandCheck": 3.0
+      },
+      "solverParams": {
+        "lambdaRed": 1.5,
+        "lambdaYel": 0.75,
+        "stage1Frac": 0.67
+      }
+    },
+    {
+      "id": "01_aisle_only",
+      "aisleAnchors": true,
+      "dualConfig": {
+        "redFaceShare": 0.65,
+        "yellowFaceShare": 0.8,
+        "lambdaHand": 0.5,
+        "lambdaHeadOnly": 0.0,
+        "minWeightForHandCheck": 3.0
+      },
+      "solverParams": {
+        "lambdaRed": 1.5,
+        "lambdaYel": 0.75,
+        "stage1Frac": 0.67
+      }
+    },
+    {
+      "id": "02_ho035",
+      "aisleAnchors": true,
+      "dualConfig": {
+        "redFaceShare": 0.65,
+        "yellowFaceShare": 0.8,
+        "lambdaHand": 0.5,
+        "lambdaHeadOnly": 0.35,
+        "minWeightForHandCheck": 3.0
+      },
+      "solverParams": {
+        "lambdaRed": 1.5,
+        "lambdaYel": 0.75,
+        "stage1Frac": 0.67
+      }
+    },
+    {
+      "id": "03_ho070",
+      "aisleAnchors": true,
+      "dualConfig": {
+        "redFaceShare": 0.65,
+        "yellowFaceShare": 0.8,
+        "lambdaHand": 0.5,
+        "lambdaHeadOnly": 0.7,
+        "minWeightForHandCheck": 3.0
+      },
+      "solverParams": {
+        "lambdaRed": 1.5,
+        "lambdaYel": 0.75,
+        "stage1Frac": 0.67
+      }
+    },
+    {
+      "id": "04_yfs65_lam75_ho35",
+      "aisleAnchors": true,
+      "dualConfig": {
+        "redFaceShare": 0.65,
+        "yellowFaceShare": 0.65,
+        "lambdaHand": 0.75,
+        "lambdaHeadOnly": 0.35,
+        "minWeightForHandCheck": 3.0
+      },
+      "solverParams": {
+        "lambdaRed": 1.5,
+        "lambdaYel": 0.75,
+        "stage1Frac": 0.67
+      }
+    },
+    {
+      "id": "05_yfs60_lam85_ho50",
+      "aisleAnchors": true,
+      "dualConfig": {
+        "redFaceShare": 0.6,
+        "yellowFaceShare": 0.6,
+        "lambdaHand": 0.85,
+        "lambdaHeadOnly": 0.5,
+        "minWeightForHandCheck": 3.0
+      },
+      "solverParams": {
+        "lambdaRed": 1.5,
+        "lambdaYel": 0.75,
+        "stage1Frac": 0.67
+      }
+    },
+    {
+      "id": "06_yfs70_lam85_ho35",
+      "aisleAnchors": true,
+      "dualConfig": {
+        "redFaceShare": 0.65,
+        "yellowFaceShare": 0.7,
+        "lambdaHand": 0.85,
+        "lambdaHeadOnly": 0.35,
+        "minWeightForHandCheck": 3.0
+      },
+      "solverParams": {
+        "lambdaRed": 1.5,
+        "lambdaYel": 0.75,
+        "stage1Frac": 0.67
+      }
+    },
+    {
+      "id": "07_yfs70_lam100_ho50",
+      "aisleAnchors": true,
+      "dualConfig": {
+        "redFaceShare": 0.65,
+        "yellowFaceShare": 0.7,
+        "lambdaHand": 1.0,
+        "lambdaHeadOnly": 0.5,
+        "minWeightForHandCheck": 3.0
+      },
+      "solverParams": {
+        "lambdaRed": 1.5,
+        "lambdaYel": 0.75,
+        "stage1Frac": 0.67
+      }
+    },
+    {
+      "id": "08_yfs55_lam100_ho70",
+      "aisleAnchors": true,
+      "dualConfig": {
+        "redFaceShare": 0.55,
+        "yellowFaceShare": 0.55,
+        "lambdaHand": 1.0,
+        "lambdaHeadOnly": 0.7,
+        "minWeightForHandCheck": 3.0
+      },
+      "solverParams": {
+        "lambdaRed": 1.5,
+        "lambdaYel": 0.75,
+        "stage1Frac": 0.67
+      }
+    },
+    {
+      "id": "09_minW35_yfs65_ho50",
+      "aisleAnchors": true,
+      "dualConfig": {
+        "redFaceShare": 0.65,
+        "yellowFaceShare": 0.65,
+        "lambdaHand": 0.85,
+        "lambdaHeadOnly": 0.5,
+        "minWeightForHandCheck": 3.5
+      },
+      "solverParams": {
+        "lambdaRed": 1.5,
+        "lambdaYel": 0.75,
+        "stage1Frac": 0.67
+      }
+    },
+    {
+      "id": "10_hinge_10_05_50",
+      "aisleAnchors": true,
+      "dualConfig": {
+        "redFaceShare": 0.65,
+        "yellowFaceShare": 0.65,
+        "lambdaHand": 0.85,
+        "lambdaHeadOnly": 0.35,
+        "minWeightForHandCheck": 3.0
+      },
+      "solverParams": {
+        "lambdaRed": 1.0,
+        "lambdaYel": 0.5,
+        "stage1Frac": 0.5
+      }
+    },
+    {
+      "id": "11_hinge_20_10_67",
+      "aisleAnchors": true,
+      "dualConfig": {
+        "redFaceShare": 0.65,
+        "yellowFaceShare": 0.65,
+        "lambdaHand": 0.85,
+        "lambdaHeadOnly": 0.35,
+        "minWeightForHandCheck": 3.0
+      },
+      "solverParams": {
+        "lambdaRed": 2.0,
+        "lambdaYel": 1.0,
+        "stage1Frac": 0.67
+      }
+    },
+    {
+      "id": "12_hinge_15_075_50",
+      "aisleAnchors": true,
+      "dualConfig": {
+        "redFaceShare": 0.65,
+        "yellowFaceShare": 0.65,
+        "lambdaHand": 0.85,
+        "lambdaHeadOnly": 0.35,
+        "minWeightForHandCheck": 3.0
+      },
+      "solverParams": {
+        "lambdaRed": 1.5,
+        "lambdaYel": 0.75,
+        "stage1Frac": 0.5
+      }
+    }
+  ]
+}

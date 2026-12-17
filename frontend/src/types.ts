@@ -1,8 +1,35 @@
 export type ObsType = 'shelf' | 'pos' | 'entrance';
-export type Fixture = 'wall-shelf' | 'gondola' | 'fridge' | 'freezer' | 'food-counter' | 'seating' | 'partition' | 'column';
+export type Fixture =
+  | 'wall-shelf'
+  | 'gondola'
+  | 'endcap'
+  | 'promo-island'
+  | 'checkout-rack'
+  | 'fridge'
+  | 'freezer'
+  | 'locked-cabinet'
+  | 'food-counter'
+  | 'snack-bar'
+  | 'bakery-case'
+  | 'seating'
+  | 'chair'
+  | 'atm'
+  | 'basket-stand'
+  | 'locker'
+  | 'partition'
+  | 'column'
+  | 'stairs';
 export type ShelfRiskCategory = 'high' | 'standard' | 'bulky' | 'custom';
 export type Weight = number;
 export type Dori = 'identification' | 'recognition' | 'observation' | 'detection' | 'blind';
+
+export interface ShelfTier {
+  id: string;
+  name: string;
+  zMin: number;
+  zMax: number;
+  goodsIds: string[];
+}
 export const PERSON_TARGETS = [
   { height: 1.6, label: 'Mặt' },
   { height: 1.2, label: 'Ngực' },
@@ -14,6 +41,7 @@ export type TargetHeight = typeof PERSON_TARGETS[number]['height'];
 export interface Obstacle {
   id: string; type: ObsType; label: string;
   x: number; y: number; w: number; h: number;
+  polygon?: [number, number][]; // optional custom polygon points relative to (x, y) in meters
   fixture?: Fixture;
   elev: number;   // cao độ (m): kệ 1.8, POS 1.1, cửa 2.4
   angle: number;  // độ, bước 15
@@ -21,6 +49,7 @@ export interface Obstacle {
   riskWmax?: number;
   riskR0?: number;
   riskR?: number;
+  tiers?: ShelfTier[];
 }
 
 export interface Camera {
@@ -38,6 +67,8 @@ export interface Person {
   id: string;
   x: number;
   y: number;
+  posture?: 'standing' | 'sitting';
+  role?: 'shopper' | 'cashier';
 }
 
 export const PERSON_REGIONS = [
@@ -57,13 +88,52 @@ export interface RiskStroke {
   weight: Weight;
 }
 
+export type OptimizationAlgorithm = 'greedy' | 'hybrid' | 'kpi_hybrid';
+export type RoomKind =
+  | 'retail'
+  | 'cashier'
+  | 'lobby'
+  | 'corridor'
+  | 'storage'
+  | 'backroom'
+  | 'office'
+  | 'restroom'
+  | 'changing_room'
+  | 'other';
+
+export type RoomDoriTarget = 'identify' | 'recognize' | 'observe' | 'detect' | 'none';
+
+export interface RoomZone {
+  id: string;
+  name: string;
+  kind?: RoomKind;
+  polygon: [number, number][];
+  monitor: boolean;
+  areaM2?: number;
+  riskWeight?: number;
+  doriTarget?: RoomDoriTarget;
+}
+
+export interface WallWindow {
+  id: string;
+  x1: number; y1: number;
+  x2: number; y2: number;
+  sillM?: number;
+  heightM?: number;
+  label?: string;
+}
+
 export interface Layout {
   version: string; name: string;
   widthM: number; heightM: number; gridM: number; pixelsPerMeter: number;
   targetHeight: TargetHeight;
   ceilingHeight?: number;
-  optimization?: { algorithm: 'greedy' | 'hybrid'; mounts: 'wall' | 'mixed' | 'ceiling' };
+  floorCount?: number;
+  floors?: Layout[];
+  optimization?: { algorithm: OptimizationAlgorithm; mounts: 'wall' | 'mixed' | 'ceiling'; dualHeight?: boolean; handTarget?: number };
   floorPolygon?: [number, number][];
+  rooms?: RoomZone[];
+  windows?: WallWindow[];
   description?: string;
   designNotes?: string[];
   walkways?: { label: string; points: [number, number][] }[];
@@ -76,12 +146,15 @@ export interface Layout {
 }
 
 export interface Zone { r: number; c: number; cx: number; cy: number; w: Weight; solid: boolean }
-export interface Cell extends Zone { ppm: number; dori: Dori }
+export interface Cell extends Zone { ppm: number; dori: Dori; handPpm?: number; headOnly?: boolean }
 
 export interface Score {
   red: number; yellow: number;   // % ô đạt chuẩn DORI của vùng
   redCells?: number; yellowCells?: number;
   redMinPpm: number;
   weighted: number;              // Σ W × Score_DORI
+  handCoverage?: number;         // % ô ưu tiên (W ≥ 2) đạt tầm tay 1.0 m (≥ 62.5 PPM)
+  handPriorityCells?: number;    // số ô ưu tiên (W ≥ 3) cần kiểm tra tầm tay 1.0 m
+  headOnlyCells?: number; headOnlyPct?: number;
   cams: number; ms: number;
 }

@@ -1,0 +1,92 @@
+% Auto-generated booktabs LaTeX tables for OptiCam-Retail Paper v3 (<= 520 m2, N = 200)
+% Requires: \usepackage{booktabs}
+
+\begin{table}[t]
+\centering
+\caption{Experiment 1: Fixed-$K$ Performance and Strict Timing Separation ($N=200$ Stores, $\le 520\,\text{m}^2$).}
+\label{tab:exp1_overall}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Solver & DORI (\%) & Red (\%) & Hand (\%) & HO (\%) & R+Y Pass (\%) & All-3 (\%) & vs.\ UB (\%) & Solve / E2E (ms) \\
+\midrule
+OptiCam kpi\_hybrid (Face) & 94.38 & 94.8 & 79.7 & 17.7 & \textbf{68.5} & 44.0 & 97.77 & 54.1 / 268.9 \\
+OptiCam kpi\_hybrid (Dual 1.6m+1.0m) & 93.58 & 95.0 & 89.8 & 7.2 & \textbf{66.0} & 65.0 & 96.97 & 86.8 / 438.1 \\
+HiGHS (Exact 0-1 MILP) & 92.23 & 85.2 & 77.6 & 18.5 & \textbf{46.5} & 28.0 & 95.52 & 13167.9 / 13250.9 \\
+Google OR-Tools CP-SAT & 92.07 & 82.4 & 77.2 & 18.5 & \textbf{38.5} & 24.0 & 95.37 & 8668.6 / 8874.5 \\
+OptiCam Greedy & 94.40 & 85.9 & 82.8 & 14.9 & \textbf{26.5} & 21.0 & 97.83 & 13.6 / 222.5 \\
+Manual 4-Corners & 77.68 & 59.3 & 61.4 & 28.0 & \textbf{1.0} & 1.0 & 80.27 & 0.3 / 0.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Tradeoff on Certified $0.0\%$ MIP-Gap Subset ($n=105$): Mean diff $= -1.233\%$, Median $= -0.610\%$, $p_{\text{TOST}}=2.807e-01$.}
+\label{tab:zero_gap_tradeoff}
+\begin{tabular}{lrrrrrr}
+\toprule
+Solver & DORI (\%) & Red (\%) & R+Y Pass (\%) & All-3 Pass (\%) & Hand 1.0m (\%) & Head-Only (\%) \\
+\midrule
+OptiCam kpi\_hybrid (Face) & 96.37 & 97.2 & \textbf{85.7} & 49.5 & 79.2 & 18.8 \\
+OptiCam kpi\_hybrid (Dual 1.6m+1.0m) & 95.05 & 96.5 & \textbf{77.1} & 76.2 & 90.5 & 7.0 \\
+HiGHS (Exact 0-1 MILP) & 97.55 & 95.0 & \textbf{69.5} & 36.2 & 80.1 & 18.4 \\
+Google OR-Tools CP-SAT & 97.07 & 93.7 & \textbf{59.0} & 35.2 & 79.2 & 19.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Comparison Against Published Baselines ($n=110$ Original Stores; Wang-13 $n_{\le 350\text{m}^2}=94$).}
+\label{tab:papers_110}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Method & $n$ & DORI (\%) & Red (\%) & Hand (\%) & HO (\%) & R+Y Pass (\%) & E2E (ms) \\
+\midrule
+OptiCam kpi\_hybrid (Dual 1.6m+1.0m) & 110 & 92.44 & 93.8 & 87.7 & 8.7 & 55.5 & 447.9 \\
+OptiCam kpi\_hybrid (Face) & 110 & 93.35 & 93.2 & 77.3 & 19.4 & 60.0 & 278.8 \\
+Erdem \& Sclaroff (2006) & 110 & 86.89 & 67.8 & 83.3 & 11.1 & 4.5 & 307.0 \\
+Kim et al. (2019) SemGA & 110 & 87.87 & 62.5 & 69.4 & 27.6 & 1.8 & 191.7 \\
+Aziz et al. (2024) GA#3 & 110 & 85.22 & 69.5 & 81.9 & 10.8 & 6.4 & 1817.5 \\
+Wang et al. (2013) SOCP & 94 & 73.26 & 49.4 & 62.6 & 23.2 & 1.1 & 628.7 \\
+Manual 4-Corners & 110 & 75.29 & 55.5 & 56.3 & 32.6 & 0.9 & 0.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Experiment 2: Feasible Capex Sizing ($\text{Min-}K$) Across $N=200$ Stores.}
+\label{tab:exp2_mink}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Tier / Cohort & $n$ & Face $\text{Min-}K$ & Feas (\%) & Dual $\text{Min-}K$ & Feas (\%) & $\Delta K$ & Hand Gain (\%) \\
+\midrule
+Small ($\le 125\text{m}^2$) & 146 & 3.37 & 100.0 & 3.90 & 100.0 & +0.53 & 74.0 $\to$ 89.5 \\
+Medium ($125$--$520\text{m}^2$) & 54 & 15.19 & 79.6 & 12.56 & 98.1 & -1.28 & 84.6 $\to$ 90.5 \\
+30 Presets & 30 & 5.37 & 93.3 & 5.33 & 96.7 & +0.36 & 77.9 $\to$ 91.2 \\
+80 Unseen & 80 & 8.94 & 91.2 & 8.04 & 100.0 & -0.10 & 77.0 $\to$ 89.0 \\
+90 Perturbations & 90 & 4.84 & 97.8 & 4.94 & 100.0 & +0.23 & 76.5 $\to$ 89.9 \\
+\textbf{All 200 Stores} & 200 & 6.56 & 94.5 & 6.24 & 99.5 & +0.12 & 76.9 $\to$ 89.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Experiment 3: Anytime Sensitivity on $n=20$ Medium Stores ($150$--$520\,\text{m}^2$).}
+\label{tab:exp3_anytime}
+\begin{tabular}{lrrrrrr}
+\toprule
+Solver / Limit & DORI (\%) & Red (\%) & R+Y Pass (\%) & Gap (\%) & OPT (\%) & Solve Med (ms) \\
+\midrule
+OptiCam Face & 87.81 & 86.2 & 10.0 & -- & -- & 322.4 \\
+OptiCam Dual & 88.80 & 89.1 & 15.0 & -- & -- & 520.6 \\
+CP-SAT 8s & 83.77 & 58.3 & 0.0 & 14.55 & 0.0 & 9212.2 \\
+CP-SAT 30s & 87.16 & 64.6 & 0.0 & 11.10 & 0.0 & 31199.4 \\
+CP-SAT 60s & 88.25 & 66.8 & 0.0 & 9.99 & 0.0 & 61159.8 \\
+HiGHS 15s & 82.26 & 62.6 & 0.0 & 13.67 & 0.0 & 15276.7 \\
+HiGHS 60s & 89.20 & 77.2 & 0.0 & 3.93 & 15.0 & 60169.4 \\
+\bottomrule
+\end{tabular}
+\end{table}

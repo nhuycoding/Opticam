@@ -1,0 +1,563 @@
+{
+  "version": "1.1",
+  "name": "Chữ nhật 2 tầng 80 m²",
+  "widthM": 10,
+  "heightM": 8,
+  "gridM": 0.5,
+  "pixelsPerMeter": 60,
+  "targetHeight": 1.6,
+  "ceilingHeight": 3.2,
+  "description": "Mô hình GS25/Circle K có khu ngồi sát kính mặt tiền, vách ngăn lửng, quầy F&B cạnh thu ngân, 2 kệ giữa 1.45 m và dãy tủ mát sau.",
+  "obstacles": [
+    {
+      "id": "entry-1",
+      "type": "entrance",
+      "label": "Cửa kính chính",
+      "x": 4.2,
+      "y": 0,
+      "w": 1.8,
+      "h": 0.12,
+      "elev": 2.4,
+      "angle": 0,
+      "riskWmax": 5,
+      "riskR0": 0.8,
+      "riskR": 2
+    },
+    {
+      "id": "pos-1",
+      "type": "pos",
+      "label": "Thu ngân & Pha chế F&B",
+      "x": 1.2,
+      "y": 1,
+      "w": 2.2,
+      "h": 0.8,
+      "elev": 1.1,
+      "angle": 0,
+      "fixture": "food-counter",
+      "riskWmax": 5,
+      "riskR0": 0.6,
+      "riskR": 1.8
+    },
+    {
+      "id": "seat-1",
+      "type": "shelf",
+      "label": "Quầy ngồi mặt kính",
+      "x": 6.6,
+      "y": 0.2,
+      "w": 3,
+      "h": 0.62,
+      "elev": 0.8,
+      "angle": 0,
+      "fixture": "seating",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "part-1",
+      "type": "shelf",
+      "label": "Vách lửng khu ăn",
+      "x": 6.4,
+      "y": 1.8,
+      "w": 0.16,
+      "h": 2.2,
+      "elev": 1.4,
+      "angle": 0,
+      "fixture": "partition",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-2",
+      "type": "shelf",
+      "label": "Bàn ăn nhóm",
+      "x": 7.8,
+      "y": 2.15,
+      "w": 1.5,
+      "h": 0.92,
+      "elev": 0.75,
+      "angle": 0,
+      "fixture": "seating",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "wall-1",
+      "type": "shelf",
+      "label": "Kệ mỹ phẩm & Phụ kiện",
+      "x": 0,
+      "y": 2.2,
+      "w": 0.42,
+      "h": 3.2,
+      "elev": 1.8,
+      "angle": 0,
+      "fixture": "wall-shelf",
+      "riskCategory": "high"
+    },
+    {
+      "id": "gond-1",
+      "type": "shelf",
+      "label": "Kệ đôi 1 · Snack & Mì",
+      "x": 1.8,
+      "y": 3,
+      "w": 0.8,
+      "h": 3,
+      "elev": 1.45,
+      "angle": 0,
+      "fixture": "gondola",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gond-2",
+      "type": "shelf",
+      "label": "Kệ đôi 2 · Đồ dùng",
+      "x": 4.2,
+      "y": 3,
+      "w": 0.8,
+      "h": 3,
+      "elev": 1.45,
+      "angle": 0,
+      "fixture": "gondola",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "fridge-1",
+      "type": "shelf",
+      "label": "Tủ mát nước giải khát",
+      "x": 1.6,
+      "y": 7.3,
+      "w": 4.4,
+      "h": 0.7,
+      "elev": 2,
+      "angle": 0,
+      "fixture": "fridge",
+      "riskCategory": "standard"
+    },
+    {
+      "id": "freezer-1",
+      "type": "shelf",
+      "label": "Tủ đông kem",
+      "x": 7,
+      "y": 7.2,
+      "w": 2.2,
+      "h": 0.8,
+      "elev": 1,
+      "angle": 0,
+      "fixture": "freezer",
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "cf-bakery",
+      "type": "shelf",
+      "fixture": "bakery-case",
+      "label": "Tủ bánh ngọt & Bento",
+      "x": 3.48,
+      "y": 1,
+      "w": 0.65,
+      "h": 0.75,
+      "elev": 1.35,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "cf-hotwater",
+      "type": "shelf",
+      "fixture": "snack-bar",
+      "label": "Trạm nước sôi & Lò vi sóng",
+      "x": 9.48,
+      "y": 4.3,
+      "w": 0.48,
+      "h": 1.8,
+      "elev": 1,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "cf-promo",
+      "type": "shelf",
+      "fixture": "promo-island",
+      "label": "Đảo khuyến mãi",
+      "x": 7.55,
+      "y": 4.5,
+      "w": 1,
+      "h": 1,
+      "elev": 1.2,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "cf-grab",
+      "type": "shelf",
+      "fixture": "fridge",
+      "label": "Tủ mở Đồ ăn chế biến sẵn",
+      "x": 0.04,
+      "y": 5.55,
+      "w": 0.5,
+      "h": 1.4,
+      "elev": 1.8,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "cf-basket",
+      "type": "shelf",
+      "fixture": "basket-stand",
+      "label": "Giỏ hàng",
+      "x": 3.55,
+      "y": 0.25,
+      "w": 0.48,
+      "h": 0.48,
+      "elev": 0.75,
+      "angle": 0,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "cf-g3",
+      "type": "shelf",
+      "fixture": "gondola",
+      "label": "Kệ đôi 3 · Nước & Bánh",
+      "x": 6.2,
+      "y": 4.35,
+      "w": 0.8,
+      "h": 1.85,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gond-1-end-t1",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Kệ đôi 1 · Snack & Mì",
+      "x": 1.8,
+      "y": 2.54,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gond-1-end-b2",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Kệ đôi 1 · Snack & Mì",
+      "x": 1.8,
+      "y": 6.04,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gond-2-end-t3",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Kệ đôi 2 · Đồ dùng",
+      "x": 4.2,
+      "y": 2.54,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "gond-2-end-b4",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Kệ đôi 2 · Đồ dùng",
+      "x": 4.2,
+      "y": 6.04,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "cf-g3-end-b6",
+      "type": "shelf",
+      "fixture": "endcap",
+      "label": "Đầu kệ Kệ đôi 3 · Nước & Bánh",
+      "x": 6.2,
+      "y": 6.24,
+      "w": 0.8,
+      "h": 0.42,
+      "elev": 1.45,
+      "angle": 0,
+      "riskCategory": "standard"
+    },
+    {
+      "id": "ws_s_1",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Tây",
+      "x": 0.04,
+      "y": 0.6,
+      "w": 0.42,
+      "h": 1.2,
+      "elev": 1.85,
+      "angle": 0
+    },
+    {
+      "id": "ws_s_2",
+      "type": "shelf",
+      "fixture": "wall-shelf",
+      "label": "Kệ sát tường Đông",
+      "x": 9.54,
+      "y": 2,
+      "w": 0.42,
+      "h": 1.2,
+      "elev": 1.85,
+      "angle": 0
+    },
+    {
+      "id": "seat-1-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 6.74,
+      "y": 0.9,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-1-chr-2",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 2",
+      "x": 8.24,
+      "y": 0.9,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-1-chr-3",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 3",
+      "x": 8.99,
+      "y": 0.9,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-2-chr-1",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 1",
+      "x": 7.95,
+      "y": 1.61,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 0,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-2-chr-2",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 2",
+      "x": 8.7,
+      "y": 1.61,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 0,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-2-chr-3",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 3",
+      "x": 7.95,
+      "y": 3.15,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
+    },
+    {
+      "id": "seat-2-chr-4",
+      "type": "shelf",
+      "fixture": "chair",
+      "label": "Ghế 4",
+      "x": 8.7,
+      "y": 3.15,
+      "w": 0.46,
+      "h": 0.46,
+      "elev": 0.55,
+      "angle": 180,
+      "riskCategory": "bulky"
+    }
+  ],
+  "optimization": {
+    "algorithm": "kpi_hybrid",
+    "mounts": "mixed"
+  },
+  "cameras": [
+    {
+      "id": "CAM-01",
+      "x": 0.1,
+      "y": 0.1,
+      "pan": 45,
+      "fov": 85,
+      "res": 2560,
+      "range": 10,
+      "height": 2.4,
+      "tilt": 20,
+      "mount": "wall",
+      "model": "Dome IP 4MP (2560px, ống kính 2.8mm)"
+    },
+    {
+      "id": "CAM-02",
+      "x": 9.9,
+      "y": 0.1,
+      "pan": 135,
+      "fov": 85,
+      "res": 2560,
+      "range": 10,
+      "height": 2.4,
+      "tilt": 20,
+      "mount": "wall",
+      "model": "Dome IP 4MP (2560px, ống kính 2.8mm)"
+    },
+    {
+      "id": "CAM-03",
+      "x": 9.9,
+      "y": 7.9,
+      "pan": 225,
+      "fov": 85,
+      "res": 2560,
+      "range": 10,
+      "height": 2.4,
+      "tilt": 20,
+      "mount": "wall",
+      "model": "Dome IP 4MP (2560px, ống kính 2.8mm)"
+    },
+    {
+      "id": "CAM-04",
+      "x": 0.1,
+      "y": 7.9,
+      "pan": 315,
+      "fov": 85,
+      "res": 2560,
+      "range": 10,
+      "height": 2.4,
+      "tilt": 20,
+      "mount": "wall",
+      "model": "Dome IP 4MP (2560px, ống kính 2.8mm)"
+    }
+  ],
+  "people": [
+    {
+      "id": "PERSON-01",
+      "x": 2.2,
+      "y": 0.45
+    },
+    {
+      "id": "PERSON-02",
+      "x": 2.4,
+      "y": 2.15
+    },
+    {
+      "id": "PERSON-03",
+      "x": 7.6,
+      "y": 1.15
+    },
+    {
+      "id": "PERSON-04",
+      "x": 8.6,
+      "y": 3.45
+    },
+    {
+      "id": "PERSON-05",
+      "x": 1.1,
+      "y": 3.8
+    },
+    {
+      "id": "PERSON-06",
+      "x": 3.4,
+      "y": 4.4
+    },
+    {
+      "id": "PERSON-07",
+      "x": 5.7,
+      "y": 4
+    },
+    {
+      "id": "PERSON-08",
+      "x": 3.8,
+      "y": 6.5
+    },
+    {
+      "id": "PERSON-09",
+      "x": 7.8,
+      "y": 6.4
+    }
+  ],
+  "rooms": [
+    {
+      "id": "ROOM-CASH",
+      "name": "Thu ngân & F&B",
+      "kind": "cashier",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          5.8,
+          0
+        ],
+        [
+          5.8,
+          2.4
+        ],
+        [
+          0,
+          2.4
+        ]
+      ],
+      "monitor": true,
+      "riskWeight": 1,
+      "doriTarget": "identify"
+    },
+    {
+      "id": "ROOM-SEAT",
+      "name": "Khu ngồi 24h",
+      "kind": "retail",
+      "polygon": [
+        [
+          6.4,
+          0
+        ],
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          4
+        ],
+        [
+          6.4,
+          4
+        ]
+      ],
+      "monitor": true,
+      "riskWeight": 1,
+      "doriTarget": "recognize"
+    }
+  ]
+}

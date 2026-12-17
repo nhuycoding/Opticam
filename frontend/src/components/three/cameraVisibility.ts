@@ -4,8 +4,6 @@ import { cameraProjection } from '../../core/camera';
 import { cameraBasis, cameraPose } from './sceneGeometry';
 import { pixelsPerMeterAtDistance } from '../../core/optics';
 
-export const MAX_OBSERVATION_CAMERAS = 20;
-
 /** PPM = ppmScale / distance, using the same optical model as the analysis. */
 export function cameraImageSettings(camera: Camera) {
   return {
@@ -28,7 +26,7 @@ export function observationCamera(camera: Camera, layout: Layout) {
 export function visibilityAtlasSize(count: number, maxTextureSize: number) {
   const columns = Math.max(1, Math.ceil(Math.sqrt(count)));
   const rows = Math.max(1, Math.ceil(count / columns));
-  const preferred = count === 0 ? 1 : count <= 4 ? 512 : count <= 8 ? 384 : 256;
+  const preferred = count === 0 ? 1 : count <= 4 ? 512 : count <= 8 ? 384 : count <= 25 ? 256 : count <= 64 ? 192 : 128;
   const tile = Math.max(1, Math.min(preferred, Math.floor(maxTextureSize / Math.max(columns, rows))));
   return { columns, rows, tile, width: columns * tile, height: rows * tile };
 }

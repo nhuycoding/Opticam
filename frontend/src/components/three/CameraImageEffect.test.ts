@@ -112,6 +112,114 @@ describe('combined camera image rendering', () => {
     pipeline.dispose();
   });
 
+  it('emits incremental observation progress across frames when onProgress is passed', () => {
+    const gl = renderState();
+    const layout = { ...PRESETS[0], cameras: Array.from({ length: 6 }, (_, i) => ({ ...CAMERA, id: `C${i}` })) };
+    const progressEvents: Array<{ pct: number; label: string } | null> = [];
+    act(() => {
+      renderer = create(createElement(CameraImageEffect, {
+        layout,
+        people: [],
+        cameraView: null,
+        onProgress: (p) => progressEvents.push(p),
+      }));
+    });
+    const frameState = { scene: new Scene(), camera: new PerspectiveCamera() };
+    for (let f = 0; f < 5; f++) {
+      mocks.frames.at(-1)!(frameState);
+    }
+    const nonNull = progressEvents.filter((e): e is { pct: number; label: string } => e !== null);
+    expect(nonNull.length).toBeGreaterThanOrEqual(2);
+    expect(nonNull[0].label).toContain('vùng quan sát');
+    expect(progressEvents.at(-1)).toBeNull();
+    expect(gl.getRenderTarget()).toBeNull();
+    expect(gl.render).toHaveBeenCalled();
+  });
+
+  it('excludes transparent floor overlays from depth atlas occlusion capture and restores visibility', () => {
+    const gl = renderState(), scene = new Scene();
+    const overlayMat = new MeshStandardMaterial({ transparent: true, depthWrite: false });
+    const geometry = new BoxGeometry();
+    const overlay = new Mesh(geometry, overlayMat);
+    overlay.userData.observationSkipDepth = true;
+    scene.add(overlay);
+    const pipeline = createCameraImagePipeline(gl as unknown as WebGLRenderer, LAYOUT.cameras.length);
+    const seenDuringAtlas: boolean[] = [];
+    gl.render.mockImplementation((rendered: Scene) => {
+      if (rendered.overrideMaterial) seenDuringAtlas.push(overlay.visible);
+    });
+    renderCameraImage(gl as unknown as WebGLRenderer, scene, new PerspectiveCamera(), pipeline, LAYOUT, null);
+    expect(seenDuringAtlas).toHaveLength(LAYOUT.cameras.length);
+    expect(seenDuringAtlas.every(v => v === false)).toBe(true);
+    expect(overlay.visible).toBe(true);
+    pipeline.dispose();
+    overlayMat.dispose(); geometry.dispose();
+  });
+
+  it('uses a fresh program cache key across pipeline toggles and syncs newly mounted overlays', () => {
+    const gl = renderState(), scene = new Scene(), camera = new PerspectiveCamera();
+    const floorMat = new MeshStandardMaterial(), geometry = new BoxGeometry();
+    scene.add(new Mesh(geometry, floorMat));
+    const first = createCameraImagePipeline(gl as unknown as WebGLRenderer, LAYOUT.cameras.length);
+    renderCameraImage(gl as unknown as WebGLRenderer, scene, camera, first, LAYOUT, null);
+    const firstKey = floorMat.customProgramCacheKey();
+    const overlayMat = new MeshStandardMaterial({ transparent: true, depthWrite: false });
+    const overlayOrigCompile = overlayMat.onBeforeCompile;
+    scene.add(new Mesh(geometry, overlayMat));
+    renderCameraImage(gl as unknown as WebGLRenderer, scene, camera, first, LAYOUT, null);
+    expect(overlayMat.onBeforeCompile).not.toBe(overlayOrigCompile);
+    expect(overlayMat.blendSrcAlpha).not.toBeNull();
+    first.dispose();
+
+    const second = createCameraImagePipeline(gl as unknown as WebGLRenderer, LAYOUT.cameras.length);
+    renderCameraImage(gl as unknown as WebGLRenderer, scene, camera, second, LAYOUT, null);
+    expect(floorMat.customProgramCacheKey()).not.toBe(firstKey);
+    second.dispose();
+    floorMat.dispose(); overlayMat.dispose(); geometry.dispose();
+  });
+
+  it('downscales render target during continuous camera movement and settles back to full resolution', () => {
+    vi.useFakeTimers();
+    try {
+      const gl = renderState();
+      gl.getDrawingBufferSize.mockImplementation((size: Vector2) => size.set(2400, 1500));
+      (gl as any).compile = vi.fn();
+      act(() => { renderer = create(createElement(CameraImageEffect, { layout: LAYOUT, people: [], cameraView: null })); });
+      const frame = mocks.frames.at(-1)!;
+      const scene = new Scene(), camera = new PerspectiveCamera();
+      camera.position.set(5, 8, 10);
+      frame({ scene, camera });
+      const targets = gl.setRenderTarget.mock.calls.map(([t]) => t as any).filter(Boolean);
+      const mainTarget = targets.at(-1);
+      expect((gl as any).compile).toHaveBeenCalledTimes(1);
+      expect(mainTarget.width).toBe(1600);
+
+      // Move 1 -> still full res; Move 2 -> downscales to 960 cap
+      camera.position.set(7, 8, 10);
+      frame({ scene, camera });
+      camera.position.set(9, 8, 10);
+      frame({ scene, camera });
+      expect(mainTarget.width).toBe(960);
+
+      act(() => { vi.advanceTimersByTime(160); });
+      expect(mainTarget.width).toBe(1600);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('captures and packs more than 20 cameras into the DataTexture pipeline', () => {
+    const gl = renderState(), scene = new Scene(), camera = new PerspectiveCamera();
+    const layout = { ...PRESETS[0], cameras: Array.from({ length: 25 }, (_, i) => ({ ...CAMERA, id: `CAM-${i + 1}` })) };
+    const pipeline = createCameraImagePipeline(gl as unknown as WebGLRenderer, layout.cameras.length);
+    renderCameraImage(gl as unknown as WebGLRenderer, scene, camera, pipeline, layout, null);
+    expect(pipeline.material.uniforms.observationCount.value).toBe(25);
+    expect(pipeline.material.uniforms.observationDataRows.value).toBe(25);
+    expect(pipeline.capturedCount).toBe(25);
+    expect(gl.render).toHaveBeenCalledTimes(26);
+    pipeline.dispose();
+  });
+
   it('preserves the ordinary rendering path when HDR targets are unavailable', () => {
     const gl = renderState(false);
     act(() => { renderer = create(createElement(CameraImageEffect, { layout: LAYOUT, people: [], cameraView: CAMERA })); });

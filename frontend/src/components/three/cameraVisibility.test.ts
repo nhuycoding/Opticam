@@ -48,13 +48,13 @@ describe('3D observation camera projection', () => {
   });
 
   it('fits every supported camera into a bounded atlas and respects hardware texture limits', () => {
-    for (let count = 0; count <= 20; count++) {
+    for (let count = 0; count <= 40; count++) {
       const atlas = visibilityAtlasSize(count, 2048);
       expect(atlas.columns * atlas.rows).toBeGreaterThanOrEqual(count);
       expect(Math.max(atlas.width, atlas.height)).toBeLessThanOrEqual(2048);
       expect(atlas.width * atlas.height).toBeLessThanOrEqual(512 * 512 * 8);
     }
-    expect(visibilityAtlasSize(20, 1024).width).toBeLessThanOrEqual(1024);
+    expect(visibilityAtlasSize(40, 1024).width).toBeLessThanOrEqual(1024);
     expect(visibilityAtlasSize(0, 2048).width).toBe(1);
   });
 });

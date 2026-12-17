@@ -1,10 +1,19 @@
 import { floorOutline } from '../../core/footprint';
 import { traceOutline } from './planDrawing';
-import { useEffect, useState } from 'react';
-import { Circle, Group, Image as KImage, Layer, Rect, Shape } from 'react-konva';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type Konva from 'konva';
+import { Circle, Group, Image as KImage, Layer, Shape } from 'react-konva';
 import type { Layout } from '../../types';
 import type { Pt } from '../../core/geometry';
 import { PAD } from './shared';
+
+const ZONE_FILL: Record<string, string> = {
+  restroom: 'rgba(176, 202, 212, 0.24)',
+  cashier: 'rgba(218, 198, 162, 0.16)',
+  storage: 'rgba(176, 184, 168, 0.22)',
+  backroom: 'rgba(176, 184, 168, 0.22)',
+  office: 'rgba(196, 200, 178, 0.18)',
+};
 
 function useImg(src?: string) {
   const [img, set] = useState<HTMLImageElement>();
@@ -20,13 +29,24 @@ function useImg(src?: string) {
 }
 
 /** LAYER 1 — nền tĩnh (listening=false): ảnh nền theo mét, lưới 0.5 m, tường bao, điểm neo. */
-export function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors }: { layout: Layout; showGrid: boolean; showAnchors: boolean; anchors: Pt[] }) {
+export const BaseGridLayer = memo(function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors, hasUnderlay, offsetX = 0, offsetY = 0 }: { layout: Layout; showGrid: boolean; showAnchors: boolean; anchors: Pt[]; hasUnderlay?: boolean; offsetX?: number; offsetY?: number }) {
   const ppm = L.pixelsPerMeter, px = (m: number) => m * ppm, W = px(L.widthM), H = px(L.heightM);
   const outline = floorOutline(L);
   const bg = useImg(L.background?.dataUrl), g = px(L.gridM);
+  const layerRef = useRef<Konva.Layer>(null);
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    if (!layer || typeof layer.cache !== 'function' || W <= 0 || H <= 0) return;
+    try {
+      layer.clearCache();
+      layer.cache({ x: -24, y: -24, width: W + 48, height: H + 48, pixelRatio: 1 });
+    } catch {
+      // Ignore headless/JSDOM canvas cache errors in tests.
+    }
+  }, [L, showGrid, showAnchors, anchors, hasUnderlay, bg, W, H]);
   return (
-    <Layer x={PAD} y={PAD} listening={false}>
-      <Shape sceneFunc={(ctx, shape) => { traceOutline(ctx, outline, ppm); ctx.fillStrokeShape(shape); }} fill="#f3f3e9" />
+    <Layer ref={layerRef} x={PAD + offsetX} y={PAD + offsetY} listening={false}>
+      <Shape sceneFunc={(ctx, shape) => { traceOutline(ctx, outline, ppm); ctx.fillStrokeShape(shape); }} fill={hasUnderlay ? 'rgba(247,245,235,0.22)' : '#f7f5eb'} shadowColor="rgba(22, 32, 26, 0.22)" shadowBlur={22} shadowOffsetY={6} />
       <Group clipFunc={ctx => traceOutline(ctx, outline, ppm)}>
       <Shape sceneFunc={(ctx) => {
         const tile = ppm;
@@ -37,6 +57,19 @@ export function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors }: { l
           }
         }
       }} />
+      {(L.rooms ?? []).map((room) => {
+        const zoneFill = ZONE_FILL[room.kind ?? ''];
+        if (!zoneFill || room.polygon.length < 3) return null;
+        return (
+          <Shape
+            key={room.id}
+            sceneFunc={(ctx, shape) => { traceOutline(ctx, room.polygon, ppm); ctx.fillStrokeShape(shape); }}
+            fill={zoneFill}
+            stroke="rgba(116, 128, 104, 0.22)"
+            strokeWidth={0.8}
+          />
+        );
+      })}
       {bg && L.background?.visible && <Group clipX={0} clipY={0} clipWidth={W} clipHeight={H}><KImage image={bg} width={px(L.background.widthM)} height={(px(L.background.widthM) * bg.height) / bg.width} opacity={L.background.opacity} /></Group>}
       {showGrid && <Shape sceneFunc={(ctx) => {
         ctx.beginPath();
@@ -51,8 +84,8 @@ export function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors }: { l
         ctx.setAttr('strokeStyle', 'rgba(104,115,89,.18)'); ctx.setAttr('lineWidth', 0.9); ctx.stroke();
       }} />}
       </Group>
-      <Shape sceneFunc={(ctx, shape) => { traceOutline(ctx, outline, ppm); ctx.strokeShape(shape); }} stroke="#c3c6b7" strokeWidth={9} lineJoin="miter" />
-      <Shape sceneFunc={(ctx, shape) => { traceOutline(ctx, outline, ppm); ctx.strokeShape(shape); }} stroke="#647156" strokeWidth={1.4} />
+      <Shape sceneFunc={(ctx, shape) => { traceOutline(ctx, outline, ppm); ctx.strokeShape(shape); }} stroke="#aeb5a4" strokeWidth={9} lineJoin="miter" />
+      <Shape sceneFunc={(ctx, shape) => { traceOutline(ctx, outline, ppm); ctx.strokeShape(shape); }} stroke="#4f5d43" strokeWidth={1.6} />
       <Shape sceneFunc={ctx => {
         ctx.beginPath();
         outline.forEach((a, i) => {
@@ -70,4 +103,4 @@ export function BaseGridLayer({ layout: L, showGrid, showAnchors, anchors }: { l
       {showAnchors && anchors.map(([x, y]) => <Circle key={`${x}_${y}`} x={px(x)} y={px(y)} radius={3} fill="#fff" stroke="#765d42" strokeWidth={1} />)}
     </Layer>
   );
-}
+});

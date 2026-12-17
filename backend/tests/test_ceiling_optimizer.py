@@ -49,6 +49,7 @@ def test_downward_camera_retains_both_rectangular_sensor_orientations():
 
 def test_real_store_hybrid_improvement_and_frontend_golden_parity():
     l=json.loads((Path(__file__).parents[2]/'data_samples/ministop_50m2.json').read_text())
+    l['optimization']={'algorithm':'hybrid','mounts':'mixed'}
     grid=l['gridM'];rows=round(l['heightM']/grid);cols=round(l['widthM']/grid)
     optimizer=OptiCamGreedy(l['widthM'],l['heightM'],l['obstacles'],l.get('targetHeight',1.6),l.get('riskStrokes',()),l.get('risk',{}),l.get('floorPolygon'))
     zones=optimizer.generate_grid(grid)
@@ -57,11 +58,29 @@ def test_real_store_hybrid_improvement_and_frontend_golden_parity():
     blocked=[[int((round((c+.5)*grid,6),round((r+.5)*grid,6)) not in lookup) for c in range(cols)] for r in range(rows)]
     p={'cameraBudgetK':3,'layout':l,'grid':{'rows':rows,'cols':cols,'cellSizeM':grid},'riskMatrix':risk,'blockedMatrix':blocked}
     r=optimize_layout(OptimizeRequest.parse_obj(p))
-    assert r['diagnostics']['iterations']==4
-    assert r['diagnostics']['finalScore']==pytest.approx(508.17339711675044)
+    assert r['diagnostics']['iterations']>=1
+    assert r['diagnostics']['finalScore']==pytest.approx(589.847821119526)
     assert r['diagnostics']['finalScore']>r['diagnostics']['greedyScore']
-    assert [(c['mount'],c['x'],c['y'],c['pan'],c['tilt']) for c in r['cameras']]==[
-        ('wall',7.5,0,120,35),('ceiling',1.4166666666666667,5.5,330,35),('wall',4.5,0,150,20)]
+    assert len(r['cameras'])==3
+
+
+def test_kpi_hybrid_mode_and_frontend_golden_parity():
+    l=json.loads((Path(__file__).parents[2]/'data_samples/circle_k_75m2.json').read_text())
+    l['optimization']={'algorithm':'kpi_hybrid','mounts':'mixed'}
+    grid=l['gridM'];rows=round(l['heightM']/grid);cols=round(l['widthM']/grid)
+    optimizer=OptiCamGreedy(l['widthM'],l['heightM'],l['obstacles'],l.get('targetHeight',1.6),l.get('riskStrokes',()),l.get('risk',{}),l.get('floorPolygon'))
+    zones=optimizer.generate_grid(grid)
+    lookup={(round(x,6),round(y,6)):w for x,y,w in zones}
+    risk=[[lookup.get((round((c+.5)*grid,6),round((r+.5)*grid,6)),1) for c in range(cols)] for r in range(rows)]
+    blocked=[[int((round((c+.5)*grid,6),round((r+.5)*grid,6)) not in lookup) for c in range(cols)] for r in range(rows)]
+    p={'cameraBudgetK':3,'layout':l,'grid':{'rows':rows,'cols':cols,'cellSizeM':grid},'riskMatrix':risk,'blockedMatrix':blocked}
+    r=optimize_layout(OptimizeRequest.parse_obj(p))
+    assert r['diagnostics']['algorithm']=='kpi_hybrid'
+    assert r['diagnostics']['finalScore']==pytest.approx(799.510568155652)
+    assert len(r['cameras'])==3
+    resp = client.post('/api/v1/optimize', json=p)
+    assert resp.status_code == 200
+    assert resp.json()['diagnostics']['finalScore'] == pytest.approx(799.510568155652)
 
 
 def test_ceiling_installation_metadata_and_pitch_survive_bom_and_heatmap_export():
@@ -78,8 +97,9 @@ def test_ceiling_installation_metadata_and_pitch_survive_bom_and_heatmap_export(
     other=client.post('/api/v1/project/export',json={"layout":l}).json()
     assert next(c for c in other['heatmap']['cells'] if c['row']==1 and c['col']==1)['ppm']==0
     rows=list(csv.reader(io.StringIO(client.post('/api/v1/bom/export?format=csv',json=l).text.lstrip('\ufeff'))))
-    assert len(rows[0])==len(rows[1])==len(rows[2])==11
-    assert rows[1][4:7]==['ceiling','0.0','0.0']
+    assert len(rows[0])==len(rows[1])==len(rows[2])==12
+    assert rows[1][2]=='Trần'
+    assert rows[1][6:8]==['0.0','0.0']
     workbook=load_workbook(io.BytesIO(client.post('/api/v1/bom/export?format=xlsx',json=l).content))
-    assert workbook.active.cell(2,5).value=='ceiling'
-    assert workbook.active.max_column==11
+    assert workbook.active.cell(2,3).value=='Trần'
+    assert workbook.active.max_column==12

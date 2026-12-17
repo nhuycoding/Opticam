@@ -1,0 +1,701 @@
+/* Tasteskill optical motion & moving graphics layer */
+
+@keyframes opticalSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes opticalSweepLine {
+  0%, 100% { transform: translateY(-4.5px); opacity: 0.25; }
+  50% { transform: translateY(4.5px); opacity: 0.85; }
+}
+
+@keyframes opticalPulseComet {
+  0% { stroke-dashoffset: 118; opacity: 0; }
+  14% { opacity: 0.95; }
+  72% { opacity: 0.95; }
+  88%, 100% { stroke-dashoffset: -24; opacity: 0; }
+}
+
+@keyframes opticalConeScan {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+
+@keyframes opticalSpectrumSweep {
+  0% { stroke-dashoffset: 280; opacity: 0.2; }
+  50% { opacity: 0.9; }
+  100% { stroke-dashoffset: -280; opacity: 0.2; }
+}
+
+@keyframes opticalBandPing {
+  0%, 100% { transform: scale(1); opacity: 0.35; }
+  50% { transform: scale(1.18); opacity: 0.72; }
+}
+
+@keyframes opticalRadarRotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes opticalWaveBar {
+  0%, 100% { transform: scaleY(0.55); opacity: 0.68; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
+@keyframes opticalScanSweepX {
+  0%, 100% { transform: translateY(-16px); opacity: 0.3; }
+  50% { transform: translateY(16px); opacity: 0.85; }
+}
+
+@keyframes opticalPathDraw {
+  0% { stroke-dashoffset: 100; }
+  55%, 100% { stroke-dashoffset: 0; }
+}
+
+@keyframes opticalTierSlide {
+  0%, 100% { transform: translateY(0px); }
+  40% { transform: translateY(17px); }
+  75% { transform: translateY(34px); }
+}
+
+@keyframes presetScanY {
+  0% { transform: translateY(-6%); opacity: 0; }
+  20% { opacity: 0.75; }
+  80% { opacity: 0.75; }
+  100% { transform: translateY(106%); opacity: 0; }
+}
+
+/* Sliding indicator host + FLIP pill */
+.m-slide-host {
+  position: relative;
+}
+
+.m-slide-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: var(--radius-xs, 6px);
+  background: var(--card);
+  border: 1px solid var(--accent-line, #ccbca5);
+  box-shadow: var(--shadow-xs);
+  will-change: transform;
+}
+
+.m-slide-host > :not(.m-slide-pill) {
+  position: relative;
+  z-index: 1;
+}
+
+.m-slide-host[data-slide-ready="true"] > [data-slide-active="true"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Header aperture mark */
+.optical-aperture-svg {
+  display: block;
+}
+
+.optical-aperture-ring {
+  transform-origin: 12px 12px;
+  animation: opticalSpin 16s linear infinite;
+}
+
+.optical-aperture-sweep {
+  animation: opticalSweepLine var(--m-cycle, 3.2s) var(--m-ease-io, cubic-bezier(0.65, 0, 0.35, 1)) infinite;
+}
+
+.brand-lockup:hover .optical-aperture-core {
+  transform: scale(1.22);
+  transform-origin: 12px 12px;
+  transition: transform var(--m-in, 150ms) var(--m-ease);
+}
+
+/* Optical pipeline & resting overview card */
+.optical-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md, 12px);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.optical-card.is-compact {
+  padding: 10px;
+  border-radius: var(--radius-sm, 8px);
+}
+
+.optical-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.optical-card-head .eyebrow {
+  margin-bottom: 2px;
+}
+
+.optical-card-head h3 {
+  margin: 0;
+  font-size: var(--t-base, 13px);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.optical-pause-btn {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong, #cfcbb8);
+  background: var(--card);
+  color: var(--ink);
+}
+
+.optical-pause-btn.is-sm {
+  flex-basis: 26px;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+}
+
+.optical-pause-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft, #efe8dc);
+}
+
+.optical-diagram-stage {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--card);
+  padding: 6px;
+}
+
+.optical-pipeline-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.optical-routes-base path {
+  fill: none;
+  stroke: var(--line-strong, #cfcbb8);
+  stroke-width: 1.35;
+}
+
+.optical-pulse-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-dasharray: 22 100;
+  animation: opticalPulseComet var(--m-cycle, 3.2s) var(--m-ease-io, cubic-bezier(0.65, 0, 0.35, 1)) infinite;
+}
+
+.optical-pulse-line.pulse-1 { animation-delay: 0s; }
+.optical-pulse-line.pulse-2 { animation-delay: 0.32s; }
+.optical-pulse-line.pulse-3 { animation-delay: 0.64s; }
+.optical-pulse-line.pulse-4 { animation-delay: 0.95s; stroke: var(--pass); }
+.optical-pulse-line.pulse-5 { animation-delay: 1.25s; stroke: var(--warning); }
+.optical-pulse-line.pulse-6 { animation-delay: 1.55s; stroke: var(--accent); }
+
+.optical-node rect {
+  fill: var(--surface);
+  stroke: var(--line-strong, #cfcbb8);
+  stroke-width: 1;
+}
+
+.optical-node-dot {
+  fill: var(--accent);
+}
+.optical-node-dot.is-pass { fill: var(--pass); }
+.optical-node-dot.is-warn { fill: var(--warning); }
+.optical-node-dot.is-fail { fill: var(--fail); }
+
+.optical-node-title {
+  font-size: 9.2px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+.optical-node-meta {
+  font-size: 8.2px;
+  font-weight: 500;
+  fill: var(--muted);
+}
+
+.optical-core-node {
+  color: var(--accent-ink);
+}
+
+.optical-core-halo {
+  fill: var(--accent);
+  fill-opacity: 0.12;
+  transform-origin: 170px 64px;
+  animation: opticalBandPing var(--m-cycle, 3.2s) var(--m-ease-io) infinite;
+}
+
+.optical-core-box {
+  fill: var(--ink);
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+
+.optical-core-label {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  fill: var(--accent-ink);
+}
+
+.optical-readiness-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.optical-readiness-item {
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs, 4px);
+  background: var(--card);
+}
+
+.optical-readiness-label {
+  font-size: var(--t-xs, 11px);
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.optical-readiness-item strong {
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.optical-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.optical-quick-links button {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: var(--t-xs, 11px);
+  font-weight: 600;
+  border-radius: var(--radius-xs, 4px);
+  background: var(--card);
+}
+
+.optical-quick-links button.is-accent {
+  margin-left: auto;
+  border-color: var(--accent-line, #ccbca5);
+  background: var(--accent-soft, #efe8dc);
+  color: var(--accent-hover, #5e4830);
+}
+
+/* Room elevation cross-section graphic */
+.optical-elevation-card,
+.optical-priority-card {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--surface);
+}
+
+.optical-mini-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--t-xs, 11px);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.optical-elevation-svg,
+.optical-priority-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-xs, 4px);
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.optical-elev-room {
+  fill: var(--surface);
+  stroke: var(--line-strong, #cfcbb8);
+  stroke-width: 1.1;
+}
+
+.optical-elev-ceiling {
+  stroke: var(--ink);
+  stroke-opacity: 0.45;
+  stroke-width: 1.8;
+}
+
+.optical-elev-floor {
+  stroke: var(--ink);
+  stroke-opacity: 0.7;
+  stroke-width: 1.8;
+}
+
+.optical-datum-face {
+  stroke: var(--pass);
+  stroke-opacity: 0.55;
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.optical-datum-hand {
+  stroke: var(--warning);
+  stroke-opacity: 0.75;
+  stroke-width: 1.1;
+  stroke-dasharray: 3 2.5;
+}
+
+.optical-cone-fill {
+  fill: var(--accent);
+  fill-opacity: 0.16;
+}
+
+.optical-cone-fill.is-secondary {
+  fill: var(--pass);
+  fill-opacity: 0.14;
+}
+
+.optical-elev-cone-wall {
+  animation: opticalConeScan var(--m-cycle, 3.2s) var(--m-ease-io) infinite;
+}
+
+.optical-elev-cone-ceil {
+  animation: opticalConeScan 4s var(--m-ease-io) infinite reverse;
+}
+
+.optical-ray-line {
+  stroke: var(--accent);
+  stroke-width: 1.25;
+  stroke-opacity: 0.72;
+}
+
+.optical-ray-line.is-hand {
+  stroke: var(--warning);
+  stroke-dasharray: 2 2;
+}
+
+.optical-elev-person {
+  stroke: var(--ink);
+  fill: var(--ink);
+}
+
+.optical-hand-marker {
+  fill: var(--warning);
+  stroke: var(--card);
+  stroke-width: 0.8;
+}
+
+.optical-elev-shelf {
+  fill: var(--line-strong);
+  fill-opacity: 0.55;
+  stroke: var(--muted);
+  stroke-width: 0.9;
+}
+
+.optical-cam-dot {
+  fill: var(--accent);
+  stroke: var(--card);
+  stroke-width: 1.2;
+}
+
+.optical-elev-tag {
+  font-size: 8px;
+  font-weight: 600;
+  fill: var(--pass);
+}
+
+.optical-elev-tag.is-hand { fill: var(--warning); }
+.optical-elev-tag.is-accent { fill: var(--accent); }
+
+/* Priority spectrum graphic */
+.optical-spectrum-sweep {
+  animation: opticalSpectrumSweep var(--m-cycle, 3.2s) linear infinite;
+}
+
+.optical-band-ring {
+  fill: none;
+  stroke-width: 1.25;
+  opacity: 0.25;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.optical-band-node.is-selected .optical-band-ring {
+  opacity: 0.78;
+  animation: opticalBandPing 2.2s var(--m-ease-io) infinite;
+}
+
+.optical-band-node.is-high .optical-band-ring,
+.optical-band-node.is-high .optical-band-core {
+  stroke: var(--fail);
+  fill: var(--fail);
+}
+.optical-band-node.is-high .optical-band-ring { fill: none; }
+
+.optical-band-node.is-med .optical-band-ring,
+.optical-band-node.is-med .optical-band-core {
+  stroke: var(--warning);
+  fill: var(--warning);
+}
+.optical-band-node.is-med .optical-band-ring { fill: none; }
+
+.optical-band-node.is-low .optical-band-ring,
+.optical-band-node.is-low .optical-band-core {
+  stroke: var(--muted);
+  fill: var(--muted);
+}
+.optical-band-node.is-low .optical-band-ring { fill: none; }
+
+.optical-band-label {
+  font-size: 8.6px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+/* Camera schedule FOV compass */
+.optical-compass {
+  flex: 0 0 auto;
+  color: var(--muted);
+  transition: color var(--m-in, 150ms) var(--m-ease);
+}
+
+.camera-schedule-row:hover .optical-compass,
+.camera-schedule-row.active .optical-compass,
+.optical-compass.is-active {
+  color: var(--accent);
+}
+
+.optical-compass.is-active .optical-compass-wedge,
+.camera-schedule-row:hover .optical-compass-wedge {
+  transform-origin: 16px 16px;
+  animation: opticalBandPing 2.6s var(--m-ease-io) infinite;
+}
+
+/* Optical radar for HUD & loading */
+.optical-radar {
+  flex: 0 0 auto;
+}
+
+.optical-radar.is-active .optical-radar-sweep {
+  transform-origin: 12px 12px;
+  animation: opticalRadarRotate 2.2s linear infinite;
+}
+
+/* KPI Arc Gauge */
+.kpi-arc-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kpi-arc-svg {
+  flex: 0 0 auto;
+}
+
+.kpi-arc-fill {
+  transition: stroke-dashoffset 480ms var(--m-ease-enter, cubic-bezier(0.22, 1, 0.36, 1)), stroke 220ms var(--m-ease);
+}
+
+/* Tutorial bespoke optical mini-scenes */
+.tour-scene-stage {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs, 4px);
+  background: var(--card);
+  padding: 6px;
+}
+
+.tour-scene-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.tour-gfx-shape {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+
+.tour-gfx-scan-h {
+  stroke: var(--pass);
+  stroke-width: 1.6;
+  stroke-opacity: 0.75;
+  animation: opticalScanSweepX var(--m-cycle, 3.2s) var(--m-ease-io) infinite;
+}
+
+.tour-gfx-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: opticalBandPing 2.8s var(--m-ease-io) infinite;
+}
+
+.tour-gfx-laser {
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-dasharray: 12 4;
+  animation: opticalSpectrumSweep 2.6s linear infinite;
+}
+
+.tour-gfx-wall-draw {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+  animation: opticalPathDraw var(--m-cycle, 3.2s) var(--m-ease-enter) infinite;
+}
+
+.tour-gfx-ray {
+  stroke: var(--pass);
+  stroke-width: 1.4;
+}
+
+.tour-gfx-ray.is-hand {
+  stroke: var(--warning);
+  stroke-dasharray: 3 2;
+}
+
+.tour-gfx-tier-high { fill: #fde8e6; stroke: var(--fail); stroke-width: 1; }
+.tour-gfx-tier-med { fill: #fef3da; stroke: var(--warning); stroke-width: 1; }
+.tour-gfx-tier-low { fill: #e3f2ec; stroke: var(--pass); stroke-width: 1; }
+
+.tour-gfx-tier-scanner {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  animation: opticalTierSlide var(--m-cycle, 3.2s) var(--m-ease-io) infinite;
+}
+
+.tour-gfx-fov-left {
+  transform-origin: 44px 18px;
+  animation: opticalConeScan var(--m-cycle, 3.2s) var(--m-ease-io) infinite;
+}
+
+.tour-gfx-fov-right {
+  transform-origin: 276px 18px;
+  animation: opticalConeScan var(--m-cycle, 3.2s) var(--m-ease-io) infinite reverse;
+}
+
+/* Footer status waveform */
+.footer-signal-wave {
+  display: inline-block;
+  vertical-align: middle;
+  color: var(--pass);
+}
+
+.footer-signal-wave .wave-bar {
+  fill: currentColor;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+.footer-signal-wave:not(.is-live) {
+  color: var(--warning);
+}
+
+.footer-signal-wave.is-live .wave-bar.bar-1 {
+  animation: opticalWaveBar 1.8s var(--m-ease-io) infinite;
+}
+.footer-signal-wave.is-live .wave-bar.bar-2 {
+  animation: opticalWaveBar 1.8s var(--m-ease-io) 0.25s infinite;
+}
+.footer-signal-wave.is-live .wave-bar.bar-3 {
+  animation: opticalWaveBar 1.8s var(--m-ease-io) 0.5s infinite;
+}
+
+/* Preset Picker thumbnail optical scan overlay (hover/selected active) */
+.preset-scan-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--m-in, 150ms) var(--m-ease);
+}
+
+.preset-scan-beam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0.75;
+}
+
+.preset-card:hover .preset-scan-overlay,
+.preset-card:focus-visible .preset-scan-overlay,
+.preset-card.is-selected .preset-scan-overlay {
+  opacity: 1;
+}
+
+.preset-card:hover .preset-scan-beam,
+.preset-card:focus-visible .preset-scan-beam,
+.preset-card.is-selected .preset-scan-beam {
+  animation: presetScanY 2.4s linear infinite;
+}
+
+/* Strict pause & reduced-motion support */
+[data-paused="true"] * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .optical-aperture-ring,
+  .optical-aperture-sweep,
+  .optical-pulse-line,
+  .optical-core-halo,
+  .optical-elev-cone-wall,
+  .optical-elev-cone-ceil,
+  .optical-spectrum-sweep,
+  .optical-band-ring,
+  .optical-compass-wedge,
+  .optical-radar-sweep,
+  .tour-gfx-scan-h,
+  .tour-gfx-pulse,
+  .tour-gfx-laser,
+  .tour-gfx-wall-draw,
+  .tour-gfx-tier-scanner,
+  .tour-gfx-fov-left,
+  .tour-gfx-fov-right,
+  .footer-signal-wave .wave-bar,
+  .preset-scan-beam {
+    animation: none !important;
+  }
+
+  .optical-pulse-line {
+    stroke-dashoffset: 0;
+    stroke-dasharray: none;
+    opacity: 0.45;
+  }
+
+  .optical-pause-btn {
+    display: none;
+  }
+}
